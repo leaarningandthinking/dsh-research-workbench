@@ -9,6 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.ts'
 import { describeStatus, readStatus, type MountResult } from './mcp.ts'
+import type { Scheduler, SchedulerState } from './scheduler.ts'
 
 export interface ServerStatus {
   name: string
@@ -32,6 +33,8 @@ export interface StatusValue {
   tools: string[]
   watchlistLikeTools: string[]
   todo: string[]
+  /** 定时自动取数的当前设置与运行状态。 */
+  refresh: SchedulerState
 }
 
 interface CredentialsLike {
@@ -51,14 +54,14 @@ interface ToolsLike {
 /** 从工具名里认出「像自选股」的那些，省得用户自己翻工具列表。 */
 const WATCHLIST_PATTERN = /watch|optional|自选|portfolio|holding/i
 
-export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: MountResult): void {
+export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: MountResult, scheduler?: Scheduler): void {
   const tools = ctx.tools as unknown as ToolsLike
 
   tools.register(
     defineTool({
       name: 'research_status',
       description:
-        '检查投研工作台插件接入状态：cxzq 四个 MCP 网关（行情/财务/资讯/自选股）各自的连接状态、API key 是否已绑定、已注册的工具清单。用户问「插件装好了吗」「为什么拿不到数据」时先调这个。',
+        '检查投研工作台插件接入状态：cxzq 四个 MCP 网关（行情/财务/资讯/自选股）各自的连接状态、API key 是否已绑定、已注册的工具清单、定时自动取数的时段设置。用户问「插件装好了吗」「为什么拿不到数据」「定时更新在哪」时先调这个。',
       parameters: {},
       output: {
         schema: {
@@ -94,12 +97,27 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
               description: '名字里像「自选股 / 持仓」的工具，取自选股该调的就是它',
             },
             todo: { type: 'array', items: { type: 'string' }, description: '待办项；空数组表示一切就绪' },
+            refresh: {
+              type: 'object',
+              additionalProperties: false,
+              description: '定时自动取数的设置与状态',
+              properties: {
+                enabled: { type: 'boolean', description: '是否开着定时自动取数' },
+                times: { type: 'array', items: { type: 'string' }, description: '自动取数时段（HH:MM，本地时间）' },
+                weekdaysOnly: { type: 'boolean', description: '是否只在工作日（周一至周五）取数' },
+                source: { type: 'string', description: '设置来源：user（面板改过）/ config / default' },
+                lastRunAt: { oneOf: [{ type: 'string' }, { type: 'null' }] as const, description: '上一次触发时刻（ISO）；从未触发为 null' },
+                lastRunSlot: { oneOf: [{ type: 'string' }, { type: 'null' }] as const, description: '上一次触发的槽位（HH:MM）；从未触发为 null' },
+                lastRunResult: { oneOf: [{ type: 'string' }, { type: 'null' }] as const, description: '上一次触发结果；从未触发为 null' },
+                nextRunAt: { oneOf: [{ type: 'string' }, { type: 'null' }] as const, description: '下一次触发时刻（ISO）；已关闭为 null' },
+              },
+            },
           },
         },
         render: (_args, value) => [{ type: 'text', text: renderStatus(value) }],
       },
       async execute(): Promise<StatusValue> {
-        return collectStatus(ctx, config, mount)
+        return collectStatus(ctx, config, mount, scheduler)
       },
     }),
   )
@@ -111,7 +129,12 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
  * 工具（research_status）与工作台面板（HTTP 路由）共用这一份，
  * 避免「面板显示就绪、工具说没就绪」这种两处口径分裂。
  */
-export async function collectStatus(ctx: Context, config: ResolvedConfig, mount: MountResult): Promise<StatusValue> {
+export async function collectStatus(
+  ctx: Context,
+  config: ResolvedConfig,
+  mount: MountResult,
+  scheduler?: Scheduler,
+): Promise<StatusValue> {
   const tools = ctx.tools as unknown as ToolsLike
   const all = safeTools(tools)
   const mcpTools = all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name)
@@ -163,6 +186,16 @@ export async function collectStatus(ctx: Context, config: ResolvedConfig, mount:
     tools: mcpTools.sort(),
     watchlistLikeTools: mcpTools.filter(name => WATCHLIST_PATTERN.test(name)).sort(),
     todo,
+    refresh: scheduler?.state() ?? {
+      enabled: false,
+      times: [],
+      weekdaysOnly: true,
+      source: 'default',
+      lastRunAt: null,
+      lastRunSlot: null,
+      lastRunResult: null,
+      nextRunAt: null,
+    },
   }
 }
 
@@ -215,6 +248,17 @@ type StatusView = {
   tools?: string[]
   watchlistLikeTools?: string[]
   todo?: string[]
+  /** 定时自动取数（宽松形状：与 schema 推断对齐，source 不约束字面量）。 */
+  refresh?: {
+    enabled?: boolean
+    times?: string[]
+    weekdaysOnly?: boolean
+    source?: string
+    lastRunAt?: string | null
+    lastRunSlot?: string | null
+    lastRunResult?: string | null
+    nextRunAt?: string | null
+  }
 }
 
 function renderStatus(value: StatusView): string {
@@ -222,6 +266,7 @@ function renderStatus(value: StatusView): string {
   const tools = value.tools ?? []
   const watchlist = value.watchlistLikeTools ?? []
   const todo = value.todo ?? []
+  const refresh = value.refresh ?? {}
   const lines = [
     `投研工作台：${value.ready === true ? '✅ 就绪' : '⚠️ 未就绪'}（网关 ${value.connectedCount ?? 0}/${servers.length} 已连接）`,
     `地址　${value.baseUrl ?? '-'}`,
@@ -234,6 +279,13 @@ function renderStatus(value: StatusView): string {
   lines.push(`工具　共 ${tools.length} 个${tools.length > 0 ? `：${tools.join('、')}` : ''}`)
   if (watchlist.length > 0) {
     lines.push(`自选股相关工具：${watchlist.join('、')}`)
+  }
+  if (refresh.enabled === true) {
+    const when = refresh.nextRunAt ? new Date(refresh.nextRunAt).toLocaleString('zh-CN', { hour12: false }) : '—'
+    const last = refresh.lastRunAt ? new Date(refresh.lastRunAt).toLocaleString('zh-CN', { hour12: false }) : '—'
+    lines.push(`定时　${(refresh.times ?? []).join('、')}${refresh.weekdaysOnly === false ? '（含周末）' : '（仅工作日）'}　下次 ${when}　上次 ${last}${refresh.lastRunResult ? `（${refresh.lastRunResult}）` : ''}`)
+  } else {
+    lines.push('定时　已关闭。在面板右上「定时更新」里设置自动取数时段（默认工作日 09:30、12:00、16:00）。')
   }
   if (todo.length > 0) {
     lines.push('', '需要处理：')

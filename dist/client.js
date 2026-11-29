@@ -26,6 +26,15 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // client/index.js
 var index_exports = {};
 __export(index_exports, {
+  CardsView: () => CardsView,
+  ClientView: () => ClientView,
+  Coverage: () => Coverage,
+  DraftView: () => DraftView,
+  MorningView: () => MorningView,
+  Overview: () => Overview,
+  PortfolioView: () => PortfolioView,
+  ReportView: () => ReportView,
+  StockDetail: () => StockDetail,
   WorkbenchIcon: () => WorkbenchIcon,
   apply: () => apply,
   default: () => index_default,
@@ -38,317 +47,522 @@ var PANEL_ID = "research-workbench";
 var STATUS_URL = "api/dsh-research-workbench/status";
 var SNAPSHOT_URL = "api/dsh-research-workbench/snapshot";
 var BUILD_URL = "api/dsh-research-workbench/build";
+var RECONNECT_URL = "api/dsh-research-workbench/reconnect";
 var KEY_URL = "api/dsh-research-workbench/key";
+var SCHEDULE_URL = "api/dsh-research-workbench/schedule";
 var BRAND_DEEP = "#123B5E";
 var BRAND = "#1A4E7A";
 var BRAND_LIGHT = "#2C6699";
-var UP = "#C8322B";
-var DOWN = "#12805C";
-var WARN = "#B26A00";
-var FAIL = "#C0392B";
 var CSS = `
-.rw-root{height:100%;overflow:auto;box-sizing:border-box;padding:20px 26px 60px;color:var(--dsw-alias-label-primary,#111417);font-family:inherit;-webkit-font-smoothing:antialiased;text-align:left;font-variant-numeric:tabular-nums}
-.rw-shell{max-width:1180px;margin:0 auto}
+.rw-root{height:100%;overflow:auto;box-sizing:border-box;padding:20px 26px 60px;color:var(--dsw-alias-label-primary,#111417);
+  font-family:inherit;-webkit-font-smoothing:antialiased;text-align:left;font-variant-numeric:tabular-nums;
+  font-size:14px;line-height:1.6}
+.rw-shell{max-width:1240px;margin:0 auto}
 .rw-shell *{box-sizing:border-box}
+.rw-up{color:var(--rw-up)}
+.rw-down{color:var(--rw-down)}
+.rw-mut{color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-mut2{color:var(--dsw-alias-label-secondary,#5B6472)}
 
 /* \u2500\u2500 \u9876\u680F \u2500\u2500 */
 .rw-top{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .rw-mark{width:40px;height:40px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#fff;
-background:linear-gradient(140deg,${BRAND_DEEP},${BRAND} 62%,${BRAND_LIGHT});box-shadow:0 8px 20px -12px rgba(18,59,94,.95)}
+  background:linear-gradient(140deg,${BRAND_DEEP},${BRAND} 62%,${BRAND_LIGHT});box-shadow:0 8px 20px -12px rgba(18,59,94,.95)}
 .rw-titlebox{min-width:0}
 .rw-h1{margin:0;font-size:18px;line-height:1.3;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rw-sub{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:0 0 auto}
 
-/* \u6DA8\u7EA2\u8DCC\u7EFF\uFF1AA \u80A1\u60EF\u4F8B\u3002\u7C7B\u540D\u5E26 rw- \u524D\u7F00\u662F\u5FC5\u987B\u7684 \u2014\u2014 \u88F8 .up/.down \u4F1A\u88AB\u5BBF\u4E3B\u7684
-   \u5168\u5C40\u6837\u5F0F\u8986\u76D6\uFF0C\u5B9E\u6D4B\u628A\u300C\u6DA8\u300D\u6E32\u67D3\u6210\u4E86\u7EFF\u8272\u3002 */
-.rw-up{color:${UP}}
-.rw-down{color:${DOWN}}
-
 /* \u2500\u2500 \u6309\u94AE\u4E0E\u5FBD\u7AE0 \u2500\u2500 */
 .rw-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;
-border:1px solid var(--dsw-alias-border-l,#DDE1E7);background:var(--dsw-alias-bg-layer-1,#fff);
-color:var(--dsw-alias-label-secondary,#5B6472);font-size:12.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.15s}
-.rw-btn:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-primary,#111417);border-color:#C9D2DC}
+  border:1px solid var(--dsw-alias-border-l,#DDE1E7);background:var(--dsw-alias-bg-layer-1,#fff);
+  color:var(--dsw-alias-label-secondary,#5B6472);font-size:12.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.15s}
+.rw-btn:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-primary,#111417);border-color:var(--rw-bd-btn-hover)}
 .rw-btn:disabled{opacity:.55;cursor:default}
-.rw-btn.primary{border-color:${BRAND};background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-weight:500;
-box-shadow:0 6px 16px -10px rgba(18,59,94,.95)}
+.rw-btn.primary{border-color:var(--rw-accent);background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-weight:500;
+  box-shadow:0 6px 16px -10px rgba(18,59,94,.95)}
 .rw-btn.primary:hover{filter:brightness(1.08);color:#fff}
 .rw-btn.lg{height:44px;padding:0 22px;font-size:13.5px;border-radius:11px}
 .rw-btn.dot{padding-left:10px}
 .rw-badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap}
-.rw-badge.ok{color:var(--dsw-alias-state-success-primary,#12805C);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12805C) 12%,transparent)}
-.rw-badge.warn{color:${WARN};background:color-mix(in srgb,${WARN} 13%,transparent)}
+.rw-badge.ok{color:var(--rw-down);background:color-mix(in srgb,var(--rw-down) 12%,transparent)}
+.rw-badge.warn{color:var(--rw-warn);background:color-mix(in srgb,var(--rw-warn) 13%,transparent)}
 .rw-badge.idle{color:var(--dsw-alias-label-secondary,#5B6472);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#5B6472) 10%,transparent)}
 .rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
-.rw-link{background:none;border:0;padding:0;color:${BRAND_LIGHT};font-size:12.5px;font-family:inherit;cursor:pointer}
+.rw-link{background:none;border:0;padding:0;color:var(--rw-accent);font-size:12.5px;font-family:inherit;cursor:pointer}
 .rw-link:hover{text-decoration:underline}
 
 /* \u2500\u2500 \u5361\u7247 \u2500\u2500 */
 .rw-card{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;
-box-shadow:0 1px 2px rgba(16,24,40,.03),0 8px 24px -18px rgba(16,24,40,.18)}
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
 .rw-card-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
 .rw-card-t{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em}
 .rw-card-note{margin-left:auto;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-card-bd{padding:14px 16px}
+.rw-empty{padding:34px 16px;text-align:center;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:12.8px}
 
-/* \u2500\u2500 \u5F15\u5BFC\u5361 \u2500\u2500 */
+/* \u2500\u2500 \u5F15\u5BFC\u5361 / \u8FDB\u5EA6 / \u8868\u5355 \u2500\u2500 */
 .rw-guide{position:relative;overflow:hidden;border-radius:16px;padding:22px 24px;margin-bottom:18px;
-border:1px solid color-mix(in srgb,${BRAND} 26%,var(--dsw-alias-border-l,#E6E8EC));
-background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 8%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 58%)}
+  border:1px solid color-mix(in srgb,${BRAND} 26%,var(--dsw-alias-border-l,#E6E8EC));
+  background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 8%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 58%)}
 .rw-guide::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND_LIGHT})}
 .rw-guide-hd{display:flex;align-items:flex-start;gap:11px;margin-bottom:6px}
 .rw-guide-icon{width:32px;height:32px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-background:color-mix(in srgb,${BRAND} 13%,transparent);color:${BRAND}}
+  background:color-mix(in srgb,${BRAND} 13%,transparent);color:var(--rw-accent)}
 .rw-guide h2{margin:0 0 5px;font-size:15px;font-weight:600;line-height:1.35}
 .rw-guide p{margin:0;font-size:12.8px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5B6472);max-width:720px}
 .rw-guide-foot{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
 .rw-guide-hint{font-size:11.8px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
-
-/* \u2500\u2500 \u8FDB\u5EA6 \u2500\u2500 */
 .rw-prog{margin-top:14px}
 .rw-prog-top{display:flex;align-items:baseline;gap:8px;font-size:12.5px;margin-bottom:7px}
 .rw-prog-stage{color:var(--dsw-alias-label-primary,#111417);font-weight:500}
 .rw-prog-num{margin-left:auto;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11.5px}
 .rw-bar{height:5px;border-radius:999px;background:var(--dsw-alias-bg-layer-3,#E8ECF1);overflow:hidden}
 .rw-bar-in{height:100%;border-radius:999px;background:linear-gradient(90deg,${BRAND},${BRAND_LIGHT});transition:width .35s ease}
-.rw-bar-in.err{background:${FAIL}}
-.rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:${FAIL}}
+.rw-bar-in.err{background:var(--rw-fail)}
+.rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:var(--rw-fail)}
+.rw-bind{border-radius:16px;padding:20px 22px;margin-bottom:16px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);
+  background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-bind-hd{display:flex;gap:11px;align-items:flex-start;margin-bottom:14px}
+.rw-bind-icon{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,${BRAND} 12%,transparent);color:var(--rw-accent);flex:none}
+.rw-bind h2{margin:0 0 4px;font-size:14.5px;font-weight:600}
+.rw-bind p{margin:0;font-size:12.3px;line-height:1.65;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-form{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.rw-field{position:relative;flex:1 1 320px;min-width:0;display:flex}
+.rw-input{width:100%;border:1px solid var(--dsw-alias-border-l,#DDE1E7);border-radius:10px;padding:10px 40px 10px 12px;
+  font:inherit;font-size:13px;background:var(--dsw-alias-bg-layer-2,#FCFCFD);color:var(--dsw-alias-label-primary,#111417);outline:none}
+.rw-input:focus{border-color:var(--rw-accent);background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-field-tools{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:flex;gap:4px}
+.rw-iconbtn{border:0;background:none;cursor:pointer;color:var(--dsw-alias-label-tertiary,#8C95A3);padding:4px;border-radius:6px;display:flex}
+.rw-iconbtn:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--rw-accent)}
+.rw-submit{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;
+  background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-size:13px;font-weight:500;font-family:inherit}
+.rw-submit:disabled{opacity:.6;cursor:default}
+.rw-spin{width:13px;height:13px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:rw-spin .8s linear infinite}
+@keyframes rw-spin{to{transform:rotate(360deg)}}
+.rw-msg{display:flex;align-items:flex-start;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6}
+.rw-msg.err{color:var(--rw-fail)} .rw-msg.ok{color:var(--rw-down)} .rw-msg.warn{color:var(--rw-warn)}
 
-/* \u2500\u2500 tabs \u2500\u2500 */
-.rw-tabs{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+/* \u2500\u2500 \u5B9A\u65F6\u66F4\u65B0 \u2500\u2500 */
+.rw-sched-times{display:flex;flex-direction:column;gap:8px;margin:2px 0 12px}
+.rw-sched-row{display:flex;align-items:center;gap:8px}
+.rw-sched-row .rw-input{flex:0 0 140px;padding:8px 10px}
+.rw-sched-check{display:flex;align-items:center;gap:8px;font-size:12.8px;color:var(--dsw-alias-label-secondary,#5B6472);cursor:pointer;user-select:none;white-space:nowrap}
+.rw-sched-check input{accent-color:${BRAND};width:15px;height:15px;cursor:pointer;margin:0}
+.rw-sched-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.rw-sched-meta{margin-top:12px;font-size:12px;line-height:1.8;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-sched-hint{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:12px;line-height:1.7;
+  background:color-mix(in srgb,${BRAND} 7%,transparent);color:var(--dsw-alias-label-secondary,#5B6472)}
+
+/* \u2500\u2500 tabs\uFF08\u767D\u5E95\u6309\u94AE + \u54C1\u724C\u8272\u5B9E\u5FC3\u9009\u4E2D\uFF09 \u2500\u2500 */
+.rw-tabs{display:flex;gap:8px;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);
+  padding:10px;border-radius:12px;width:max-content;max-width:100%;overflow:auto;margin-bottom:16px;scrollbar-width:none}
 .rw-tabs::-webkit-scrollbar{display:none}
-.rw-tab{border:1px solid var(--dsw-alias-border-l,#DDE1E7);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5B6472);
-font:inherit;font-size:12.8px;padding:7px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.15s;display:inline-flex;align-items:center;gap:6px}
-.rw-tab:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-primary,#111417);border-color:#C9D2DC}
-.rw-tab.on{background:${BRAND};border-color:${BRAND};color:#fff;font-weight:500}
-.rw-tab.on:hover{background:#17456C;border-color:#17456C;color:#fff}
+.rw-tab{border:1px solid var(--rw-bd-btn);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5B6472);
+  font:inherit;font-size:12.8px;padding:7px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.15s;
+  display:inline-flex;align-items:center;gap:6px}
+.rw-tab:hover{background:var(--rw-wash-hover2);color:var(--dsw-alias-label-primary,#111417);border-color:var(--rw-bd-btn-hover)}
+.rw-tab.on{background:${BRAND};border-color:var(--rw-accent);color:#fff;font-weight:500}
+.rw-tab.on:hover{background:var(--rw-brand-deep2);border-color:var(--rw-brand-deep2);color:#fff}
 .rw-tab .n{font-size:11px;opacity:.72;font-variant-numeric:tabular-nums}
 
-/* \u2500\u2500 KPI \u2500\u2500 */
-.rw-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
-@media (max-width:900px){.rw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.rw-kpi{position:relative;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:13px;
-padding:13px 15px 12px 17px;min-width:0;overflow:hidden}
-.rw-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:#CBD5E1}
-.rw-kpi.ok::before{background:${DOWN}}
-.rw-kpi.bad::before{background:${UP}}
-.rw-kpi.warn::before{background:${WARN}}
-.rw-kpi-k{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-bottom:6px;line-height:1.3}
-.rw-kpi-v{font-size:23px;font-weight:600;line-height:1.1;letter-spacing:-.02em}
-.rw-kpi-v small{font-size:12px;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-left:4px;letter-spacing:0}
-.rw-kpi-v.rw-up{color:${UP}}
-.rw-kpi-v.rw-down{color:${DOWN}}
-.rw-kpi-s{margin-top:5px;font-size:11.3px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.45}
+/* \u2500\u2500 KPI\uFF08\u6982\u89C8\u4EEA\u8868\uFF09 \u2500\u2500 */
+.rw-kpis{display:grid;grid-template-columns:minmax(240px,.68fr) 1fr 1fr;gap:12px;margin:14px 0 18px;align-items:stretch}
+@media (max-width:900px){.rw-kpis{grid-template-columns:minmax(0,1fr)}}
+.rw-kpi{position:relative;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;
+  padding:15px 17px 14px 20px;min-width:0;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+.rw-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--rw-bar-mut)}
+.rw-kpi.warn::before{background:var(--rw-warn)}
+.rw-kpi.bad::before{background:var(--rw-fail)}
+.rw-kpi .k{font-size:12px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-bottom:7px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rw-kpi .v{font-size:26px;font-weight:600;line-height:1.1;letter-spacing:-.3px}
+.rw-kpi .v small{font-size:12px;color:var(--dsw-alias-label-tertiary,#8C95A3);font-weight:400;margin-left:5px;letter-spacing:0;vertical-align:2px}
+.rw-kpi.bad .v{color:var(--rw-fail)} .rw-kpi.warn .v{color:var(--rw-warn)}
+.rw-kpi .s{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-top:auto;padding-top:7px;line-height:1.55}
 
 /* \u2500\u2500 \u6982\u89C8\uFF1A\u5217\u8868 + \u8BE6\u60C5 \u2500\u2500 */
-.rw-split{display:grid;grid-template-columns:284px minmax(0,1fr);gap:12px;align-items:start}
-@media (max-width:880px){.rw-split{grid-template-columns:minmax(0,1fr)}}
-.rw-side{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;overflow:hidden}
+.rw-split{display:grid;grid-template-columns:284px minmax(0,1fr);gap:14px;align-items:start;padding-bottom:32px}
+@media (max-width:980px){.rw-split{grid-template-columns:minmax(0,1fr)}}
+.rw-side{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;overflow:hidden;
+  box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+.rw-side h3{margin:0;padding:13px 16px;font-size:12px;font-weight:500;color:var(--dsw-alias-label-tertiary,#8C95A3);
+  border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4);letter-spacing:.4px;display:flex;align-items:center}
+.rw-side h3 .rw-card-note{margin-left:auto}
 .rw-search{padding:9px 11px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
 .rw-search input{width:100%;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:8px;padding:7px 10px;
-font:inherit;font-size:12.3px;background:var(--dsw-alias-bg-layer-2,#FCFCFD);color:var(--dsw-alias-label-primary,#111417);outline:none}
-.rw-search input:focus{border-color:${BRAND_LIGHT};background:var(--dsw-alias-bg-layer-1,#fff)}
-.rw-list{max-height:calc(100vh - 300px);min-height:220px;overflow:auto}
-@media (max-width:880px){.rw-list{max-height:260px}}
-.rw-item{display:flex;align-items:center;gap:9px;padding:9px 13px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7);cursor:pointer;transition:background .12s}
-.rw-item:hover{background:var(--dsw-alias-bg-layer-2,#FAFBFC)}
-.rw-item.on{background:color-mix(in srgb,${BRAND} 7%,transparent)}
-.rw-item-main{min-width:0;flex:1 1 auto}
-.rw-item-n{font-size:12.8px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rw-item-c{font-size:10.8px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-top:2px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace)}
-.rw-item-rt{text-align:right;flex:0 0 auto}
-.rw-item-p{font-size:12.8px;font-weight:500;line-height:1.3}
-.rw-item-pc{font-size:11px;margin-top:2px}
+  font:inherit;font-size:12.3px;background:var(--dsw-alias-bg-layer-2,#FCFCFD);color:var(--dsw-alias-label-primary,#111417);outline:none}
+.rw-search input:focus{border-color:var(--rw-accent);background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-list{max-height:calc(100vh - 260px);overflow:auto;min-width:0}
+.rw-item{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4);
+  cursor:pointer;transition:.12s}
+.rw-item:hover{background:var(--rw-wash-hover)}
+.rw-item.on{background:var(--rw-wash-accent)}
+.rw-item .nm{font-size:13px;font-weight:500;line-height:1.3}
+.rw-item .cd{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-top:2px}
+.rw-item .rt{margin-left:auto;text-align:right;font-size:13px}
+.rw-item .rt .p{font-size:11px}
+.rw-chip{display:inline-block;font-size:10px;padding:1px 6px;border-radius:5px;background:var(--rw-wash-mut);color:var(--dsw-alias-label-secondary,#5B6472);
+  margin-left:6px;line-height:1.6}
+.rw-chip.miss{background:var(--rw-wash-up);color:var(--rw-fail)}
+.rw-chip.only{background:var(--rw-wash-warn);color:var(--rw-warn)}
 
-.rw-detail{padding:0;min-width:0}
-.rw-dt-head{padding:14px 16px 12px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
-.rw-dt-top{display:flex;align-items:flex-start;gap:12px}
-.rw-dt-name{font-size:16px;font-weight:600;line-height:1.3;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.rw-dt-code{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);margin-top:3px}
-.rw-dt-price{margin-left:auto;text-align:right;flex:0 0 auto}
-.rw-dt-p{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
-.rw-dt-pc{font-size:12.3px;margin-top:3px}
-.rw-dt-attr{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.8px;color:var(--dsw-alias-label-secondary,#5B6472);line-height:1.5}
-.rw-dt-attr b{font-weight:500;color:var(--dsw-alias-label-primary,#111417)}
-.rw-dt-body{padding:14px 16px}
+/* \u2500\u2500 \u4E2A\u80A1\u8BE6\u60C5 \u2500\u2500 */
+.rw-detail{padding:20px;scroll-margin-top:74px;min-width:0}
+.rw-dt-head{padding-bottom:16px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-dt-top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.rw-dt-top .nm{font-size:20px;font-weight:600;line-height:1.25}
+.rw-dt-top .cd{font-size:12px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-top:3px}
+.rw-dt-top .px{margin-left:auto;text-align:right}
+.rw-dt-top .px .p{font-size:28px;font-weight:600;line-height:1.1;letter-spacing:-.3px}
+.rw-dt-top .px .c{font-size:13px;margin-top:2px}
+.rw-subtabs{display:flex;gap:8px;margin:14px 0 4px;flex-wrap:wrap}
+.rw-subtab{border:1px solid var(--rw-bd-btn);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5B6472);
+  font:inherit;font-size:12.5px;padding:6px 14px;border-radius:8px;cursor:pointer;transition:.15s}
+.rw-subtab:hover{background:var(--rw-wash-hover2);color:var(--dsw-alias-label-primary,#111417)}
+.rw-subtab.on{background:${BRAND};border-color:var(--rw-accent);color:#fff;font-weight:500}
+.rw-metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--dsw-alias-border-l,#EFF1F4);
+  border-radius:10px;overflow:hidden;margin:16px 0}
+@media (max-width:880px){.rw-metrics{grid-template-columns:repeat(3,1fr)}}
+.rw-metrics div{background:var(--dsw-alias-bg-layer-1,#fff);padding:10px 12px}
+.rw-metrics .k{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-metrics .v{font-size:14px;font-weight:600;margin-top:2px}
 
-.rw-sec{margin-bottom:16px}
-.rw-sec:last-child{margin-bottom:0}
-.rw-sec-t{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#5B6472);margin:0 0 9px;letter-spacing:.02em}
-.rw-sec-t .aux{margin-left:auto;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11.3px}
+/* \u2500\u2500 \u7814\u5224\u62A5\u544A \u2500\u2500 */
+.rw-vbar{display:flex;align-items:flex-start;gap:12px;padding:13px 15px;border-radius:12px;background:var(--rw-wash-accent2);
+  border:1px solid var(--rw-bd-accent);margin-top:14px}
+.rw-vbar .tx{font-size:13.2px;line-height:1.75;min-width:0}
+.rw-vbar .tx b{font-weight:600}
+.rw-lv{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;border-radius:6px;
+  background:#fff;border:1px solid var(--rw-bd-accent2);color:var(--rw-accent);font-weight:500;line-height:1.5;white-space:nowrap}
+.rw-lv.S1{color:var(--rw-up-deep);border-color:var(--rw-bd-up);background:var(--rw-wash-up)}
+.rw-lv.S2{color:var(--rw-up);border-color:var(--rw-bd-up);background:var(--rw-wash-up)}
+.rw-lv.S3{color:var(--rw-warn);border-color:var(--rw-bd-warn);background:var(--rw-wash-warn)}
+.rw-lv.S4{color:var(--rw-down);border-color:var(--rw-bd-down);background:var(--rw-wash-down)}
+.rw-lv.S5{color:var(--rw-down-deep);border-color:var(--rw-bd-down);background:var(--rw-wash-down)}
+.rw-lv.S0{color:var(--dsw-alias-label-tertiary,#8C95A3);border-color:var(--dsw-alias-border-l,#E6E8EC);background:#fff}
+.rw-strength{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;background:var(--rw-wash-mut);color:var(--dsw-alias-label-tertiary,#8C95A3);font-weight:500;white-space:nowrap}
+.rw-strength.S1{background:var(--rw-wash-up);color:var(--rw-up-deep)}
+.rw-strength.S2{background:var(--rw-wash-up);color:var(--rw-up)}
+.rw-strength.S3{background:var(--rw-wash-warn);color:var(--rw-warn)}
+.rw-strength.S4{background:var(--rw-wash-down);color:var(--rw-down)}
+.rw-strength.S5{background:var(--rw-wash-down);color:var(--rw-down-deep)}
+.rw-strength.S0{background:var(--rw-wash-mut);color:var(--dsw-alias-label-tertiary,#8C95A3)}
 
-/* \u7ECF\u8425\u72B6\u6001\u6761 */
-.rw-state{display:flex;align-items:flex-start;gap:9px;padding:11px 13px;border-radius:11px;line-height:1.55;
-background:color-mix(in srgb,${BRAND} 6%,transparent);border:1px solid color-mix(in srgb,${BRAND} 16%,transparent)}
-.rw-state-l{font-size:12.8px;font-weight:600;color:${BRAND};white-space:nowrap}
-.rw-state-r{font-size:11.6px;color:var(--dsw-alias-label-secondary,#5B6472);min-width:0}
+.rw-rsec{margin-top:22px;scroll-margin-top:74px}
+.rw-rsec>h4{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#111417);
+  display:flex;align-items:center;gap:8px}
+.rw-rsec>h4::before{content:'';width:3px;height:13px;background:${BRAND};border-radius:2px;flex:none}
+.rw-rsec .no{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;
+  border-radius:6px;background:var(--rw-wash-accent);color:var(--rw-accent);font-size:11px;font-weight:600}
+.rw-rsec .no::before{display:none}
+.rw-lead{margin:0 0 10px;font-size:13.2px;line-height:1.8;color:var(--dsw-alias-label-primary,#111417)}
+.rw-note{margin:10px 0 0;font-size:11.5px;line-height:1.7;color:var(--dsw-alias-label-tertiary,#8C95A3)}
 
-/* \u6307\u6807\u7F51\u683C */
-.rw-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media (max-width:720px){.rw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.rw-metric{padding:9px 11px;border-radius:10px;background:var(--dsw-alias-bg-layer-2,#F7F8FA);min-width:0}
-.rw-metric-k{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.35}
-.rw-metric-v{font-size:14.5px;font-weight:600;margin-top:4px;line-height:1.25;letter-spacing:-.01em}
-.rw-metric-v.rw-up{color:${UP}}
-.rw-metric-v.rw-down{color:${DOWN}}
+.rw-concl{display:grid;gap:8px}
+.rw-cc{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.7}
+.rw-ccn{flex:none;width:20px;height:20px;border-radius:6px;background:var(--rw-wash-accent);color:var(--rw-accent);font-size:11px;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;margin-top:2px}
+.rw-cctag{display:inline-block;font-size:10.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);border:1px solid var(--dsw-alias-border-l,#E6E8EC);
+  border-radius:4px;padding:0 5px;margin-right:7px;white-space:nowrap;vertical-align:1px}
+.rw-cct.neg{color:var(--rw-down)} .rw-cct.pos{color:var(--rw-up)}
+
+.rw-kv{margin:0;display:grid;gap:1px;background:var(--dsw-alias-border-l,#EFF1F4);border-radius:10px;overflow:hidden}
+.rw-kvr{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;background:var(--dsw-alias-bg-layer-1,#fff);padding:9px 12px}
+.rw-kvr dt{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.7}
+.rw-kvr dd{margin:0;font-size:12.6px;line-height:1.7;color:var(--dsw-alias-label-primary,#111417);min-width:0}
+.rw-kvr dd.neg{color:var(--rw-down)} .rw-kvr dd.pos{color:var(--rw-up)}
+.rw-kvr dd.st-pass{color:var(--rw-down)} .rw-kvr dd.st-warn{color:var(--rw-warn)} .rw-kvr dd.st-fail{color:var(--rw-fail)}
+.rw-bgrp{margin:12px 0 5px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
+.rw-warnbox{margin-top:10px;border-radius:10px;background:var(--rw-wash-warn);border:1px solid var(--rw-bd-warn);padding:10px 13px}
+.rw-warnbox p{margin:0 0 6px;font-size:12.2px;line-height:1.7;color:var(--rw-warn)}
+.rw-warnbox p:last-child{margin-bottom:0}
+.rw-cases{display:grid;gap:10px;margin-top:12px}
+@media (min-width:880px){.rw-cases{grid-template-columns:repeat(3,1fr)}}
+.rw-case{border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:12px 13px;background:var(--rw-wash-card2)}
+.rw-case .ct{font-size:12px;font-weight:600;color:var(--rw-accent);margin-bottom:7px}
+.rw-case .cl{font-size:11.8px;line-height:1.7;color:var(--dsw-alias-label-primary,#111417);margin-bottom:4px}
+.rw-case .cl b{color:var(--dsw-alias-label-tertiary,#8C95A3);font-weight:500;margin-right:6px}
+.rw-case .cl.dim{color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-risk,.rw-chkol{margin:0;padding:0;list-style:none;counter-reset:r}
+.rw-risk li,.rw-chkol li{position:relative;padding-left:26px;margin:0 0 9px;font-size:12.6px;line-height:1.75}
+.rw-risk li::before{counter-increment:r;content:counter(r);position:absolute;left:0;top:3px;width:17px;height:17px;border-radius:50%;
+  background:var(--rw-wash-up);color:var(--rw-fail);font-size:10px;display:flex;align-items:center;justify-content:center}
+.rw-chk{margin-top:12px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:12px 14px;background:var(--rw-wash-card2)}
+.rw-chk .h{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-bottom:8px;letter-spacing:.3px}
+.rw-chkol li::before{counter-increment:r;content:'';position:absolute;left:3px;top:9px;width:7px;height:7px;border-radius:2px;
+  border:1.5px solid ${BRAND}}
+.rw-srcline{margin:6px 0;font-size:11.8px;line-height:1.8;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-tstate{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:2px 0 12px;font-size:12.3px}
+.rw-tstate .tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:6px;font-weight:500}
+.rw-tstate .tag.up{background:var(--rw-wash-up);color:var(--rw-up)}
+.rw-tstate .tag.down{background:var(--rw-wash-down);color:var(--rw-down)}
+.rw-tstate .tag.neu{background:var(--rw-wash-warn);color:var(--rw-warn)}
 
 /* \u8868\u683C */
-.rw-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.rw-tbl th{text-align:right;font-weight:500;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11px;padding:0 8px 7px;white-space:nowrap;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
-.rw-tbl th:first-child,.rw-tbl td:first-child{text-align:left;padding-left:0}
-.rw-tbl th:last-child,.rw-tbl td:last-child{padding-right:0}
-.rw-tbl td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l,#F5F6F8);white-space:nowrap;font-variant-numeric:tabular-nums}
-.rw-tbl tbody tr:last-child td{border-bottom:0}
-.rw-tbl .rw-up{color:${UP}}
-.rw-tbl .rw-down{color:${DOWN}}
-.rw-tbl .period{color:var(--dsw-alias-label-secondary,#5B6472);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);font-size:11.3px}
-.rw-tbl-wrap{overflow-x:auto}
+.rw-tblwrap{overflow:auto;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-tblwrap table{width:100%;border-collapse:collapse;font-size:12.3px;min-width:640px}
+.rw-tblwrap th{text-align:right;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11px;
+  padding:9px 10px;border-bottom:1px solid var(--dsw-alias-border-l,#E6E8EC);white-space:nowrap}
+.rw-tblwrap th:first-child,.rw-tblwrap td:first-child{text-align:left}
+.rw-tblwrap td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4);white-space:nowrap}
+.rw-tblwrap tbody tr:hover{background:var(--rw-wash-hover)}
 
-/* \u547D\u4E2D\u5361\u7247 */
-.rw-hits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-@media (max-width:880px){.rw-hits{grid-template-columns:minmax(0,1fr)}}
-.rw-hit{border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:11px 13px;min-width:0;position:relative;
-background:var(--dsw-alias-bg-layer-1,#fff);border-left-width:3px}
-.rw-hit.bad{border-left-color:${UP}}
-.rw-hit.good{border-left-color:${DOWN}}
-.rw-hit.info{border-left-color:${WARN}}
-.rw-hit-hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
-.rw-hit-tag{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-secondary,#5B6472)}
-.rw-hit-name{font-size:12.6px;font-weight:600;line-height:1.35}
-.rw-hit-stock{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);white-space:nowrap}
-.rw-hit-val{font-size:12.3px;color:var(--dsw-alias-label-primary,#111417);line-height:1.55}
-.rw-hit-val b{font-weight:600}
-.rw-hit-why{margin-top:5px;font-size:11.3px;line-height:1.55;color:var(--dsw-alias-label-tertiary,#8C95A3)}
-.rw-hit-act{margin-top:4px;font-size:11.3px;line-height:1.55;color:color-mix(in srgb,${BRAND_LIGHT} 74%,var(--dsw-alias-label-secondary,#5B6472))}
+/* \u2500\u2500 \u5BA2\u6237\u5408\u89C4\u7248 \u2500\u2500 */
+.rw-cmp{margin-top:6px}
+.rw-lead2{border-radius:11px;background:var(--rw-wash-accent2);border:1px solid var(--rw-bd-accent);padding:12px 15px;font-size:12.6px;line-height:1.8;
+  color:var(--dsw-alias-label-primary,#111417);margin-bottom:6px}
+.rw-cols{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:9px 2px;border-top:1px solid var(--dsw-alias-border-l,#EFF1F4);
+  font-size:12.6px;line-height:1.75}
+.rw-cols:first-of-type{border-top:0}
+.rw-cols .lb{color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11.5px;line-height:1.9}
+.rw-pos{min-width:0}
+.rw-pos .track{position:relative;height:6px;border-radius:999px;background:var(--rw-track);margin:8px 0 6px}
+.rw-pos .track i{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;background:${BRAND};
+  border:2px solid var(--dsw-alias-bg-layer-1,#fff);transform:translateX(-6px);box-shadow:0 1px 4px rgba(26,78,122,.4)}
+.rw-pos .lb2{display:flex;justify-content:space-between;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-decl{margin-top:22px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:14px 16px;
+  background:var(--rw-wash-hover);font-size:11.8px;line-height:1.85;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-decl b{color:var(--dsw-alias-label-primary,#111417)}
 
-/* \u6668\u4F1A */
-.rw-morn{padding:13px 15px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7)}
-.rw-morn:last-child{border-bottom:0}
-.rw-morn-hd{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
-.rw-morn-media{font-size:12.6px;font-weight:600}
-.rw-morn-date{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
-.rw-morn-txt{font-size:12.3px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5B6472)}
-.rw-morn-more{margin-left:auto;font-size:11.5px}
+/* \u2500\u2500 \u6821\u9A8C\u706F \u2500\u2500 */
+.rw-lights{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (max-width:880px){.rw-lights{grid-template-columns:1fr}}
+.rw-light{border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:10px;padding:10px 12px;background:var(--rw-wash-card2)}
+.rw-light .t{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500}
+.rw-light .n{font-size:11px;color:var(--dsw-alias-label-secondary,#5B6472);margin-top:5px;line-height:1.6}
+.rw-led{width:7px;height:7px;border-radius:50%;flex:none}
+.rw-led.pass{background:var(--rw-down)} .rw-led.warn{background:var(--rw-warn)} .rw-led.fail{background:var(--rw-fail)}
 
-/* \u8986\u76D6 */
-.rw-cov{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7);font-size:12.3px;line-height:1.5}
-.rw-cov:last-child{border-bottom:0}
-.rw-cov-code{font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);flex:0 0 52px}
-.rw-cov-name{font-weight:500;flex:0 0 96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rw-cov-note{color:var(--dsw-alias-label-secondary,#5B6472);min-width:0}
+/* \u2500\u2500 \u7EC4\u5408\u7814\u5224 \u2500\u2500 */
+.rw-pfk{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0 6px}
+@media (max-width:900px){.rw-pfk{grid-template-columns:repeat(2,1fr)}}
+.rw-pfk>div{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:13px;padding:14px 16px}
+.rw-pfk .k{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-bottom:6px}
+.rw-pfk .v{font-size:23px;font-weight:600;line-height:1.1}
+.rw-pfk .v small{font-size:12px;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-left:4px}
+.rw-pfk .s{margin-top:5px;font-size:11.3px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+.rw-pfchart{margin:10px 0 4px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:8px 6px 2px;background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-heat{overflow:auto;margin-top:12px}
+.rw-heat table{border-collapse:collapse;font-size:11px}
+.rw-heat th{font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);padding:5px 7px;white-space:nowrap}
+.rw-heat th.rowh{text-align:right;color:var(--dsw-alias-label-primary,#111417);font-size:11.5px}
+.rw-heat td{padding:6px 8px;text-align:center;border-radius:4px;min-width:42px;font-variant-numeric:tabular-nums}
+.rw-heat td.diag{color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-barlist{display:grid;gap:8px;margin-top:12px}
+.rw-bl{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:12px}
+.rw-bl .bn{color:var(--dsw-alias-label-secondary,#5B6472);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rw-bl .bt{height:8px;border-radius:999px;background:var(--rw-track);overflow:hidden}
+.rw-bl .bf{height:100%;border-radius:999px;background:${BRAND_LIGHT}}
+.rw-bl.hot .bf{background:var(--rw-warn)}
+.rw-bl .bv{text-align:right;color:var(--dsw-alias-label-primary,#111417);font-weight:500}
 
-/* \u884C\u4E1A\u6761 */
-.rw-bars{display:flex;flex-direction:column;gap:7px}
-.rw-barrow{display:grid;grid-template-columns:92px minmax(0,1fr) 52px;gap:9px;align-items:center;font-size:11.8px}
-.rw-barlabel{color:var(--dsw-alias-label-secondary,#5B6472);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rw-bartrack{height:7px;border-radius:999px;background:var(--dsw-alias-bg-layer-3,#EEF1F5);overflow:hidden}
-.rw-barfill{height:100%;border-radius:999px;background:${BRAND_LIGHT};opacity:.85}
-.rw-barval{text-align:right;color:var(--dsw-alias-label-tertiary,#8C95A3);font-variant-numeric:tabular-nums}
+/* \u2500\u2500 \u6668\u4F1A \u2500\u2500 */
+.rw-mb{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;
+  overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+.rw-mb-hd{padding:14px 18px 12px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-mb-hd h4{margin:0;font-size:15px;font-weight:600}
+.rw-mb-hd h4 small{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-left:8px;font-weight:400}
+.rw-mb-meta{margin-top:5px;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-mb-mk{display:flex;gap:10px;align-items:baseline;padding:12px 18px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4);
+  font-size:13px;line-height:1.7}
+.rw-mb-lb0{flex:none;font-size:11px;color:#fff;background:${BRAND};border-radius:5px;padding:1px 8px;font-weight:500}
+.rw-mb-sec{padding:12px 18px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-mb-sec h5{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
+.rw-mb-r{display:grid;grid-template-columns:96px minmax(0,1fr) 130px;gap:10px;align-items:baseline;padding:5px 0;font-size:12.5px;line-height:1.7}
+.rw-mb-tg{font-size:11px;color:var(--rw-accent);background:var(--rw-wash-accent);border-radius:5px;padding:1px 7px;white-space:nowrap;justify-self:start}
+.rw-mb-sc{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-mb-rt{display:inline-block;margin-left:6px;font-size:10px;color:var(--rw-warn);background:var(--rw-wash-warn);border-radius:4px;padding:0 5px}
+.rw-mb-cov{margin:0;font-size:12.5px;line-height:1.8;color:var(--dsw-alias-label-primary,#111417)}
+.rw-mb-ft{margin:0;padding:11px 18px;font-size:11px;line-height:1.75;color:var(--dsw-alias-label-tertiary,#8C95A3);background:var(--rw-wash-hover)}
+.rw-mb-div{margin:18px 2px 10px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8C95A3);display:flex;align-items:center;gap:10px}
+.rw-mb-div::before,.rw-mb-div::after{content:'';flex:1;height:1px;background:var(--dsw-alias-border-l,#E6E8EC)}
+.rw-morn{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;
+  overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+.rw-morn table{width:100%;border-collapse:collapse;font-size:13px}
+.rw-morn th{background:var(--rw-wash-hover);padding:12px 14px;text-align:left;font-weight:500;font-size:11.5px;
+  color:var(--dsw-alias-label-tertiary,#8C95A3);border-bottom:1px solid var(--dsw-alias-border-l,#E6E8EC);white-space:nowrap}
+.rw-morn td{padding:13px 14px;white-space:normal;line-height:1.55;text-align:left;
+  border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4);vertical-align:top}
+.rw-morn td.n{font-weight:500;white-space:nowrap}
+.rw-nochg{color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-hitflag{color:var(--rw-warn);font-weight:500}
 
-/* \u7A7A\u6001 */
-.rw-empty{padding:26px 16px;text-align:center;font-size:12.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.7}
-.rw-foot{margin-top:18px;font-size:11.3px;line-height:1.65;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+/* \u2500\u2500 \u8DDF\u8E2A\u5361\u7247 \u2500\u2500 */
+.rw-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding-bottom:32px}
+.rw-ccard{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:13px;
+  padding:14px 16px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05)}
+.rw-ccard-hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.rw-ccard-hd .nm{font-size:14px;font-weight:600}
+.rw-ccard-hd .cd{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-five{display:grid;gap:7px}
+.rw-five .row{display:grid;grid-template-columns:70px minmax(0,1fr);gap:9px;font-size:11.8px;line-height:1.7}
+.rw-five .row .lb{color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11px;line-height:1.8}
+.rw-hits{margin-top:10px;display:grid;gap:8px}
+.rw-hit{border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:10px;padding:9px 11px;background:var(--rw-wash-card2)}
+.rw-hit.bad{border-color:var(--rw-bd-up);background:var(--rw-wash-up)}
+.rw-hit.good{border-color:var(--rw-bd-down);background:var(--rw-wash-down)}
+.rw-hit-hd{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:500}
+.rw-hit-tag{font-size:10px;padding:1px 6px;border-radius:4px;background:var(--rw-wash-mut);color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-hit-val{margin-top:4px;font-size:11.5px;color:var(--dsw-alias-label-primary,#111417)}
+.rw-hit-why{margin-top:3px;font-size:11px;color:var(--dsw-alias-label-secondary,#5B6472);line-height:1.6}
+.rw-hit-act{margin-top:3px;font-size:11px;color:var(--rw-warn);line-height:1.6}
 
-/* \u7ED1\u5B9A\u5361 */
-.rw-bind{position:relative;overflow:hidden;border-radius:16px;padding:20px 22px;margin-bottom:16px;
-border:1px solid color-mix(in srgb,${BRAND} 28%,var(--dsw-alias-border-l,#E6E8EC));
-background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 9%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 56%)}
-.rw-bind::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND_LIGHT})}
-.rw-bind-hd{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px}
-.rw-bind-icon{width:34px;height:34px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-background:color-mix(in srgb,${BRAND} 14%,transparent);color:${BRAND}}
-.rw-bind h2{margin:0 0 4px;font-size:15px;font-weight:600;line-height:1.35}
-.rw-bind p{margin:0;font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-secondary,#5B6472);max-width:700px}
-.rw-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
-@media (max-width:620px){.rw-form{grid-template-columns:minmax(0,1fr)}}
-.rw-input{width:100%;height:44px;padding:0 74px 0 14px;border-radius:11px;border:1px solid var(--dsw-alias-border-l,#DCDCDC);
-background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#111417);font-size:13px;outline:none;
-font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);transition:.15s}
-.rw-input:focus{border-color:${BRAND_LIGHT};box-shadow:0 0 0 3px color-mix(in srgb,${BRAND_LIGHT} 18%,transparent)}
-.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9AA3AF)}
-.rw-field{position:relative;display:flex;align-items:center;min-width:0}
-.rw-field-tools{position:absolute;right:6px;display:flex;gap:2px}
-.rw-iconbtn{width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary,#707070);
-cursor:pointer;display:flex;align-items:center;justify-content:center}
-.rw-iconbtn:hover{background:var(--dsw-alias-bg-layer-2,#F0F0F0);color:var(--dsw-alias-label-primary,#111417)}
-.rw-submit{height:44px;padding:0 20px;border-radius:11px;border:0;cursor:pointer;white-space:nowrap;font-family:inherit;
-background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-size:13px;font-weight:500;
-display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.rw-submit:hover{filter:brightness(1.08)}
-.rw-submit:disabled{opacity:.6;cursor:default;filter:none}
-.rw-msg{display:flex;align-items:flex-start;gap:6px;margin-top:10px;font-size:12.2px;line-height:1.6}
-.rw-msg.ok{color:var(--dsw-alias-state-success-primary,#12805C)}
-.rw-msg.err{color:${FAIL}}
-.rw-msg.warn{color:${WARN}}
-.rw-spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:rw-rot .7s linear infinite;flex:0 0 auto}
-@keyframes rw-rot{to{transform:rotate(360deg)}}
-`;
+/* \u2500\u2500 \u8986\u76D6 \u2500\u2500 */
+.rw-cov{padding-bottom:32px}
+.rw-foot{margin:22px 2px 0;font-size:11.5px;line-height:1.7;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+
+/* \u2500\u2500 \u4E3B\u9898 token\uFF08\u6D45\u8272\u57FA\u51C6 + \u6DF1\u8272\u8986\u76D6\uFF1Bdata-rw-mode \u7531 JS \u63A2\u6D4B\u540E\u76D6\u7AE0\uFF09 \u2500\u2500 */
+.rw-root{color-scheme:light;--rw-up:#C8322B;--rw-down:#12805C;--rw-warn:#B26A00;--rw-fail:#C0392B;--rw-accent:#1A4E7A;--rw-up-deep:#8B2420;--rw-down-deep:#0B5C42;--rw-brand-deep2:#17456C;--rw-wash-accent:#EDF3F9;--rw-wash-accent2:#FBFCFE;--rw-wash-hover:#FAFBFC;--rw-wash-hover2:#F1F4F8;--rw-wash-card2:#FCFCFD;--rw-wash-mut:#F3F4F6;--rw-wash-up:#FBEBEA;--rw-wash-down:#EEF7F2;--rw-wash-warn:#FFF6E6;--rw-bd-accent:#E3EBF4;--rw-bd-accent2:#D8E2EE;--rw-bd-btn:#DDE1E7;--rw-bd-btn-hover:#C9D2DC;--rw-bd-up:#E9C4C1;--rw-bd-warn:#F0DDBC;--rw-bd-down:#C9E2D7;--rw-bar-mut:#CBD5E1;--rw-track:#EDF0F4;--rw-chart-grid:#EFF1F4;--rw-chart-label:#9AA3AF;--rw-chart-bar:#CFDFEC;--rw-chart-zero:#D8DDE4;--rw-hc1b:#E8EEF3;--rw-hc1f:#33445A;--rw-hc2b:#CBD9E5;--rw-hc2f:#33445A;--rw-hc3b:#A3BDD2;--rw-hc3f:#33445A;--rw-hc4b:#6E94B4;--rw-hc4f:#fff;--rw-hc5b:#3A6D95;--rw-hc5f:#fff;--rw-hc6b:#1A4E7A;--rw-hc6f:#fff}
+@media (prefers-color-scheme:dark){.rw-root:not([data-rw-mode='light']){color-scheme:dark;--dsw-alias-bg-layer-1:#191D24;--dsw-alias-bg-layer-2:#1F252D;--dsw-alias-bg-layer-3:#262D37;--dsw-alias-border-l:#2A323C;--dsw-alias-label-primary:#E9ECF1;--dsw-alias-label-secondary:#A9B2BE;--dsw-alias-label-tertiary:#737D8B;--rw-up:#FF7A6E;--rw-down:#3DBB8E;--rw-warn:#E8B25E;--rw-fail:#FF8A7A;--rw-accent:#6FA8D6;--rw-up-deep:#FF9B93;--rw-down-deep:#6FD6AE;--rw-brand-deep2:#215A8C;--rw-wash-accent:#1B2C3E;--rw-wash-accent2:#161C24;--rw-wash-hover:#1C2129;--rw-wash-hover2:#232A33;--rw-wash-card2:#1A2027;--rw-wash-mut:#242A32;--rw-wash-up:#2C1614;--rw-wash-down:#12241C;--rw-wash-warn:#2A2113;--rw-bd-accent:#27394C;--rw-bd-accent2:#2C4257;--rw-bd-btn:#2A313B;--rw-bd-btn-hover:#3A4451;--rw-bd-up:#4A2A26;--rw-bd-warn:#4A3A1E;--rw-bd-down:#23443A;--rw-bar-mut:#3A4451;--rw-track:#232A33;--rw-chart-grid:#2A313B;--rw-chart-label:#8C95A3;--rw-chart-bar:#2C4257;--rw-chart-zero:#3A4451;--rw-hc1b:#1E2830;--rw-hc1f:#A8B0BB;--rw-hc2b:#24384A;--rw-hc2f:#C4CDD8;--rw-hc3b:#2C4E68;--rw-hc3f:#D6DEE8;--rw-hc4b:#35688F;--rw-hc4f:#E8EEF5;--rw-hc5b:#3F82B8;--rw-hc5f:#0C1B27;--rw-hc6b:#5FA8DE;--rw-hc6f:#0C1B27}}
+.rw-root[data-rw-mode='dark']{color-scheme:dark;--dsw-alias-bg-layer-1:#191D24;--dsw-alias-bg-layer-2:#1F252D;--dsw-alias-bg-layer-3:#262D37;--dsw-alias-border-l:#2A323C;--dsw-alias-label-primary:#E9ECF1;--dsw-alias-label-secondary:#A9B2BE;--dsw-alias-label-tertiary:#737D8B;--rw-up:#FF7A6E;--rw-down:#3DBB8E;--rw-warn:#E8B25E;--rw-fail:#FF8A7A;--rw-accent:#6FA8D6;--rw-up-deep:#FF9B93;--rw-down-deep:#6FD6AE;--rw-brand-deep2:#215A8C;--rw-wash-accent:#1B2C3E;--rw-wash-accent2:#161C24;--rw-wash-hover:#1C2129;--rw-wash-hover2:#232A33;--rw-wash-card2:#1A2027;--rw-wash-mut:#242A32;--rw-wash-up:#2C1614;--rw-wash-down:#12241C;--rw-wash-warn:#2A2113;--rw-bd-accent:#27394C;--rw-bd-accent2:#2C4257;--rw-bd-btn:#2A313B;--rw-bd-btn-hover:#3A4451;--rw-bd-up:#4A2A26;--rw-bd-warn:#4A3A1E;--rw-bd-down:#23443A;--rw-bar-mut:#3A4451;--rw-track:#232A33;--rw-chart-grid:#2A313B;--rw-chart-label:#8C95A3;--rw-chart-bar:#2C4257;--rw-chart-zero:#3A4451;--rw-hc1b:#1E2830;--rw-hc1f:#A8B0BB;--rw-hc2b:#24384A;--rw-hc2f:#C4CDD8;--rw-hc3b:#2C4E68;--rw-hc3f:#D6DEE8;--rw-hc4b:#35688F;--rw-hc4f:#E8EEF5;--rw-hc5b:#3F82B8;--rw-hc5f:#0C1B27;--rw-hc6b:#5FA8DE;--rw-hc6f:#0C1B27}
+.rw-hc1{background:var(--rw-hc1b);color:var(--rw-hc1f)}.rw-hc2{background:var(--rw-hc2b);color:var(--rw-hc2f)}.rw-hc3{background:var(--rw-hc3b);color:var(--rw-hc3f)}.rw-hc4{background:var(--rw-hc4b);color:var(--rw-hc4f)}.rw-hc5{background:var(--rw-hc5b);color:var(--rw-hc5f)}.rw-hc6{background:var(--rw-hc6b);color:var(--rw-hc6f)}
+/* \u2500\u2500 AI \u5BFC\u8BFB\uFF08\u6668\u4F1A\uFF1B\u53EF\u9690\u85CF\uFF0C\u4E0E\u89C4\u5219\u7A3F\u5206\u533A\u5C55\u793A\uFF09 \u2500\u2500 */
+.rw-ai{background:var(--rw-wash-accent);border:1px solid var(--rw-bd-accent);border-radius:14px;margin:14px 0 4px;overflow:hidden}
+.rw-ai-hd{display:flex;align-items:center;gap:9px;padding:11px 18px;border-bottom:1px solid var(--rw-bd-accent)}
+.rw-ai-badge{flex:none;font-size:11px;font-weight:600;color:#fff;background:var(--rw-accent);border-radius:5px;padding:2px 8px;letter-spacing:.3px}
+.rw-ai-meta{flex:1;min-width:0;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-ai-tgl{flex:none;font:inherit;font-size:11px;color:var(--rw-accent);background:none;border:1px solid var(--rw-bd-accent);border-radius:6px;padding:2px 9px;cursor:pointer}
+.rw-ai-tgl:hover{background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-ai-bd{padding:6px 18px 10px}
+.rw-ai-sum{padding:8px 0 6px;font-size:13px;line-height:1.85;font-weight:600;color:var(--dsw-alias-label-primary,#1F252D);border-bottom:1px dashed var(--rw-bd-accent);margin-bottom:4px}
+.rw-ai-row{display:grid;grid-template-columns:52px minmax(0,1fr) 120px;gap:10px;align-items:baseline;padding:5px 0;font-size:12.5px;line-height:1.75}
+.rw-ai-lb{flex:none;font-size:11px;color:var(--rw-accent);background:var(--dsw-alias-bg-layer-1,#fff);border-radius:5px;padding:1px 7px;white-space:nowrap;justify-self:start}
+.rw-ai-sc{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-ai-ft{margin:0;padding:9px 18px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);background:var(--rw-wash-hover);border-top:1px solid var(--rw-bd-accent)}
+.rw-ai-ph{background:var(--rw-wash-hover2);border-style:dashed}
+.rw-ai-ph .rw-ai-badge{background:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-ai-ph .rw-ai-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+/* \u2500\u2500 \u5BFC\u51FA\u56FE\u7247\uFF08\u6309\u94AE + \u79BB\u5C4F\u5BFC\u51FA\u5BB9\u5668\uFF1B.exp-* \u53EA\u5B58\u5728\u4E8E\u5BFC\u51FA\u5BB9\u5668\uFF09 \u2500\u2500 */
+.rw-expbar{display:flex;justify-content:flex-end;margin:2px 0 6px}
+.rw-subtabs-row{display:flex;align-items:flex-end;gap:14px}
+.rw-subtabs-row .rw-subtabs{flex:1;min-width:0}
+.rw-dlbtn{flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;margin-bottom:5px;border:1px solid var(--rw-bd-btn);background:var(--dsw-alias-bg-layer-1,#fff);border-radius:8px;color:var(--dsw-alias-label-secondary,#5B6472);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;transition:.15s}
+.rw-dlbtn:hover{border-color:var(--rw-accent);background:var(--rw-wash-accent);color:var(--rw-accent)}
+.rw-dlbtn:active{transform:translateY(1px)}
+.rw-dlbtn:disabled{cursor:default;transform:none;opacity:.72}
+.rw-dlbtn .sp{display:none;width:11px;height:11px;border:1.6px solid var(--rw-bd-accent2);border-top-color:var(--rw-accent);border-radius:50%}
+.rw-dlbtn.busy .sp{display:inline-block;animation:rw-spin .8s linear infinite}
+.rw-dlbtn.busy svg{display:none}
+@keyframes rw-spin{to{transform:rotate(360deg)}}
+.rw-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);background:#111417;color:#fff;font-size:12.5px;padding:9px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:.22s;z-index:99;box-shadow:0 6px 22px rgba(16,24,40,.22);max-width:86vw;text-align:center}
+.rw-toast.on{opacity:1;transform:translate(-50%,0)}
+.exp-shot{background:#fff;color:#111417;font:400 14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.exp-hd{display:flex;align-items:flex-start;gap:11px;padding-bottom:13px;border-bottom:1px solid #E6E8EC;margin-bottom:20px}
+.exp-logo{width:23px;height:23px;border-radius:6px;background:#1A4E7A;flex:none;margin-top:2px}
+.exp-nm{font-size:16px;font-weight:600;letter-spacing:.2px;line-height:1.3}
+.exp-nm b{font-size:11.5px;font-weight:400;color:#8C95A3;margin-left:8px;letter-spacing:0}
+.exp-sub{font-size:11.5px;color:#8C95A3;margin-top:4px}
+.exp-mt{margin-left:auto;text-align:right;font-size:11px;color:#8C95A3;line-height:1.75;white-space:nowrap}
+.exp-mt span{display:block}
+.exp-ft{margin-top:22px;padding-top:11px;border-top:1px solid #E6E8EC;display:flex;justify-content:space-between;font-size:10.5px;color:#8C95A3}
+/* \u5BFC\u51FA\u5BB9\u5668\u5F3A\u5236\u6D45\u8272\uFF1A\u91CD\u5B9A\u4E49\u5BBF\u4E3B\u522B\u540D\u53D8\u91CF\uFF0C\u6DF1\u8272\u4E3B\u9898\u4E0B\u5BFC\u51FA\u7684\u56FE\u4E5F\u662F\u6D45\u8272\u3002
+ * \u540C\u65F6\u4E2D\u548C .rw-root \u9762\u677F\u5BB9\u5668\u89C4\u5219\uFF08height:100%/overflow:auto \u5728 SVG foreignObject
+ * \u6E32\u67D3\u91CC\u4F1A\u628A\u8D85\u51FA\u90E8\u5206\u88C1\u6389\u2014\u2014\u9875\u811A\u5C31\u662F\u8FD9\u6837\u4E22\u7684\uFF09\uFF0C\u5BFC\u51FA\u5BB9\u5668\u8981 height:auto;overflow:visible\u3002 */
+.exp-root{height:auto;overflow:visible;--dsw-alias-bg-layer-1:#fff;--dsw-alias-bg-layer-2:#FCFCFD;--dsw-alias-bg-layer-3:#E8ECF1;--dsw-alias-border-l:#E6E8EC;--dsw-alias-label-primary:#111417;--dsw-alias-label-secondary:#5B6472;--dsw-alias-label-tertiary:#8C95A3}`;
+var fmt = (v, d = 2) => v === null || v === void 0 || Number.isNaN(Number(v)) ? "\u2014" : Number(v).toFixed(d);
+var sgn = (v, d = 1) => {
+  if (v === null || v === void 0 || Number.isNaN(Number(v))) return "\u2014";
+  const abs = Math.abs(Number(v));
+  const digits = abs > 0 && abs < 1 ? 2 : d;
+  return (Number(v) > 0 ? "+" : "") + Number(v).toFixed(digits);
+};
+var pctSgn = (v, d = 1) => v === null || v === void 0 || Number.isNaN(Number(v)) ? "\u2014" : sgn(v, d) + "%";
+var pct = (v, d = 1) => v === null || v === void 0 || Number.isNaN(Number(v)) ? "\u2014" : (Math.abs(Number(v)) > 0 && Math.abs(Number(v)) < 1 ? Number(v).toFixed(2) : Number(v).toFixed(d)) + "%";
+var cls = (v) => v === null || v === void 0 || Number(v) === 0 ? "" : Number(v) > 0 ? "rw-up" : "rw-down";
+var yi = (v, d = 2) => v === null || v === void 0 ? "\u2014" : (Number(v) / 1e8).toFixed(d);
+var norm = (children) => Array.isArray(children) ? children : children === void 0 || children === null ? [] : [children];
+var SL = {
+  S1: { label: "\u5168\u9762\u5411\u597D", rank: 4, hint: "\u5168\u90E8\u53EF\u7528\u6307\u6807\u90FD\u5411\u597D\uFF0C\u6CA1\u6709\u4E00\u9879\u8F6C\u5F31\u6216\u589E\u901F\u653E\u7F13" },
+  S2: { label: "\u591A\u6570\u5411\u597D", rank: 3, hint: "\u5411\u597D\u7684\u9879\u6700\u591A\uFF0C\u8FB9\u4E0A\u8FD8\u6709\u4E2A\u522B\u9879\u8F6C\u5F31\u6216\u589E\u901F\u653E\u7F13" },
+  S3: { label: "\u597D\u574F\u53C2\u534A", rank: 2, hint: "\u5411\u597D\u3001\u8F6C\u5F31\u3001\u589E\u901F\u653E\u7F13\u4E09\u65B9\u6CA1\u6709\u4E00\u65B9\u5360\u591A\u6570\uFF0C\u7ED9\u4E0D\u51FA\u65B9\u5411" },
+  S4: { label: "\u627F\u538B", rank: 1, hint: "\u8F6C\u5F31\u7684\u9879\u6700\u591A\uFF0C\u4E2A\u522B\u9879\u8FD8\u5728\u5411\u597D" },
+  S5: { label: "\u5168\u9762\u627F\u538B", rank: 0, hint: "\u5168\u90E8\u53EF\u7528\u6307\u6807\u90FD\u8F6C\u5F31\uFF0C\u6CA1\u6709\u4E00\u9879\u5728\u5411\u597D" },
+  S0: { label: "\u6570\u636E\u4E0D\u8DB3", rank: 9, hint: "\u53EF\u7528\u62A5\u544A\u671F\u4E0D\u8DB3\uFF0C\u770B\u4E0D\u51FA\u72B6\u6001" }
+};
+var slCode = (v) => {
+  const t = String(v ?? "").trim().toUpperCase();
+  return SL[t] ? t : "S0";
+};
+var slLabel = (v) => SL[slCode(v)].label;
+var HM = {
+  "\u52FE\u7A3D-\u73B0\u91D1\u6D41": { title: "\u73B0\u91D1\u6D41\u51FA\u660E\u7EC6\u662F\u5426\u5BF9\u5F97\u4E0A\u5C0F\u8BA1", act: "\u4E0D\u5408\u683C\u65F6\u672C\u671F\u4E0D\u7528\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0C\u56DE\u6B3E\u8D28\u91CF\u6539\u7528\u9500\u552E\u6536\u73B0 \xF7 \u8425\u4E1A\u6536\u5165" },
+  "\u56DE\u6B3E-\u6536\u73B0\u6BD4": { title: "\u6536\u73B0\u6BD4\u662F\u5426\u5728\u5408\u7406\u533A\u95F4", act: "\u5F03\u7528\u63A5\u53E3\u539F\u5B57\u6BB5\uFF0C\u6539\u7528\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1 \xF7 \u7D2F\u8BA1\u8425\u4E1A\u6536\u5165\u81EA\u7B97" },
+  "\u5B8C\u6574-\u62A5\u544A\u671F": { title: "\u62A5\u544A\u671F\u662F\u5426\u8FDE\u7EED", act: "\u7F3A\u671F\u65F6\u4E0D\u505A\u540C\u6BD4\u63A8\u7B97\uFF0C\u660E\u786E\u6807\u6CE8\u7F3A\u53E3" },
+  "\u53E3\u5F84-\u5355\u5B63\u5B57\u6BB5": { title: "\u5355\u5B63\u8425\u6536\u662F\u5426\u53EF\u76F4\u63A5\u91C7\u4FE1", act: "\u8BE5\u5B57\u6BB5\u4E0D\u518D\u76F4\u63A5\u4F7F\u7528\uFF0C\u5355\u5B63\u6570\u636E\u4E00\u5F8B\u7531\u7D2F\u8BA1\u503C\u76F8\u51CF\u8FD8\u539F" },
+  "\u8F93\u5165-\u53EF\u6BD4\u5BF9\u6570\u636E": { title: "\u662F\u5426\u6709\u53EF\u6BD4\u5BF9\u7684\u539F\u59CB\u6570\u636E", act: "\u4E0D\u505A\u63A8\u7B97\u3001\u4E0D\u7528 0 \u586B\u5145\uFF0C\u5728\u8986\u76D6\u77E9\u9635\u5982\u5B9E\u5217\u793A\u539F\u56E0" }
+};
 function Glyph(props) {
-  const size = props.size ?? 16;
+  const size = typeof props?.size === "number" ? props.size : 16;
   return (0, import_react.createElement)("svg", {
     width: size,
     height: size,
     viewBox: "0 0 16 16",
     fill: "none",
     stroke: "currentColor",
-    strokeWidth: props.strokeWidth ?? 1.6,
+    strokeWidth: props?.strokeWidth ?? 1.5,
     strokeLinecap: "round",
     strokeLinejoin: "round",
-    "aria-hidden": "true",
-    style: props.style
-  }, ...Array.isArray(props.children) ? props.children : props.children === void 0 ? [] : [props.children]);
+    "aria-hidden": "true"
+  }, ...norm(props?.children));
 }
 var LockIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
-  (0, import_react.createElement)("rect", { x: 3.2, y: 6.6, width: 9.6, height: 6.6, rx: 1.6 }),
-  (0, import_react.createElement)("path", { d: "M5.6 6.6V4.9a2.4 2.4 0 0 1 4.8 0v1.7" })
+  (0, import_react.createElement)("rect", { x: 3.2, y: 7, width: 9.6, height: 6.4, rx: 1.4 }),
+  (0, import_react.createElement)("path", { d: "M5.6 7V5.2a2.4 2.4 0 014.8 0V7" })
 );
 var CheckIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M3.2 8.4l3.1 3.1 6.5-6.9" }));
 var WarnIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
-  (0, import_react.createElement)("path", { d: "M8 2.2l6 10.8H2z" }),
-  (0, import_react.createElement)("path", { d: "M8 6.4v3.1" }),
-  (0, import_react.createElement)("path", { d: "M8 11.4h.01" })
+  (0, import_react.createElement)("path", { d: "M8 2.8L14 12.6H2z" }),
+  (0, import_react.createElement)("path", { d: "M8 6.6v2.8" }),
+  (0, import_react.createElement)("path", { d: "M8 11.2h.01" })
 );
 var RefreshIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
-  (0, import_react.createElement)("path", { d: "M13.4 8a5.4 5.4 0 1 1-1.9-4.1" }),
-  (0, import_react.createElement)("path", { d: "M13.6 2.9v3.4h-3.4" })
+  (0, import_react.createElement)("path", { d: "M13.2 8a5.2 5.2 0 11-1.6-3.7" }),
+  (0, import_react.createElement)("path", { d: "M13.6 2.6v3h-3" })
 );
 var PlayIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M5.4 3.4l6.6 4.6-6.6 4.6z", fill: "currentColor", stroke: "none" }));
 var ClipIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
-  (0, import_react.createElement)("rect", { x: 4.6, y: 2.6, width: 6.8, height: 10.8, rx: 1.4 }),
-  (0, import_react.createElement)("path", { d: "M6.6 1.6h2.8v2H6.6z", fill: "currentColor" })
+  (0, import_react.createElement)("rect", { x: 4.4, y: 3.2, width: 7.2, height: 9.6, rx: 1.3 }),
+  (0, import_react.createElement)("path", { d: "M6.4 3.2V2.4h3.2v.8" })
 );
 var KeyIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
-  (0, import_react.createElement)("circle", { cx: 5.6, cy: 10.4, r: 2.6 }),
-  (0, import_react.createElement)("path", { d: "M7.5 8.5l6 -6.3" }),
-  (0, import_react.createElement)("path", { d: "M11.6 4.2l1.8 1.8" })
+  (0, import_react.createElement)("circle", { cx: 5.6, cy: 8, r: 2.6 }),
+  (0, import_react.createElement)("path", { d: "M8.2 8h5" }),
+  (0, import_react.createElement)("path", { d: "M11.4 8v2" })
 );
-var digits = (value, count = 2) => value === null ? "\u2014" : value.toFixed(count);
-var price = (value) => value === null ? "\u2014" : value >= 1e3 ? value.toFixed(2) : value.toFixed(2);
-var pctText = (value) => value === null ? "\u2014" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
-var yi = (value, count = 1) => value === null ? "\u2014" : `${(value / 1e8).toFixed(count)}`;
-var tone = (value) => value === null || value === 0 ? "" : value > 0 ? "rw-up" : "rw-down";
-function median(values) {
-  const list = values.filter((value) => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
-  if (list.length === 0) return null;
-  const middle = Math.floor(list.length / 2);
-  return list.length % 2 === 0 ? (list[middle - 1] + list[middle]) / 2 : list[middle];
+var XIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" }));
+var ClockIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("circle", { cx: 8, cy: 8, r: 5.6 }),
+  (0, import_react.createElement)("path", { d: "M8 4.8V8l2.2 1.6" })
+);
+var WD = ["\u5468\u65E5", "\u5468\u4E00", "\u5468\u4E8C", "\u5468\u4E09", "\u5468\u56DB", "\u5468\u4E94", "\u5468\u516D"];
+function fmtWhen(iso) {
+  if (!iso) return "\u2014";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "\u2014";
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const now = /* @__PURE__ */ new Date();
+  const dayDiff = Math.round(
+    (new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5
+  );
+  if (dayDiff === 0) return `\u4ECA\u5929 ${hm}`;
+  if (dayDiff === 1) return `\u660E\u5929 ${hm}`;
+  if (dayDiff > 1 && dayDiff < 7) return `${WD[d.getDay()]} ${hm}`;
+  return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
 }
-function norm(children) {
-  return Array.isArray(children) ? children : children === void 0 || children === null ? [] : [children];
-}
-var STATUS_LABEL = { full: "\u8986\u76D6\u5B8C\u6574", quote: "\u4EC5\u884C\u60C5", none: "\u65E0\u6570\u636E" };
-var STATUS_TONE = { full: "ok", quote: "warn", none: "idle" };
 async function getJSON(url, options) {
   const response = await fetch(url, {
     ...options ?? {},
@@ -364,6 +578,7 @@ function useWorkbench() {
   const [build, setBuild] = (0, import_react.useState)(null);
   const [error, setError] = (0, import_react.useState)(null);
   const [loading, setLoading] = (0, import_react.useState)(true);
+  const [reconnecting, setReconnecting] = (0, import_react.useState)(false);
   const timer = (0, import_react.useRef)(null);
   const alive = (0, import_react.useRef)(true);
   const load = (0, import_react.useCallback)(async () => {
@@ -390,16 +605,18 @@ function useWorkbench() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
+  const running = build?.state === "running";
+  const waiting = status !== null && status.keyConfigured === true && (status.connectedCount ?? 0) < (status.servers?.length ?? 0);
   (0, import_react.useEffect)(() => {
     if (timer.current) clearTimeout(timer.current);
-    if (build?.state !== "running") return void 0;
+    if (!running && !waiting) return void 0;
     timer.current = setTimeout(() => {
       void load();
-    }, 1500);
+    }, running ? 1500 : 2500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [build, load]);
+  }, [build, status, running, waiting, load]);
   const start = (0, import_react.useCallback)(async () => {
     setError(null);
     try {
@@ -414,7 +631,25 @@ function useWorkbench() {
       setError(failure instanceof Error ? failure.message : String(failure));
     }
   }, [load]);
-  return { status, snapshot, build, error, loading, reload: load, start };
+  const reconnect = (0, import_react.useCallback)(async () => {
+    setReconnecting(true);
+    setError(null);
+    try {
+      const body = await getJSON(RECONNECT_URL, { method: "POST" });
+      if (body.ok !== true) throw new Error(body.error ?? "\u91CD\u8FDE\u6CA1\u6709\u542F\u52A8");
+      if (body.value?.unavailable === true) throw new Error("\u5F53\u524D\u5BA2\u6237\u7AEF\u6CA1\u6709 MCP \u7BA1\u7406\u5668\uFF0C\u91CD\u8FDE\u505A\u4E0D\u4E86");
+      setTimeout(() => {
+        if (alive.current) void load();
+      }, 900);
+      setTimeout(() => {
+        if (alive.current) setReconnecting(false);
+      }, 12e3);
+    } catch (failure) {
+      setReconnecting(false);
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }, [load]);
+  return { status, snapshot, build, error, loading, reconnecting, reload: load, start, reconnect };
 }
 function BindCard({ value, onDone }) {
   const [draft, setDraft] = (0, import_react.useState)("");
@@ -526,8 +761,126 @@ function BindCard({ value, onDone }) {
     ) : null
   );
 }
-function GuideCard({ pool, running, onStart, error }) {
+var SCHED_DEFAULTS = ["09:30", "12:00", "16:00"];
+function ScheduleCard({ value, onSaved }) {
+  const refresh = value?.refresh ?? {};
+  const [times, setTimes] = (0, import_react.useState)(() => Array.isArray(refresh.times) ? [...refresh.times] : [...SCHED_DEFAULTS]);
+  const [weekdaysOnly, setWeekdaysOnly] = (0, import_react.useState)(refresh.weekdaysOnly !== false);
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [message, setMessage] = (0, import_react.useState)("");
+  const saving = phase === "saving";
+  const save = async () => {
+    const clean = times.map((t) => String(t ?? "").trim()).filter((t) => t !== "");
+    setPhase("saving");
+    setMessage("");
+    try {
+      const response = await fetch(SCHEDULE_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ times: clean, weekdaysOnly })
+      });
+      const body = await response.json();
+      if (body.ok !== true) throw new Error(body.error ?? "\u4FDD\u5B58\u5931\u8D25");
+      setPhase("saved");
+      setMessage(clean.length === 0 ? "\u5DF2\u5173\u95ED\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570\u3002\u968F\u65F6\u53EF\u4EE5\u91CD\u65B0\u8BBE\u7F6E\u3002" : `\u5DF2\u4FDD\u5B58\u5E76\u7ACB\u5373\u751F\u6548\uFF1A${clean.join(" / ")}${weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\u3002\u5BA2\u6237\u7AEF\u5F00\u7740\u5C31\u4F1A\u5230\u70B9\u81EA\u52A8\u66F4\u65B0\u3002`);
+      if (onSaved) onSaved();
+    } catch (failure) {
+      setPhase("error");
+      setMessage(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-bind" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-bind-hd" },
+      (0, import_react.createElement)("span", { className: "rw-bind-icon" }, (0, import_react.createElement)(ClockIcon, { size: 17, strokeWidth: 1.7 })),
+      (0, import_react.createElement)(
+        "div",
+        { style: { minWidth: 0 } },
+        (0, import_react.createElement)("h2", null, "\u5B9A\u65F6\u81EA\u52A8\u66F4\u65B0"),
+        (0, import_react.createElement)("p", null, "\u5BA2\u6237\u7AEF\u5F00\u7740\u7684\u65F6\u5019\uFF0C\u5230\u70B9\u81EA\u52A8\u53D6\u4E00\u904D\u5168\u91CF\u6570\u636E\u5E76\u66F4\u65B0\u5DE5\u4F5C\u53F0\u3002\u5173\u6389\u5BA2\u6237\u7AEF\u7684\u65F6\u6BB5\u4E0D\u8865\u8DD1\uFF1B\u624B\u52A8\u70B9\u300C\u91CD\u65B0\u751F\u6210\u300D\u8FDB\u884C\u4E2D\u65F6\uFF0C\u5230\u70B9\u4F1A\u8DF3\u8FC7\u672C\u8F6E\u3002")
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-times" },
+      ...times.map((t, i) => (0, import_react.createElement)(
+        "div",
+        { className: "rw-sched-row", key: `t${i}` },
+        (0, import_react.createElement)("input", {
+          className: "rw-input",
+          type: "time",
+          value: t,
+          onChange: (e) => setTimes((cur) => cur.map((x, j) => j === i ? e.target.value : x))
+        }),
+        (0, import_react.createElement)("button", {
+          className: "rw-iconbtn",
+          title: "\u5220\u6389\u8FD9\u4E2A\u65F6\u6BB5",
+          onClick: () => setTimes((cur) => cur.filter((_, j) => j !== i))
+        }, (0, import_react.createElement)(XIcon, { size: 14 }))
+      )),
+      times.length === 0 ? (0, import_react.createElement)("div", { className: "rw-mut", style: { fontSize: 12.3 } }, "\u8FD8\u6CA1\u6709\u65F6\u6BB5\u3002\u4FDD\u5B58\u7A7A\u5217\u8868 = \u5173\u95ED\u81EA\u52A8\u66F4\u65B0\u3002") : null
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-actions" },
+      (0, import_react.createElement)("button", {
+        className: "rw-btn",
+        onClick: () => setTimes((cur) => [...cur, ""])
+      }, "\uFF0B \u6DFB\u52A0\u65F6\u6BB5"),
+      (0, import_react.createElement)("button", {
+        className: "rw-btn",
+        title: "\u6062\u590D\u9ED8\u8BA4\u65F6\u6BB5",
+        onClick: () => {
+          setTimes([...SCHED_DEFAULTS]);
+          setPhase("idle");
+          setMessage("");
+        }
+      }, "\u6062\u590D\u9ED8\u8BA4 09:30 / 12:00 / 16:00"),
+      (0, import_react.createElement)(
+        "label",
+        { className: "rw-sched-check" },
+        (0, import_react.createElement)("input", {
+          type: "checkbox",
+          checked: weekdaysOnly,
+          onChange: (e) => setWeekdaysOnly(e.target.checked)
+        }),
+        "\u4EC5\u5DE5\u4F5C\u65E5\uFF08\u8DF3\u8FC7\u5468\u516D\u65E5\uFF09"
+      ),
+      (0, import_react.createElement)(
+        "button",
+        {
+          className: "rw-submit",
+          style: { marginLeft: "auto", height: 36 },
+          onClick: () => {
+            void save();
+          },
+          disabled: saving
+        },
+        saving ? (0, import_react.createElement)("span", { className: "rw-spin" }) : (0, import_react.createElement)(CheckIcon, { size: 15, strokeWidth: 2 }),
+        saving ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58"
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-meta" },
+      (0, import_react.createElement)("div", null, `\u4E0A\u6B21\u81EA\u52A8\u66F4\u65B0\uFF1A${refresh.lastRunAt ? new Date(refresh.lastRunAt).toLocaleString("zh-CN", { hour12: false }) : "\u2014"}` + (refresh.lastRunResult ? `\uFF08${refresh.lastRunResult}\uFF09` : "")),
+      (0, import_react.createElement)("div", null, `\u4E0B\u6B21\u81EA\u52A8\u66F4\u65B0\uFF1A${refresh.enabled === true ? fmtWhen(refresh.nextRunAt) : "\u5DF2\u5173\u95ED"}`)
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-hint" },
+      "\u63D0\u793A\uFF1A\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548\u3001\u65E0\u9700\u91CD\u542F\uFF1B\u6539\u52A8\u53EA\u5F71\u54CD\u672C\u673A\u3002\u65F6\u6BB5\u4E3A\u672C\u5730\u65F6\u95F4 24 \u5C0F\u65F6\u5236\u3002\u9ED8\u8BA4\u4EC5\u5DE5\u4F5C\u65E5\u8FD0\u884C\uFF0C\u6CD5\u5B9A\u8282\u5047\u65E5\u6682\u4E0D\u8BC6\u522B\uFF08\u7167\u5E38\u8DD1\u4E00\u6B21\uFF0C\u62FF\u5230\u7684\u4ECD\u662F\u4E0A\u4E00\u4EA4\u6613\u65E5\u6570\u636E\uFF09\u3002"
+    ),
+    phase === "error" ? (0, import_react.createElement)("div", { className: "rw-msg err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : null,
+    phase === "saved" ? (0, import_react.createElement)("div", { className: "rw-msg ok" }, (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }), (0, import_react.createElement)("span", null, message)) : null
+  );
+}
+function GuideCard({ pool, running, ready, reconnecting, onStart, onReconnect, error }) {
   const estimate = pool > 0 ? `\u7EA6 ${Math.max(10, Math.round(pool * 9 / 6 * 0.6))} \u79D2` : "\u4E8C\u5341\u79D2\u5DE6\u53F3";
+  const blocked = !running && !ready;
   return (0, import_react.createElement)(
     "div",
     { className: "rw-guide" },
@@ -538,20 +891,29 @@ function GuideCard({ pool, running, onStart, error }) {
       (0, import_react.createElement)(
         "div",
         { style: { minWidth: 0 } },
-        (0, import_react.createElement)("h2", null, running ? "\u6B63\u5728\u751F\u6210\u5DE5\u4F5C\u53F0" : "\u5DE5\u4F5C\u53F0\u8FD8\u6CA1\u751F\u6210"),
-        (0, import_react.createElement)("p", null, running ? "\u6B63\u5728\u8BFB\u53D6\u81EA\u9009\u80A1\u7684\u884C\u60C5\u3001\u8D22\u52A1\u4E0E\u8D44\u8BAF\uFF0C\u7B97\u5B8C\u4F1A\u81EA\u52A8\u94FA\u5230\u4E0B\u9762\u3002\u8FD9\u4E2A\u9875\u9762\u53EF\u4EE5\u5148\u653E\u7740\uFF0C\u5207\u8D70\u4E5F\u4E0D\u4F1A\u4E2D\u65AD\u3002" : "\u70B9\u4E00\u4E0B\uFF0C\u628A\u8D26\u53F7\u4E0B\u7684\u81EA\u9009\u80A1\u4E00\u6B21\u6027\u53D6\u5168\uFF1A\u5B9E\u65F6\u884C\u60C5\u3001\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41\u3001\u8D44\u91D1\u6D41\u3001\u7814\u62A5\u516C\u544A\u3001\u5238\u5546\u6668\u4F1A\uFF0C\u518D\u7B97\u6210\u7EC4\u5408\u7814\u5224\u4E0E\u8DDF\u8E2A\u5361\u7247\u3002\u6570\u636E\u53EA\u7559\u5728\u672C\u673A\uFF0C\u4E0B\u6B21\u6253\u5F00\u76F4\u63A5\u770B\uFF0C\u4E0D\u7528\u91CD\u65B0\u53D6\u3002")
+        (0, import_react.createElement)("h2", null, running ? "\u6B63\u5728\u751F\u6210\u5DE5\u4F5C\u53F0" : blocked ? "\u6B63\u5728\u8FDE\u63A5\u6570\u636E\u7F51\u5173" : "\u5DE5\u4F5C\u53F0\u8FD8\u6CA1\u751F\u6210"),
+        (0, import_react.createElement)("p", null, running ? "\u6B63\u5728\u8BFB\u53D6\u81EA\u9009\u80A1\u7684\u884C\u60C5\u3001\u8D22\u52A1\u4E0E\u8D44\u8BAF\uFF0C\u7B97\u5B8C\u4F1A\u81EA\u52A8\u94FA\u5230\u4E0B\u9762\u3002\u8FD9\u4E2A\u9875\u9762\u53EF\u4EE5\u5148\u653E\u7740\uFF0C\u5207\u8D70\u4E5F\u4E0D\u4F1A\u4E2D\u65AD\u3002" : blocked ? "\u56DB\u4E2A\u7F51\u5173\u8FDE\u4E0A\u540E\u6309\u94AE\u4F1A\u4EAE\u3002\u8FD9\u901A\u5E38\u53EA\u9700\u8981\u51E0\u79D2\uFF1B\u5982\u679C\u4E00\u76F4\u505C\u5728\u8FD9\u91CC\uFF0C\u70B9\u300C\u7ACB\u5373\u91CD\u8FDE\u300D\u6216\u7A0D\u7B49\u81EA\u52A8\u91CD\u8BD5\u3002" : "\u70B9\u4E00\u4E0B\uFF0C\u628A\u8D26\u53F7\u4E0B\u7684\u81EA\u9009\u80A1\u4E00\u6B21\u6027\u53D6\u5168\uFF1A\u5B9E\u65F6\u884C\u60C5\u3001\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41\u3001\u8D44\u91D1\u6D41\u3001\u7814\u62A5\u516C\u544A\u3001\u5238\u5546\u6668\u4F1A\uFF0C\u518D\u7B97\u6210\u4E5D\u7AE0\u7814\u5224\u3001\u7EC4\u5408\u7814\u5224\u3001\u6668\u4F1A\u6458\u8981\u4E0E\u8DDF\u8E2A\u5361\u7247\u3002\u6570\u636E\u53EA\u7559\u5728\u672C\u673A\uFF0C\u4E0B\u6B21\u6253\u5F00\u76F4\u63A5\u770B\uFF0C\u4E0D\u7528\u91CD\u65B0\u53D6\u3002")
       )
     ),
     running ? null : (0, import_react.createElement)(
       "div",
       { className: "rw-guide-foot" },
-      (0, import_react.createElement)(
-        "button",
-        { className: "rw-btn primary lg", onClick: onStart },
-        (0, import_react.createElement)(PlayIcon, { size: 14 }),
-        "\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0"
-      ),
-      (0, import_react.createElement)("span", { className: "rw-guide-hint" }, `${estimate} \xB7 \u751F\u6210\u540E\u53EF\u968F\u65F6\u70B9\u53F3\u4E0A\u89D2\u5237\u65B0`)
+      (0, import_react.createElement)("button", {
+        className: "rw-btn primary lg",
+        onClick: onStart,
+        disabled: blocked,
+        title: blocked ? "\u7B49\u7F51\u5173\u8FDE\u4E0A\u518D\u751F\u6210\uFF08\u4E5F\u53EF\u70B9\u53F3\u4FA7\u300C\u7ACB\u5373\u91CD\u8FDE\u300D\uFF09" : "\u53D6\u4E00\u904D\u6570\u636E\uFF0C\u751F\u6210\u5DE5\u4F5C\u53F0"
+      }, (0, import_react.createElement)(PlayIcon, { size: 14 }), blocked ? "\u7B49\u5F85\u8FDE\u63A5" : "\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0"),
+      blocked ? (0, import_react.createElement)(
+        "span",
+        { className: "rw-guide-hint" },
+        (0, import_react.createElement)("button", {
+          className: "rw-link",
+          onClick: onReconnect,
+          disabled: reconnecting
+        }, reconnecting ? "\u6B63\u5728\u91CD\u8FDE\u2026" : "\u7ACB\u5373\u91CD\u8FDE"),
+        " \u6216\u7A0D\u7B49\uFF0C\u8FDE\u4E0A\u4F1A\u81EA\u52A8\u5F00\u59CB"
+      ) : (0, import_react.createElement)("span", { className: "rw-guide-hint" }, `${estimate} \xB7 \u751F\u6210\u540E\u53EF\u968F\u65F6\u70B9\u53F3\u4E0A\u89D2\u5237\u65B0`)
     ),
     error ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null
   );
@@ -574,63 +936,772 @@ function ProgressBar({ build }) {
     failed ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, build.error)) : null
   );
 }
-function Spark({ data, className }) {
-  const list = norm(data).filter((value) => typeof value === "number" && Number.isFinite(value));
-  if (list.length < 2) return null;
-  const min = Math.min(...list);
-  const max = Math.max(...list);
-  const range = max - min || 1;
-  const step = 100 / (list.length - 1);
-  const points = list.map((value, index) => `${(index * step).toFixed(2)},${(28 - (value - min) / range * 28).toFixed(2)}`);
-  const up = list[list.length - 1] >= list[0];
+function TrendChart({ fin }) {
+  const f = norm(fin);
+  if (f.length === 0) return (0, import_react.createElement)("div", { className: "rw-empty" }, "\u65E0\u8D22\u52A1\u6570\u636E");
+  const W = 680, H = 230, L = 46, R = 52, T = 26, B = 30;
+  const iw = W - L - R, ih = H - T - B;
+  const revs = f.map((x) => (x.sinRev ?? 0) / 1e8);
+  const yoys = f.map((x) => x.sinRevYoy).filter((v) => v !== null && v !== void 0);
+  const rmax = Math.max(...revs, 0.01) * 1.18, rmin = 0;
+  const ymax = Math.max(...yoys.length ? yoys : [1], 1) * 1.25;
+  const ymin = Math.min(...yoys.length ? yoys : [-1], -1) * 1.25;
+  const bw = Math.min(iw / f.length * 0.5, 42), step = iw / f.length;
+  const yY = (v) => T + ih - (v - rmin === 0 && ymax === ymin ? 0 : (v - ymin) / (ymax - ymin || 1)) * ih;
+  const yR = (v) => T + ih - (v - rmin) / (rmax - rmin || 1) * ih;
+  const nodes = [];
+  for (let i = 0; i <= 4; i += 1) {
+    const p = i / 4, y = T + ih * p;
+    nodes.push((0, import_react.createElement)("line", { key: `g${i}`, x1: L, y1: y, x2: W - R, y2: y, stroke: "var(--rw-chart-grid)", strokeWidth: 1 }));
+    nodes.push((0, import_react.createElement)("text", { key: `la${i}`, x: L - 8, y: y + 3.5, textAnchor: "end", fontSize: 10, fill: "var(--rw-chart-label)" }, (rmax * (1 - p)).toFixed(1)));
+    nodes.push((0, import_react.createElement)("text", { key: `ra${i}`, x: W - R + 8, y: y + 3.5, textAnchor: "start", fontSize: 10, fill: "var(--rw-chart-label)" }, `${(ymax - (ymax - ymin) * p).toFixed(0)}%`));
+  }
+  const pts = [];
+  f.forEach((x, i) => {
+    const cx = L + step * i + step / 2;
+    const hh = Math.max(yR(0) - yR((x.sinRev ?? 0) / 1e8), 1.5);
+    nodes.push((0, import_react.createElement)("rect", { key: `b${i}`, x: cx - bw / 2, y: T + ih - hh, width: bw, height: hh, rx: 3, fill: "var(--rw-chart-bar)" }));
+    nodes.push((0, import_react.createElement)("text", { key: `lb${i}`, x: cx, y: H - 9, textAnchor: "middle", fontSize: 10, fill: "var(--rw-chart-label)" }, String(x.period ?? "").slice(2, 7)));
+    if (x.sinRevYoy !== null && x.sinRevYoy !== void 0) pts.push([cx, yY(x.sinRevYoy), x.sinRevYoy]);
+  });
+  if (pts.length > 1) {
+    nodes.push((0, import_react.createElement)("polyline", {
+      key: "line",
+      fill: "none",
+      stroke: "var(--rw-accent)",
+      strokeWidth: 1.8,
+      points: pts.map((p) => `${p[0]},${p[1]}`).join(" ")
+    }));
+    pts.forEach((p, i) => {
+      nodes.push((0, import_react.createElement)("circle", { key: `p${i}`, cx: p[0], cy: p[1], r: 2.8, fill: "var(--dsw-alias-bg-layer-1,#fff)", stroke: "var(--rw-accent)", strokeWidth: 1.6 }));
+      nodes.push((0, import_react.createElement)("text", {
+        key: `pt${i}`,
+        x: p[0],
+        y: p[1] + (p[2] < 0 ? 16 : -10),
+        textAnchor: "middle",
+        fontSize: 9.5,
+        fill: "var(--rw-accent)",
+        stroke: "var(--dsw-alias-bg-layer-1,#fff)",
+        strokeWidth: 3,
+        paintOrder: "stroke"
+      }, `${fmt(p[2], 1)}%`));
+    });
+  }
+  const zero = yY(0);
   return (0, import_react.createElement)(
     "svg",
+    { viewBox: `0 0 ${W} ${H}`, width: "100%", style: { display: "block" } },
+    ...nodes,
+    (0, import_react.createElement)("line", { key: "zero", x1: L, y1: zero, x2: W - R, y2: zero, stroke: "var(--rw-chart-zero)", strokeWidth: 1, strokeDasharray: "3 3" }),
+    (0, import_react.createElement)("text", { key: "u1", x: L - 8, y: T - 10, textAnchor: "end", fontSize: 10, fill: "var(--rw-chart-label)" }, "\u4EBF\u5143"),
+    (0, import_react.createElement)("text", { key: "u2", x: W - R + 8, y: T - 10, textAnchor: "start", fontSize: 10, fill: "var(--rw-accent)" }, "\u540C\u6BD4")
+  );
+}
+function FinTable({ fin }) {
+  const f = norm(fin).slice().reverse();
+  if (f.length === 0) return (0, import_react.createElement)("div", { className: "rw-empty" }, "\u65E0\u8D22\u52A1\u6570\u636E");
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-tblwrap" },
+    (0, import_react.createElement)(
+      "table",
+      null,
+      (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
+        "tr",
+        null,
+        (0, import_react.createElement)("th", null, "\u62A5\u544A\u671F"),
+        (0, import_react.createElement)("th", null, "\u5355\u5B63\u8425\u6536(\u4EBF)"),
+        (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
+        (0, import_react.createElement)("th", null, "\u5355\u5B63\u5F52\u6BCD(\u4EBF)"),
+        (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
+        (0, import_react.createElement)("th", null, "\u6BDB\u5229\u7387"),
+        (0, import_react.createElement)("th", null, "\u51C0\u8D44\u4EA7\u6536\u76CA\u7387"),
+        (0, import_react.createElement)("th", null, "\u8D1F\u503A\u7387"),
+        (0, import_react.createElement)("th", null, "\u7ECF\u8425\u73B0\u91D1\u6D41/\u51C0\u5229"),
+        (0, import_react.createElement)("th", null, "\u9500\u552E\u6536\u73B0/\u8425\u6536")
+      )),
+      (0, import_react.createElement)("tbody", null, ...f.map((x, i) => (0, import_react.createElement)(
+        "tr",
+        { key: i },
+        (0, import_react.createElement)("td", null, x.period, x.quarter === 4 ? (0, import_react.createElement)("span", { className: "rw-chip" }, "\u5E74\u62A5") : null),
+        (0, import_react.createElement)("td", null, yi(x.sinRev)),
+        (0, import_react.createElement)("td", { className: cls(x.sinRevYoy) }, x.sinRevYoy === null ? "\u2014" : pctSgn(x.sinRevYoy)),
+        (0, import_react.createElement)("td", null, yi(x.sinNp)),
+        (0, import_react.createElement)("td", { className: cls(x.sinNpYoy) }, x.sinNpYoy === null ? "\u2014" : pctSgn(x.sinNpYoy)),
+        (0, import_react.createElement)("td", null, `${fmt(x.gm)}%`),
+        (0, import_react.createElement)("td", null, `${fmt(x.roe)}%`),
+        (0, import_react.createElement)("td", null, `${fmt(x.debt)}%`),
+        (0, import_react.createElement)("td", null, fmt(x.ocfNp)),
+        (0, import_react.createElement)("td", null, fmt(x.cashToRev))
+      )))
+    )
+  );
+}
+function SectionBody({ sec, fin }) {
+  const nodes = [];
+  if (sec.chart === "trend") nodes.push((0, import_react.createElement)("div", { key: "chart", className: "rw-pfchart" }, (0, import_react.createElement)(TrendChart, { fin })));
+  if (sec.table === "fin") nodes.push((0, import_react.createElement)("div", { key: "fin" }, (0, import_react.createElement)(FinTable, { fin })));
+  const bullets = norm(sec.bullets);
+  if (bullets.length > 0) {
+    const rows = [];
+    let cur = null;
+    const flush = () => {
+      if (cur !== null) rows.push(cur);
+    };
+    bullets.forEach((b, i) => {
+      const g = b.grp || "";
+      if (g !== cur) {
+        flush();
+        if (g) rows.push((0, import_react.createElement)("div", { key: `g${i}`, className: "rw-bgrp" }, g));
+        cur = [];
+      }
+      const cl = b.status ? `st-${b.status}` : b.tone || "";
+      cur.push((0, import_react.createElement)(
+        "div",
+        { key: `b${i}`, className: "rw-kvr" },
+        (0, import_react.createElement)("dt", null, b.k),
+        (0, import_react.createElement)("dd", { className: cl }, b.url ? (0, import_react.createElement)("a", { href: b.url, target: "_blank", rel: "noopener noreferrer", style: { color: "var(--rw-accent)" } }, b.v) : b.v)
+      ));
+    });
+    flush();
+    nodes.push((0, import_react.createElement)("dl", { key: "kv", className: "rw-kv" }, ...rows.map((row, i) => Array.isArray(row) ? (0, import_react.createElement)("div", { key: `r${i}`, style: { display: "contents" } }, ...row) : row)));
+  }
+  const warns = norm(sec.warns);
+  if (warns.length > 0) {
+    nodes.push((0, import_react.createElement)(
+      "div",
+      { key: "warn", className: "rw-warnbox" },
+      ...warns.map((w, i) => (0, import_react.createElement)("p", { key: i }, `\u9700\u5148\u6838\u5B9E\uFF1A${w}`))
+    ));
+  }
+  const cases = norm(sec.cases);
+  if (cases.length > 0) {
+    nodes.push((0, import_react.createElement)(
+      "div",
+      { key: "cases", className: "rw-cases" },
+      ...cases.map((c, i) => (0, import_react.createElement)(
+        "div",
+        { key: i, className: "rw-case" },
+        (0, import_react.createElement)("div", { className: "ct" }, c.tag),
+        (0, import_react.createElement)("div", { className: "cl" }, (0, import_react.createElement)("b", null, "\u6210\u7ACB\u6761\u4EF6"), c.cond),
+        (0, import_react.createElement)("div", { className: "cl" }, (0, import_react.createElement)("b", null, "\u5BF9\u5224\u65AD\u7684\u542B\u4E49"), c.mean),
+        (0, import_react.createElement)("div", { className: "cl dim" }, (0, import_react.createElement)("b", null, "\u8981\u770B\u7684\u6570\u636E"), c.watch)
+      ))
+    ));
+  }
+  const risks = norm(sec.risks);
+  if (risks.length > 0) {
+    nodes.push((0, import_react.createElement)("ol", { key: "risks", className: "rw-risk" }, ...risks.map((x, i) => (0, import_react.createElement)("li", { key: i }, x))));
+  }
+  const checks = norm(sec.checks);
+  if (checks.length > 0) {
+    nodes.push((0, import_react.createElement)(
+      "div",
+      { key: "chk", className: "rw-chk" },
+      (0, import_react.createElement)("div", { className: "h" }, "\u9700\u8981\u76EF\u4F4F\u7684\u9A8C\u8BC1\u70B9"),
+      (0, import_react.createElement)("ol", { className: "rw-chkol" }, ...checks.map((x, i) => (0, import_react.createElement)("li", { key: i }, x)))
+    ));
+  }
+  const lines = norm(sec.lines);
+  lines.forEach((l, i) => nodes.push((0, import_react.createElement)("p", { key: `l${i}`, className: "rw-srcline" }, l)));
+  return nodes;
+}
+function ReportView({ stock, tradeDate }) {
+  const r = stock.report;
+  if (!r) {
+    return (0, import_react.createElement)("div", { className: "rw-empty" }, stock.note || "\u8BE5\u54C1\u79CD\u65E0\u8D22\u52A1\u6570\u636E\uFF0C\u4E0D\u51FA\u5177\u7814\u5224\u62A5\u544A\u3002");
+  }
+  const fin = norm(stock.fin);
+  const trendBar = () => {
+    const t = stock.trendState;
+    if (!t) return null;
+    const TJ = { \u4E0A\u884C: "up", \u4E0B\u884C: "down", \u9707\u8361: "neu" };
+    return (0, import_react.createElement)(
+      "div",
+      { className: "rw-tstate" },
+      (0, import_react.createElement)("span", { className: `tag ${TJ[t.state] || "neu"}` }, `\u77ED\u671F ${t.state}`),
+      (0, import_react.createElement)("span", null, "\u8FD1 5 \u65E5 ", (0, import_react.createElement)("b", { className: cls(t.r5) }, pctSgn(t.r5))),
+      (0, import_react.createElement)("span", null, "\u8FD1 20 \u65E5 ", (0, import_react.createElement)("b", { className: cls(t.r20) }, pctSgn(t.r20))),
+      t.g20 !== null ? (0, import_react.createElement)(
+        "span",
+        null,
+        `\u73B0\u4EF7\u5728 MA20 ${t.g20 > 0 ? "\u4E0A\u65B9" : "\u4E0B\u65B9"} `,
+        (0, import_react.createElement)("b", { className: cls(t.g20) }, pct(Math.abs(t.g20)))
+      ) : null,
+      t.hi60 !== null ? (0, import_react.createElement)("span", null, "\u8DDD 60 \u65E5\u9AD8 ", (0, import_react.createElement)("b", null, pctSgn(t.hi60))) : null
+    );
+  };
+  return (0, import_react.createElement)(
+    "div",
     {
-      className,
-      viewBox: "0 0 100 28",
-      preserveAspectRatio: "none",
-      width: "100%",
-      height: 34,
-      style: { display: "block", overflow: "visible" },
-      "aria-hidden": "true"
+      className: "rw-rpt",
+      "data-exp": "report",
+      "data-exp-name": stock.name,
+      "data-exp-code": `${stock.code} \xB7 ${stock.marketLabel}`,
+      "data-exp-sub": `\u4E2A\u80A1\u7814\u5224\u62A5\u544A \xB7 \u62A5\u544A\u671F ${(fin[fin.length - 1] || {}).period || "\u2014"}`,
+      "data-exp-date": tradeDate || "",
+      "data-exp-meta": (tradeDate ? `\u884C\u60C5\u622A\u81F3 ${tradeDate}` : "") + "|" + (stock.industry || "")
     },
-    (0, import_react.createElement)("polyline", {
-      points: points.join(" "),
-      fill: "none",
-      stroke: up ? UP : DOWN,
-      strokeWidth: 1.6,
-      strokeLinejoin: "round",
-      strokeLinecap: "round",
-      vectorEffect: "non-scaling-stroke"
-    })
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-vbar" },
+      (0, import_react.createElement)("div", { className: `rw-lv ${slCode(r.strength)}`, title: r.strengthReason || "" }, slLabel(r.strength)),
+      (0, import_react.createElement)("div", { className: "tx" }, (0, import_react.createElement)("b", null, r.verdict))
+    ),
+    (0, import_react.createElement)(
+      "section",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u25CE"), "\u6838\u5FC3\u7ED3\u8BBA"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-concl" },
+        ...norm(r.conclusions).map((x, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-cc" },
+          (0, import_react.createElement)("span", { className: "rw-ccn" }, String(i + 1)),
+          (0, import_react.createElement)("div", null, (0, import_react.createElement)("span", { className: "rw-cctag" }, x.tag), (0, import_react.createElement)("span", { className: `rw-cct ${x.tone}` }, x.text))
+        ))
+      )
+    ),
+    ...norm(r.sections).map((sec, i) => (0, import_react.createElement)(
+      "section",
+      { key: i, className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, sec.no), sec.title),
+      sec.title.startsWith("\u5E02\u573A\u53CD\u5E94") ? trendBar() : null,
+      (0, import_react.createElement)("p", { className: "rw-lead" }, sec.lead),
+      (0, import_react.createElement)(SectionBody, { sec, fin }),
+      sec.note ? (0, import_react.createElement)("p", { className: "rw-note" }, sec.note) : null
+    ))
+  );
+}
+function ClientView({ stock, tradeDate }) {
+  if (!stock || stock.status !== "full") {
+    return (0, import_react.createElement)("div", { className: "rw-cmp" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u8BE5\u54C1\u79CD\u5F53\u524D\u65E0\u8D22\u52A1\u6570\u636E\uFF0C\u4E0D\u5177\u5907\u51FA\u5177\u5408\u89C4\u7248\u6750\u6599\u7684\u6761\u4EF6\u3002"));
+  }
+  const fins = norm(stock.fin);
+  const lt = fins[fins.length - 1] || {};
+  const rows8 = fins.slice(-8).reverse();
+  const T = stock.trendState || {};
+  const flow = stock.flow || {};
+  const pos = stock.price && stock.high1y && stock.low1y && stock.high1y > stock.low1y ? Math.max(0, Math.min(1, (stock.price - stock.low1y) / (stock.high1y - stock.low1y))) : null;
+  const ocfVals = fins.map((x) => x.ocfNp).filter((v) => v !== null && v !== void 0);
+  const ocfAvg = ocfVals.length ? ocfVals.reduce((a, b) => a + b, 0) / ocfVals.length : null;
+  const gms = fins.map((x) => x.gm).filter((v) => v !== null && v !== void 0);
+  const fails = norm(stock.health).filter((x) => x.status === "fail");
+  const OCK = "\u52FE\u7A3D-\u73B0\u91D1\u6D41";
+  const cashOut = fails.some((x) => x.id === OCK);
+  const marked = fails.filter((x) => x.id !== OCK).map((x) => (HM[x.id] || { title: x.id }).title);
+  const caveat = (cashOut ? (0, import_react.createElement)(
+    "div",
+    { className: "rw-cols" },
+    (0, import_react.createElement)("div", { className: "lb" }, "\u53E3\u5F84\u63D0\u793A"),
+    (0, import_react.createElement)("div", null, "\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u65E0\u6CD5\u6838\u9A8C\uFF0C\u76F8\u5173\u6BD4\u4F8B\u5DF2\u6539\u7528\u300C\u9500\u552E\u6536\u73B0 \xF7 \u8425\u4E1A\u6536\u5165\u300D\u5217\u793A\u3002")
+  ) : null) || (marked.length > 0 ? (0, import_react.createElement)(
+    "div",
+    { className: "rw-cols" },
+    (0, import_react.createElement)("div", { className: "lb" }, "\u53E3\u5F84\u63D0\u793A"),
+    (0, import_react.createElement)("div", null, `\u672C\u6807\u7684\u7684 ${marked.length} \u9879\u6307\u6807\u5728\u5185\u90E8\u6821\u9A8C\u4E2D\u672A\u901A\u8FC7\uFF08${marked.join("\u3001")}\uFF09\uFF0C\u76F8\u5173\u5B57\u6BB5\u5DF2\u6309\u66FF\u4EE3\u53E3\u5F84\u5904\u7406\u6216\u6574\u4F53\u9000\u51FA\u8BA1\u7B97\uFF0C\u672C\u6750\u6599\u53EA\u5217\u793A\u5904\u7406\u540E\u7684\u7ED3\u679C\uFF1B\u9010\u9879\u5224\u5B9A\u89C4\u5219\u4E0E\u5904\u7406\u65B9\u5F0F\u89C1\u5185\u90E8\u7814\u5224\u7248\u672C\u3002`)
+  ) : (0, import_react.createElement)(
+    "div",
+    { className: "rw-cols" },
+    (0, import_react.createElement)("div", { className: "lb" }, "\u53E3\u5F84\u63D0\u793A"),
+    (0, import_react.createElement)("div", null, "\u672C\u6807\u7684\u6240\u5217\u6307\u6807\u5747\u901A\u8FC7\u5185\u90E8\u6570\u636E\u6821\u9A8C\uFF0C\u4E0E\u5185\u90E8\u7814\u5224\u62A5\u544A\u4F7F\u7528\u540C\u4E00\u4EFD\u5E95\u7A3F\u3002")
+  ));
+  const stripName = (t, nm) => {
+    const t0 = String(t ?? "");
+    const p1 = `${nm}:`, p2 = `${nm}\uFF1A`;
+    if (t0.indexOf(p1) === 0) return t0.slice(p1.length).trim();
+    if (t0.indexOf(p2) === 0) return t0.slice(p2.length).trim();
+    return t0;
+  };
+  const anns = norm(stock.events).filter((e) => e.type === "\u516C\u544A").slice(0, 6);
+  const annHtml = anns.length > 0 ? (0, import_react.createElement)(
+    "ul",
+    { className: "rw-events", style: { listStyle: "none", margin: 0, padding: 0 } },
+    ...anns.map((e, i) => (0, import_react.createElement)(
+      "li",
+      {
+        key: i,
+        style: { display: "flex", gap: 12, padding: "9px 0", borderBottom: "1px dashed var(--dsw-alias-border-l,#EFF1F4)", fontSize: "12.5px" }
+      },
+      (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontSize: 11, width: 76, flex: "none" } }, e.date || "\u2014"),
+      (0, import_react.createElement)("span", { style: { fontSize: 10, padding: "1px 6px", borderRadius: 4, background: "#F1F3F6", color: "var(--dsw-alias-label-secondary,#5B6472)", height: 18, lineHeight: "18px", flex: "none" } }, "\u516C\u544A"),
+      (0, import_react.createElement)("a", { href: e.url || "#", target: "_blank", rel: "noopener noreferrer", style: { color: "var(--rw-accent)" } }, stripName(e.title, stock.name))
+    ))
+  ) : (0, import_react.createElement)(
+    "div",
+    { className: "rw-cols" },
+    (0, import_react.createElement)("div", { className: "lb" }, "\u516C\u544A"),
+    (0, import_react.createElement)("div", null, "\u63A5\u53E3\u672C\u671F\u672A\u8FD4\u56DE\u8BE5\u6807\u7684\u7684\u516C\u544A\u8BB0\u5F55\uFF0C\u4E0D\u4EE5\u7A7A\u767D\u5145\u4F5C\u300C\u65E0\u91CD\u5927\u4E8B\u9879\u300D\u3002")
+  );
+  const perY = Number(String(lt.period ?? "").slice(0, 4));
+  const perQ = lt.quarter;
+  const nextPer = perY && perQ ? perQ >= 4 ? `${perY + 1}Q1` : `${perY}Q${perQ + 1}` : "\u2014";
+  const pctOf = (v) => v === null || v === void 0 ? "\u2014" : pctSgn(v);
+  return (0, import_react.createElement)(
+    "div",
+    {
+      className: "rw-cmp",
+      "data-exp": "client",
+      "data-exp-name": stock.name,
+      "data-exp-code": `${stock.code} \xB7 ${stock.marketLabel}`,
+      "data-exp-sub": `\u5BA2\u6237\u5408\u89C4\u7248 \xB7 \u4E0D\u542B\u6295\u8D44\u8BC4\u7EA7\u3001\u76EE\u6807\u4EF7\u4E0E\u4E70\u5356\u5EFA\u8BAE \xB7 \u62A5\u544A\u671F ${lt.period || "\u2014"}`,
+      "data-exp-date": tradeDate || "",
+      "data-exp-meta": (tradeDate ? `\u884C\u60C5\u622A\u81F3 ${tradeDate}` : "") + "|" + (stock.industry || "")
+    },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-lead2" },
+      "\u672C\u6750\u6599\u4E0E\u5185\u90E8\u7814\u5224\u62A5\u544A",
+      (0, import_react.createElement)("b", null, "\u5171\u7528\u540C\u4E00\u4EFD\u6570\u636E\u5E95\u7A3F"),
+      "\uFF0C\u53EA\u4FDD\u7559\u5BA2\u89C2\u6570\u636E\u4E0E\u516C\u5F00\u4FE1\u606F\uFF0C",
+      (0, import_react.createElement)("b", null, "\u4E0D\u542B\u6295\u8D44\u8BC4\u7EA7\u3001\u76EE\u6807\u4EF7\u3001\u76C8\u5229\u9884\u6D4B\u4E0E\u4E70\u5356\u5EFA\u8BAE"),
+      "\uFF1B\u6240\u5217\u91D1\u989D\u4E0E\u6BD4\u4F8B\u5747\u53EF\u56DE\u6EAF\u81F3\u516C\u5F00\u62AB\u9732\u6765\u6E90\u3002\u62A5\u544A\u671F\u4E3A ",
+      lt.period || "\u2014",
+      "\uFF0C\u884C\u60C5\u622A\u81F3 ",
+      stock.win ? stock.win.to : "\u2014",
+      "\u3002"
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E00"), "\u516C\u53F8\u4E0E\u4E3B\u8425\u4E1A\u52A1"),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u8BC1\u5238\u540D\u79F0"), (0, import_react.createElement)("div", null, stock.name)),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u8BC1\u5238\u4EE3\u7801"), (0, import_react.createElement)("div", null, `${stock.code} \xB7 ${stock.marketLabel}`)),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u6240\u5C5E\u884C\u4E1A"), (0, import_react.createElement)("div", null, stock.industry || "\u2014")),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u4E3B\u8425\u4E1A\u52A1"), (0, import_react.createElement)("div", null, stock.business || "\u63A5\u53E3\u672A\u8FD4\u56DE\u4E3B\u8425\u4E1A\u52A1\u63CF\u8FF0")),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u5B9E\u9645\u63A7\u5236\u4EBA"), (0, import_react.createElement)("div", null, stock.controller || "\u2014")),
+      (0, import_react.createElement)("div", { className: "rw-cols" }, (0, import_react.createElement)("div", { className: "lb" }, "\u6CE8\u518C\u5730"), (0, import_react.createElement)("div", null, stock.city || "\u2014")),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u6307\u6570\u4E0E\u677F\u5757"),
+        (0, import_react.createElement)("div", null, norm(stock.blocks).length ? norm(stock.blocks).slice(0, 8).join("\u3001") + (stock.blocks.length > 8 ? ` \u7B49 ${stock.blocks.length} \u9879` : "") : "\u2014")
+      ),
+      (0, import_react.createElement)("p", { className: "rw-note" }, "\u4EE5\u4E0A\u4E3A\u516C\u53F8\u516C\u5F00\u62AB\u9732\u7684\u9759\u6001\u8D44\u6599\uFF0C\u7528\u4E8E\u8BC6\u522B\u6807\u7684\uFF0C\u4E0D\u6784\u6210\u5BF9\u4E1A\u52A1\u524D\u666F\u7684\u8BC4\u4EF7\u3002")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E8C"), "\u4EF7\u683C\u4E0E\u533A\u95F4\u8868\u73B0"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u6700\u65B0\u4EF7\u683C"),
+        (0, import_react.createElement)("div", null, stock.price === null ? "\u65E0\u6709\u6548\u62A5\u4EF7\uFF0C\u884C\u60C5\u63A5\u53E3\u672A\u8FD4\u56DE\u53EF\u7528\u4EF7\u683C" : `${fmt(stock.price)} \u5143\uFF0C\u5F53\u65E5 ${sgn(stock.pct)}%\uFF0C\u6210\u4EA4\u989D ${fmt(stock.amount)} \u4EBF\u5143`)
+      ),
+      pos === null ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u533A\u95F4\u4F4D\u7F6E"),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-pos" },
+          (0, import_react.createElement)("div", null, "\u5F53\u524D\u4EF7\u4F4D\u4E8E\u8FD1\u4E00\u5E74\u533A\u95F4\u7684 ", (0, import_react.createElement)("b", null, `${(pos * 100).toFixed(0)}% \u5206\u4F4D`)),
+          (0, import_react.createElement)("div", { className: "rw-track" }, (0, import_react.createElement)("i", { style: { left: `${(pos * 100).toFixed(1)}%` } })),
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-lb2" },
+            (0, import_react.createElement)("span", null, `\u533A\u95F4\u4F4E ${fmt(stock.low1y)}`),
+            (0, import_react.createElement)("span", null, stock.win ? `${stock.win.from} ~ ${stock.win.to}` : ""),
+            (0, import_react.createElement)("span", null, `\u533A\u95F4\u9AD8 ${fmt(stock.high1y)}`)
+          )
+        )
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u533A\u95F4\u6DA8\u8DCC"),
+        (0, import_react.createElement)("div", null, `\u8FD1\u4E00\u5E74 ${sgn(stock.ret1y)}%\uFF0C\u6700\u5927\u56DE\u64A4 ${fmt(stock.mdd1y)}%\uFF0C\u5E74\u5316\u6CE2\u52A8 ${fmt(stock.vol1y)}%`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u8FD1\u671F\u6DA8\u8DCC"),
+        (0, import_react.createElement)("div", null, `\u8FD1 5 \u65E5 ${pctOf(T.r5)}\uFF0C\u8FD1 20 \u65E5 ${pctOf(T.r20)}\uFF0C\u8FD1 60 \u65E5 ${pctOf(T.r60)}\uFF08\u6309\u672A\u590D\u6743\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF09`)
+      ),
+      flow.main === void 0 || flow.main === null ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u8D44\u91D1\u6D41\u5411"),
+        (0, import_react.createElement)("div", null, `\u5F53\u65E5\u4E3B\u529B\u51C0\u989D ${fmt(flow.main, 0)} \u4E07\u5143\uFF0C\u8FD1 5 \u65E5\u7D2F\u8BA1 ${fmt(flow.main5, 0)} \u4E07\u5143\uFF08${flow.date || ""}\uFF09`)
+      ),
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-note" },
+        "\u533A\u95F4\u4F4D\u7F6E\u4E3A\u5386\u53F2\u4EF7\u683C\u6570\u636E\u7684\u7B97\u672F\u7ED3\u679C\uFF0C\u53EA\u63CF\u8FF0\u5F53\u524D\u4EF7\u843D\u5728\u8FD1\u4E00\u5E74\u9AD8\u4F4E\u4E4B\u95F4\u7684\u76F8\u5BF9\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u8868\u4F30\u503C\u9AD8\u4F4E\uFF1B\u8D44\u91D1\u6D41\u5411\u6309\u5355\u7B14\u6210\u4EA4\u91D1\u989D\u5206\u6863\u7EDF\u8BA1\uFF0C\u5404\u6570\u636E\u63A5\u53E3\u53E3\u5F84\u5B58\u5728\u5DEE\u5F02\uFF0C\u4EC5\u4F5C\u4EA4\u6613\u6D3B\u8DC3\u5EA6\u7684\u5BA2\u89C2\u8BB0\u5F55\u3002"
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E09"), "\u4F30\u503C\u6307\u6807"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u4F30\u503C\u6C34\u5E73"),
+        (0, import_react.createElement)("div", null, `\u603B\u5E02\u503C ${fmt(stock.mv, 0)} \u4EBF\u5143\uFF0C\u5E02\u76C8\u7387 PE(TTM) ${fmt(stock.pe)}\uFF0C\u5E02\u51C0\u7387 PB ${fmt(stock.pb)}`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u6BCF\u80A1\u6307\u6807"),
+        (0, import_react.createElement)("div", null, `\u6BCF\u80A1\u6536\u76CA ${fmt(stock.eps)} \u5143\uFF0C\u6BCF\u80A1\u51C0\u8D44\u4EA7 ${fmt(stock.bps)} \u5143\uFF08${lt.period || "\u2014"} \u7D2F\u8BA1\u53E3\u5F84\uFF09`)
+      ),
+      (0, import_react.createElement)("p", { className: "rw-note" }, "\u63A5\u53E3\u672A\u8FD4\u56DE\u5386\u53F2 PE \u5E8F\u5217\u4E0E\u884C\u4E1A\u4F30\u503C\u4E2D\u67A2\uFF0C\u56E0\u6B64\u672C\u6750\u6599\u53EA\u7ED9\u7EDD\u5BF9\u6C34\u5E73\uFF0C\u4E0D\u505A\u8DE8\u671F\u4F30\u503C\u5206\u4F4D\u4E0E\u540C\u4E1A\u6BD4\u8F83\u3002")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u56DB"), `\u5DF2\u62AB\u9732\u7ECF\u8425\u6570\u636E\uFF08\u8FD1 ${rows8.length} \u4E2A\u62A5\u544A\u671F\uFF09`),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-tblwrap" },
+        (0, import_react.createElement)(
+          "table",
+          null,
+          (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
+            "tr",
+            null,
+            (0, import_react.createElement)("th", null, "\u62A5\u544A\u671F"),
+            (0, import_react.createElement)("th", null, "\u5355\u5B63\u8425\u6536(\u4EBF)"),
+            (0, import_react.createElement)("th", null, "\u8425\u6536\u540C\u6BD4"),
+            (0, import_react.createElement)("th", null, "\u5355\u5B63\u5F52\u6BCD(\u4EBF)"),
+            (0, import_react.createElement)("th", null, "\u5F52\u6BCD\u540C\u6BD4"),
+            (0, import_react.createElement)("th", null, "\u6BDB\u5229\u7387"),
+            (0, import_react.createElement)("th", null, "\u8D44\u4EA7\u8D1F\u503A\u7387")
+          )),
+          (0, import_react.createElement)("tbody", null, ...rows8.map((x, i) => (0, import_react.createElement)(
+            "tr",
+            { key: i },
+            (0, import_react.createElement)("td", null, x.period),
+            (0, import_react.createElement)("td", null, yi(x.sinRev)),
+            (0, import_react.createElement)("td", { className: cls(x.sinRevYoy) }, x.sinRevYoy === null ? "\u2014" : pctSgn(x.sinRevYoy)),
+            (0, import_react.createElement)("td", null, yi(x.sinNp)),
+            (0, import_react.createElement)("td", { className: cls(x.sinNpYoy) }, x.sinNpYoy === null ? "\u2014" : pctSgn(x.sinNpYoy)),
+            (0, import_react.createElement)("td", null, `${fmt(x.gm)}%`),
+            (0, import_react.createElement)("td", null, `${fmt(x.debt)}%`)
+          )))
+        )
+      ),
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-note" },
+        "\u5355\u5B63\u91D1\u989D\u7531\u7D2F\u8BA1\u62AB\u9732\u503C\u5DEE\u5206\u5012\u7B97\uFF0C\u53EF\u4E0E\u5E74\u5EA6\u3001\u534A\u5E74\u5EA6\u7D2F\u8BA1\u6570\u76F4\u63A5\u5BF9\u4E0A\uFF1B\u6BDB\u5229\u7387\u3001\u8D44\u4EA7\u8D1F\u503A\u7387\u4E3A\u62A5\u544A\u671F\u7D2F\u8BA1\u53E3\u5F84\uFF0C\u4E0E\u5355\u5B63\u91D1\u989D\u4E0D\u540C\u53E3\u5F84\uFF0C\u4E0D\u53EF\u76F4\u63A5\u76F8\u9664\u3002\u7A7A\u767D\u8868\u793A\u8BE5\u671F\u63A5\u53E3\u672A\u8FD4\u56DE\uFF0C\u4E0D\u4EE5 0 \u4EE3\u66FF\u3002\u4EE5\u4E0A\u4E3A\u6309\u62AB\u9732\u53E3\u5F84\u6574\u7406\u7684\u5BA2\u89C2\u6570\u636E\uFF0C\u4E0D\u6784\u6210\u5BF9\u7ECF\u8425\u8D28\u91CF\u6216\u6295\u8D44\u4EF7\u503C\u7684\u8BC4\u4EF7\u3002"
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E94"), "\u76C8\u5229\u80FD\u529B\u4E0E\u73B0\u91D1\u8F6C\u5316"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u6BDB\u5229\u7387"),
+        (0, import_react.createElement)("div", null, `${fmt(lt.gm)}%\uFF08\u8FD1 ${gms.length} \u671F\u533A\u95F4 ${fmt(gms.length ? Math.min(...gms) : null)}% ~ ${fmt(gms.length ? Math.max(...gms) : null)}%\uFF09`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u51C0\u5229\u7387\u4E0E ROE"),
+        (0, import_react.createElement)("div", null, `\u7D2F\u8BA1\u51C0\u5229\u7387 ${fmt(lt.netMargin)}%\uFF0C\u52A0\u6743\u51C0\u8D44\u4EA7\u6536\u76CA\u7387 ${fmt(lt.roe)}%\uFF08${lt.period || "\u2014"} \u7D2F\u8BA1\u53E3\u5F84\uFF09`)
+      ),
+      cashOut ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u56DE\u6B3E\u8D28\u91CF"),
+        (0, import_react.createElement)("div", null, `\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1 \xF7 \u8425\u4E1A\u6536\u5165 ${fmt(lt.cashToRev)}\uFF1B\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u65E0\u6CD5\u6838\u9A8C\uFF0C\u4E0D\u4EE5\u8BE5\u5B57\u6BB5\u8BA1\u7B97\u6BD4\u4F8B\u3002`)
+      ) : (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u7ECF\u8425\u73B0\u91D1\u6D41"),
+        (0, import_react.createElement)("div", null, `\u6700\u65B0\u4E00\u671F\u51C0\u989D ${yi(lt.ocf)} \u4EBF\u5143\uFF0C\u7ECF\u8425\u73B0\u91D1\u6D41 \xF7 \u5F52\u6BCD\u51C0\u5229 ${fmt(lt.ocfNp)} \u500D\uFF08\u8FD1 ${ocfVals.length} \u671F\u5747\u503C ${fmt(ocfAvg)} \u500D\uFF09`)
+      ),
+      cashOut ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u56DE\u6B3E\u8D28\u91CF"),
+        (0, import_react.createElement)("div", null, `\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1 \xF7 \u8425\u4E1A\u6536\u5165 ${fmt(lt.cashToRev)}`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u8425\u8FD0\u6548\u7387"),
+        (0, import_react.createElement)("div", null, `\u5B58\u8D27\u5468\u8F6C ${fmt(lt.invDays, 1)} \u5929\uFF0C\u5E94\u6536\u8D26\u6B3E\u5468\u8F6C ${fmt(lt.artDays, 1)} \u5929\uFF08\u63A5\u53E3\u539F\u503C\uFF0C\u5B63\u8282\u6027\u6CE2\u52A8\u8F83\u5927\uFF0C\u53EA\u4F5C\u65B9\u5411\u53C2\u8003\uFF09`)
+      ),
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-note" },
+        "\u4E0A\u8FF0\u6BD4\u4F8B\u7531\u516C\u5F00\u62AB\u9732\u7684\u8D22\u52A1\u62A5\u8868\u6570\u636E\u8BA1\u7B97\uFF0C\u53EA\u63CF\u8FF0\u5386\u53F2\u671F\u95F4\u7684\u73B0\u91D1\u8F6C\u5316\u60C5\u51B5\uFF0C\u4E0D\u4EE3\u8868\u672A\u6765\u73B0\u91D1\u6D41\u6C34\u5E73\u3002\u7ECF\u8425\u73B0\u91D1\u6D41 \xF7 \u5F52\u6BCD\u51C0\u5229\u4E3A\u7D2F\u8BA1\u53E3\u5F84\u6BD4\u503C\uFF1B\u9500\u552E\u6536\u73B0\u6BD4\u4E3A\u81EA\u7B97\u503C\u3002"
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u516D"), "\u8FD1\u671F\u516C\u5F00\u4FE1\u606F\uFF08\u516C\u544A\uFF09"),
+      annHtml,
+      (0, import_react.createElement)("p", { className: "rw-note" }, "\u4EC5\u5217\u793A\u516C\u53F8\u516C\u544A\u539F\u6587\u6807\u9898\u4E0E\u53D1\u5E03\u65F6\u95F4\uFF0C\u4E0D\u542B\u673A\u6784\u7814\u62A5\u89C2\u70B9\u4E0E\u8BC4\u7EA7\uFF1B\u70B9\u51FB\u53EF\u67E5\u770B\u516C\u544A\u539F\u6587\u3002")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E03"), "\u6570\u636E\u6765\u6E90\u4E0E\u53E3\u5F84\u8BF4\u660E"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u6570\u636E\u6765\u6E90"),
+        (0, import_react.createElement)("div", null, "\u884C\u60C5\u4E0E\u8D44\u91D1\uFF1A\u4EA4\u6613\u6240\u516C\u5F00\u884C\u60C5\uFF1B\u8D22\u52A1\u62A5\u8868\uFF1A\u4E0A\u5E02\u516C\u53F8\u5B9A\u671F\u62A5\u544A\uFF1B\u516C\u544A\u4E0E\u7814\u62A5\uFF1A\u516C\u5F00\u4FE1\u606F\u62AB\u9732\u5E73\u53F0\u3002")
+      ),
+      caveat,
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u901A\u7528\u53E3\u5F84"),
+        (0, import_react.createElement)("div", null, "\u8FD1\u4E00\u5E74\u4EF7\u683C\u53D8\u52A8\u3001\u533A\u95F4\u4F4D\u7F6E\u4E0E\u6700\u5927\u56DE\u64A4\u6309\u672A\u590D\u6743\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF0C\u9664\u6743\u9664\u606F\u65E5\u9644\u8FD1\u5B58\u5728\u504F\u5DEE\uFF1B\u9500\u552E\u6536\u73B0\u6BD4\u7531\u516C\u5F00\u62AB\u9732\u81EA\u884C\u8BA1\u7B97\uFF08\u63A5\u53E3\u540C\u540D\u5B57\u6BB5\u91CF\u7EB2\u4E0D\u7A33\u5B9A\uFF0C\u5DF2\u5F03\u7528\uFF09\uFF1B\u4E0A\u8FF0\u6307\u6807\u53EA\u63CF\u8FF0\u5386\u53F2\u4EF7\u683C\u4E0E\u8D22\u52A1\u8868\u73B0\uFF0C\u4E0D\u4EE3\u8868\u672A\u6765\u3002")
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u516B"), "\u540E\u7EED\u62AB\u9732\u8282\u70B9"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u4E0B\u4E00\u62A5\u544A\u671F"),
+        (0, import_react.createElement)("div", null, `${nextPer}\uFF08\u4E0A\u4E00\u671F\u4E3A ${lt.period || "\u2014"}\uFF09`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u62AB\u9732\u8282\u594F"),
+        (0, import_react.createElement)("div", null, "\u5E74\u5EA6\u62A5\u544A\u4E0E\u7B2C\u4E00\u5B63\u5EA6\u62A5\u544A\u4E8E 4 \u6708\u5E95\u524D\u3001\u534A\u5E74\u5EA6\u62A5\u544A\u4E8E 8 \u6708\u5E95\u524D\u3001\u7B2C\u4E09\u5B63\u5EA6\u62A5\u544A\u4E8E 10 \u6708\u5E95\u524D\u62AB\u9732\uFF1B\u5177\u4F53\u65E5\u671F\u4EE5\u4EA4\u6613\u6240\u9884\u7EA6\u62AB\u9732\u65F6\u95F4\u4E0E\u516C\u53F8\u516C\u544A\u4E3A\u51C6\u3002")
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u53EF\u6838\u67E5\u5B57\u6BB5"),
+        (0, import_react.createElement)("div", null, "\u5355\u5B63\u8425\u4E1A\u6536\u5165\u4E0E\u540C\u6BD4\u3001\u5F52\u6BCD\u51C0\u5229\u6DA6\u4E0E\u540C\u6BD4\u3001\u6BDB\u5229\u7387\u3001\u7ECF\u8425\u6D3B\u52A8\u73B0\u91D1\u6D41\u51C0\u989D\u3001\u5E94\u6536\u8D26\u6B3E\u4E0E\u5B58\u8D27\u5468\u8F6C\u5929\u6570\u3002\u4E0A\u8FF0\u5747\u4E3A\u516C\u5F00\u62AB\u9732\u4FE1\u606F\uFF0C\u4E0D\u6D89\u53CA\u5BF9\u672A\u6765\u7684\u9884\u6D4B\u3002")
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-cols" },
+        (0, import_react.createElement)("div", { className: "lb" }, "\u8DDF\u8E2A\u65B9\u5F0F"),
+        (0, import_react.createElement)("div", null, "\u5728\u5DE5\u4F5C\u53F0\u7684\u300C\u8DDF\u8E2A\u5361\u7247\u300D\u4E2D\u6309\u6807\u7684\u67E5\u770B\u6570\u636E\u53D8\u5316\uFF1B\u672C\u6750\u6599\u4E0D\u63D0\u4F9B\u8BC4\u7EA7\u3001\u76EE\u6807\u4EF7\u4E0E\u4E70\u5356\u65F6\u673A\uFF0C\u5982\u9700\u8FDB\u4E00\u6B65\u4FE1\u606F\u8BF7\u4EE5\u516C\u53F8\u516C\u544A\u4E0E\u5B9A\u671F\u62A5\u544A\u539F\u6587\u4E3A\u51C6\u3002")
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-decl" },
+      (0, import_react.createElement)("b", null, "\u91CD\u8981\u58F0\u660E"),
+      (0, import_react.createElement)("br"),
+      "1. \u672C\u6750\u6599\u7531\u7A0B\u5E8F\u4F9D\u636E\u516C\u5F00\u6570\u636E\u81EA\u52A8\u751F\u6210\uFF0C\u4EC5\u4F5C\u4FE1\u606F\u6574\u7406\u4E0E\u5BA2\u89C2\u6570\u636E\u8BF4\u660E\uFF0C",
+      (0, import_react.createElement)("b", null, "\u4E0D\u6784\u6210\u4EFB\u4F55\u6295\u8D44\u5EFA\u8BAE\u3001\u8981\u7EA6\u6216\u627F\u8BFA"),
+      "\uFF0C\u4EA6\u4E0D\u5305\u542B\u8BC1\u5238\u6295\u8D44\u987E\u95EE\u670D\u52A1\u3002\u672C\u6750\u6599\u4E0D\u6D89\u53CA\u673A\u6784\u8BC4\u7EA7\u3001\u76EE\u6807\u4EF7\u3001\u76C8\u5229\u9884\u6D4B\u3001\u4E70\u5356\u65F6\u673A\u4E0E\u4ED3\u4F4D\u5EFA\u8BAE\u3002",
+      (0, import_react.createElement)("br"),
+      "2. \u6570\u636E\u6765\u6E90\u4E3A\u516C\u5F00\u63A5\u53E3\uFF0C\u53EF\u80FD\u5B58\u5728\u5EF6\u8FDF\u3001\u7F3A\u6F0F\u6216\u53E3\u5F84\u5DEE\u5F02\uFF1B\u5DF2\u8BC6\u522B\u7684\u53E3\u5F84\u95EE\u9898\u5728\u4E0A\u6587\u9010\u9879\u62AB\u9732\u5E76\u8BF4\u660E\u5904\u7406\u65B9\u5F0F\uFF0C\u672A\u62AB\u9732\u5B57\u6BB5\u4E0D\u4EE3\u8868\u4E0D\u5B58\u5728\u504F\u5DEE\u3002",
+      (0, import_react.createElement)("br"),
+      "3. \u5386\u53F2\u884C\u60C5\u4E0E\u8D22\u52A1\u6570\u636E\u4E0D\u4EE3\u8868\u672A\u6765\u8868\u73B0\u3002\u8BC1\u5238\u4EF7\u683C\u53D7\u5B8F\u89C2\u7ECF\u6D4E\u3001\u884C\u4E1A\u653F\u7B56\u3001\u516C\u53F8\u7ECF\u8425\u7B49\u591A\u91CD\u56E0\u7D20\u5F71\u54CD\uFF0C\u6295\u8D44\u8005\u5E94\u7ED3\u5408\u81EA\u8EAB\u98CE\u9669\u627F\u53D7\u80FD\u529B\u72EC\u7ACB\u51B3\u7B56\uFF0C\u636E\u6B64\u64CD\u4F5C\u98CE\u9669\u81EA\u62C5\u3002"
+    )
+  );
+}
+function DraftView({ stock }) {
+  const fin = norm(stock.fin);
+  const flow = stock.flow || {};
+  const T = stock.trendState;
+  const health = norm(stock.health);
+  const card = stock.card || {};
+  const metrics = stock.metrics || {};
+  return (0, import_react.createElement)(
+    "div",
+    null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E00"), "\u6807\u7684\u6863\u6848\u4E0E\u6307\u6807\u884C"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-metrics" },
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u6700\u65B0\u4EF7"), (0, import_react.createElement)("div", { className: "rw-v" }, stock.price === null ? "\u2014" : `${fmt(stock.price)} \u5143`)),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u5F53\u65E5\u6DA8\u8DCC"), (0, import_react.createElement)("div", { className: `rw-v ${cls(stock.pct)}` }, stock.pct === null ? "\u2014" : pctSgn(stock.pct))),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "PE(TTM)"), (0, import_react.createElement)("div", { className: "rw-v" }, fmt(stock.pe))),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "PB"), (0, import_react.createElement)("div", { className: "rw-v" }, fmt(stock.pb))),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u603B\u5E02\u503C"), (0, import_react.createElement)("div", { className: "rw-v" }, stock.mv === null ? "\u2014" : `${fmt(stock.mv, 0)} \u4EBF`)),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u6210\u4EA4\u989D"), (0, import_react.createElement)("div", { className: "rw-v" }, stock.amount === null ? "\u2014" : `${fmt(stock.amount)} \u4EBF`))
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-metrics" },
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "EPS"), (0, import_react.createElement)("div", { className: "rw-v" }, fmt(stock.eps))),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u6BCF\u80A1\u51C0\u8D44\u4EA7"), (0, import_react.createElement)("div", { className: "rw-v" }, fmt(stock.bps))),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u884C\u4E1A"), (0, import_react.createElement)("div", { className: "rw-v", style: { fontSize: 12.5 } }, stock.industry || "\u2014")),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u6CE8\u518C\u5730"), (0, import_react.createElement)("div", { className: "rw-v", style: { fontSize: 12.5 } }, stock.city || "\u2014")),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u5B9E\u9645\u63A7\u5236\u4EBA"), (0, import_react.createElement)("div", { className: "rw-v", style: { fontSize: 12.5 } }, stock.controller || "\u2014")),
+        (0, import_react.createElement)("div", null, (0, import_react.createElement)("div", { className: "k" }, "\u533A\u95F4\u6536\u76CA/\u56DE\u64A4"), (0, import_react.createElement)("div", { className: "rw-v", style: { fontSize: 12.5 } }, `${sgn(stock.ret1y)}% / ${fmt(stock.mdd1y)}%`))
+      )
+    ),
+    T ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E8C"), "\u77ED\u671F\u8D70\u52BF\u6761"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-tstate" },
+        (0, import_react.createElement)("span", { className: `tag ${T.state === "\u4E0A\u884C" ? "up" : T.state === "\u4E0B\u884C" ? "down" : "neu"}` }, `\u77ED\u671F ${T.state}`),
+        (0, import_react.createElement)("span", null, "\u8FD1 5 \u65E5 ", (0, import_react.createElement)("b", { className: cls(T.r5) }, pctSgn(T.r5))),
+        (0, import_react.createElement)("span", null, "20 \u65E5 ", (0, import_react.createElement)("b", { className: cls(T.r20) }, pctSgn(T.r20))),
+        (0, import_react.createElement)("span", null, "60 \u65E5 ", (0, import_react.createElement)("b", { className: cls(T.r60) }, pctSgn(T.r60))),
+        T.g20 !== null ? (0, import_react.createElement)("span", null, `\u8DDD MA20 ${sgn(T.g20)}%`) : null,
+        T.g60 !== null ? (0, import_react.createElement)("span", null, `\u8DDD MA60 ${sgn(T.g60)}%`) : null,
+        T.g520 !== null ? (0, import_react.createElement)("span", null, `MA5 \u8DDD MA20 ${sgn(T.g520)}%`) : null,
+        T.hi60 !== null ? (0, import_react.createElement)("span", null, `\u8DDD 60 \u65E5\u9AD8 ${sgn(T.hi60)}%`) : null,
+        T.lo60 !== null ? (0, import_react.createElement)("span", null, `\u8DDD 60 \u65E5\u4F4E ${sgn(T.lo60)}%`) : null,
+        T.dnStreak >= 2 ? (0, import_react.createElement)("span", { className: "rw-down" }, `\u8FDE\u7EED\u6536\u8DCC ${T.dnStreak} \u65E5`) : null
+      ),
+      (0, import_react.createElement)("p", { className: "rw-note" }, "\u5B9A\u6863\u89C4\u5219\uFF1A\u8FD1 20 \u65E5 \xB15%\u3001\u73B0\u4EF7\u5BF9 MA20 \xB11%\u3001MA5 \u5BF9 MA20 \xB10.5%\uFF0C\u4E09\u6761\u5224\u636E\u540C\u5411 \u22652 \u6761\u624D\u5B9A\u4E0A\u884C/\u4E0B\u884C\uFF0C\u5426\u5219\u5F52\u4E3A\u9707\u8361\u3002\u53EA\u63CF\u8FF0\u4EF7\u683C\u72B6\u6001\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u65F6\u70B9\u5EFA\u8BAE\u3002")
+    ) : null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E09"), "\u6570\u636E\u6821\u9A8C\uFF08\u53E3\u5F84\u4F53\u68C0\uFF09"),
+      health.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u672C\u6B21\u672A\u53D6\u5F97\u53E3\u5F84\u4F53\u68C0\u7ED3\u679C") : (0, import_react.createElement)(
+        "div",
+        { className: "rw-lights" },
+        ...health.map((x, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-light" },
+          (0, import_react.createElement)(
+            "div",
+            { className: "t" },
+            (0, import_react.createElement)("span", { className: `rw-led ${x.status}` }),
+            (HM[x.id] || { title: x.id }).title,
+            (0, import_react.createElement)("span", { className: "rw-card-note" }, x.status === "pass" ? "\u901A\u8FC7" : x.status === "warn" ? "\u63D0\u793A" : "\u4E0D\u901A\u8FC7")
+          ),
+          (0, import_react.createElement)("div", { className: "n" }, x.note)
+        ))
+      ),
+      (0, import_react.createElement)("p", { className: "rw-note" }, "\u4F53\u68C0\u4E0D\u901A\u8FC7\u4E0D\u7B49\u4E8E\u6570\u636E\u9519\uFF0C\u800C\u662F\u6307\u8BE5\u5B57\u6BB5\u4E0D\u53EF\u76F4\u63A5\u91C7\u4FE1\uFF1B\u5904\u7406\u65B9\u5F0F\u89C1\u6BCF\u6761\u8BF4\u660E\u3002fail \u9879\u5DF2\u6574\u4F53\u9000\u51FA\u7814\u5224\u62A5\u544A\u7684\u5BF9\u5E94\u5224\u65AD\uFF0C\u6539\u7528\u66FF\u4EE3\u53E3\u5F84\u3002")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u56DB"), `\u5173\u952E\u8D22\u52A1\uFF08\u8FD1 ${fin.length} \u671F\uFF09`),
+      (0, import_react.createElement)(FinTable, { fin })
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E94"), "\u8D44\u91D1\u4E0E\u677F\u5757"),
+      (0, import_react.createElement)(
+        "dl",
+        { className: "rw-kv" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-kvr" },
+          (0, import_react.createElement)("dt", null, "\u5F53\u65E5\u8D44\u91D1"),
+          (0, import_react.createElement)(
+            "dd",
+            { className: flow.main > 0 ? "pos" : flow.main < 0 ? "neg" : "" },
+            flow.main === null || flow.main === void 0 ? "\u672A\u53D6\u5F97" : `\u4E3B\u529B ${fmt(flow.main, 0)} \u4E07 \xB7 \u8D85\u5927\u5355 ${fmt(flow.super, 0)} \u4E07 \xB7 \u5927\u5355 ${fmt(flow.large, 0)}`
+          )
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-kvr" },
+          (0, import_react.createElement)("dt", null, "5 \u65E5\u8D44\u91D1"),
+          (0, import_react.createElement)(
+            "dd",
+            { className: flow.main5 > 0 ? "pos" : flow.main5 < 0 ? "neg" : "" },
+            flow.main5 === null || flow.main5 === void 0 ? "\u672A\u53D6\u5F97" : `\u4E3B\u529B ${fmt(flow.main5, 0)} \u4E07`
+          )
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-kvr" },
+          (0, import_react.createElement)("dt", null, "\u6240\u5C5E\u677F\u5757"),
+          (0, import_react.createElement)("dd", null, norm(stock.blocks).length > 0 ? stock.blocks.join("\u3001") : "\u672A\u53D6\u5F97")
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-kvr" },
+          (0, import_react.createElement)("dt", null, "\u4E3B\u8425\u4E1A\u52A1"),
+          (0, import_react.createElement)("dd", null, stock.business || "\u63A5\u53E3\u672A\u8FD4\u56DE")
+        )
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u516D"), "\u516C\u544A\u4E0E\u7814\u62A5"),
+      norm(stock.events).length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u63A5\u53E3\u672C\u671F\u672A\u8FD4\u56DE\u516C\u544A\u4E0E\u7814\u62A5\u8BB0\u5F55") : (0, import_react.createElement)(
+        "ul",
+        { style: { listStyle: "none", margin: 0, padding: 0 } },
+        ...norm(stock.events).map((e, i) => (0, import_react.createElement)(
+          "li",
+          {
+            key: i,
+            style: { display: "flex", gap: 12, padding: "9px 0", borderBottom: "1px dashed var(--dsw-alias-border-l,#EFF1F4)", fontSize: "12.5px" }
+          },
+          (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontSize: 11, width: 76, flex: "none" } }, e.date || "\u2014"),
+          (0, import_react.createElement)("span", { style: { fontSize: 10, padding: "1px 6px", borderRadius: 4, background: "#F1F3F6", color: "var(--dsw-alias-label-secondary,#5B6472)", height: 18, lineHeight: "18px", flex: "none" } }, e.type),
+          e.url ? (0, import_react.createElement)("a", { href: e.url, target: "_blank", rel: "noopener noreferrer", style: { color: "var(--rw-accent)" } }, e.title) : (0, import_react.createElement)("span", null, e.title),
+          e.org ? (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)", marginLeft: 6 } }, e.org) : null,
+          e.rating ? (0, import_react.createElement)("span", { className: "rw-mb-rt" }, e.rating) : null
+        ))
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u4E03"), "\u8DDF\u8E2A\u5361\u7247\u4E94\u8981\u7D20"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-five" },
+        (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u6838\u5FC3\u5224\u65AD"), (0, import_react.createElement)("div", null, card.thesis || "\u2014")),
+        (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u5173\u952E\u8BC1\u636E"), (0, import_react.createElement)("div", null, card.keyEvidence || "\u2014")),
+        (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u53CD\u5411\u8BC1\u636E"), (0, import_react.createElement)("div", null, card.counter || "\u2014")),
+        (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u89E6\u53D1\u6761\u4EF6"), (0, import_react.createElement)("div", null, card.trigger || "\u2014")),
+        (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u5F85\u89C2\u5BDF\u6307\u6807"), (0, import_react.createElement)("div", null, card.watch || "\u2014"))
+      ),
+      norm(stock.cards).length > 0 ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-hits" },
+        (0, import_react.createElement)("div", { className: "rw-bgrp" }, `\u89C4\u5219\u547D\u4E2D ${stock.cards.length} \u6761`),
+        ...norm(stock.cards).map((hit, i) => (0, import_react.createElement)(HitCard, { key: i, hit, stock: null }))
+      ) : null
+    ),
+    (0, import_react.createElement)(
+      "p",
+      { className: "rw-note" },
+      `\u6D3E\u751F\u6307\u6807\u5FEB\u7167\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${fmt(metrics.sinRevYoy)} \xB7 \u51C0\u5229\u540C\u6BD4 ${fmt(metrics.sinNpYoy)} \xB7 \u6BDB\u5229\u7387 ${fmt(metrics.gm)} \xB7 \u73B0\u91D1\u542B\u91CF ${fmt(metrics.ocfNp)} \xB7 \u6536\u73B0\u6BD4\u5747\u503C ${fmt(metrics.cashAvg4)} \xB7 5 \u65E5\u4E3B\u529B\u5360\u6210\u4EA4 ${fmt(metrics.mainRatio)}% \xB7 20 \u65E5\u6536\u76CA ${fmt(metrics.ret20)}% \xB7 MA20 \u504F\u79BB ${fmt(metrics.ma20Gap)}%\u3002\u5361\u7247\u89C4\u5219\u53EA\u8BFB\u8FD9\u4E00\u5F20\u8868\u3002`
+    )
   );
 }
 function HitCard({ hit, stock }) {
-  const cls = hit.kind === "\u6076\u5316" ? "bad" : hit.kind === "\u5F3A\u5316" ? "good" : "info";
+  const kindCls = hit.kind === "\u6076\u5316" ? "bad" : hit.kind === "\u5F3A\u5316" ? "good" : "";
   return (0, import_react.createElement)(
     "div",
-    { className: `rw-hit ${cls}` },
+    { className: `rw-hit ${kindCls}` },
     (0, import_react.createElement)(
       "div",
       { className: "rw-hit-hd" },
       (0, import_react.createElement)("span", { className: "rw-hit-tag" }, hit.tag),
-      (0, import_react.createElement)("span", { className: "rw-hit-name" }, hit.name),
-      stock ? (0, import_react.createElement)("span", { className: "rw-hit-stock" }, `${stock.name} ${stock.code}`) : null
+      (0, import_react.createElement)("span", null, hit.name),
+      stock ? (0, import_react.createElement)("span", { className: "rw-mut" }, `${stock.name} ${stock.code}`) : null
     ),
-    (0, import_react.createElement)("div", { className: "rw-hit-val" }, "\u5B9E\u6D4B ", (0, import_react.createElement)("b", null, hit.actual), (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, `\u3000${hit.cond}`)),
+    (0, import_react.createElement)("div", { className: "rw-hit-val" }, "\u5B9E\u6D4B ", (0, import_react.createElement)("b", null, hit.actual), (0, import_react.createElement)("span", { className: "rw-mut" }, `\u3000${hit.cond}`)),
     (0, import_react.createElement)("div", { className: "rw-hit-why" }, hit.why),
     hit.kind === "\u6076\u5316" && hit.act ? (0, import_react.createElement)("div", { className: "rw-hit-act" }, "\u5BF9\u7B56 ", hit.act) : null
   );
 }
-function StockDetail({ stock }) {
+function StockDetail({ stock, tradeDate }) {
+  const [sub, setSub] = (0, import_react.useState)("r");
+  (0, import_react.useEffect)(() => {
+    setSub("r");
+  }, [stock?.code]);
   if (!stock) {
     return (0, import_react.createElement)("div", { className: "rw-card rw-detail" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u5DE6\u4FA7\u9009\u4E00\u53EA\u6807\u7684\u770B\u8BE6\u60C5"));
   }
-  const fin = norm(stock.fin).slice(-4);
-  const last = fin[fin.length - 1];
-  const cards = norm(stock.cards);
-  const events = norm(stock.events);
-  const metrics = stock.metrics ?? {};
+  const fin = norm(stock.fin);
   return (0, import_react.createElement)(
     "div",
     { className: "rw-card rw-detail" },
@@ -645,488 +1716,674 @@ function StockDetail({ stock }) {
           { style: { minWidth: 0 } },
           (0, import_react.createElement)(
             "div",
-            { className: "rw-dt-name" },
+            { className: "nm" },
             stock.name,
-            (0, import_react.createElement)("span", { className: `rw-badge ${STATUS_TONE[stock.status] ?? "idle"}` }, STATUS_LABEL[stock.status] ?? stock.status)
+            stock.status !== "full" ? (0, import_react.createElement)(
+              "span",
+              { className: `rw-chip ${stock.status === "quote" ? "only" : "miss"}` },
+              stock.status === "quote" ? "\u4EC5\u884C\u60C5" : "\u65E0\u6570\u636E"
+            ) : null
           ),
-          (0, import_react.createElement)("div", { className: "rw-dt-code" }, `${stock.code} \xB7 ${stock.marketLabel}${stock.industry ? ` \xB7 ${stock.industry}` : ""}`)
+          (0, import_react.createElement)("div", { className: "cd" }, `${stock.code} \xB7 ${stock.marketLabel} \xB7 ${stock.industry || "\u884C\u4E1A\u672A\u6807\u6CE8"}`)
         ),
         (0, import_react.createElement)(
           "div",
-          { className: "rw-dt-price" },
-          (0, import_react.createElement)("div", { className: `rw-dt-p ${tone(stock.pct)}` }, price(stock.price)),
-          (0, import_react.createElement)("div", { className: `rw-dt-pc ${tone(stock.pct)}` }, pctText(stock.pct))
+          { className: "px" },
+          (0, import_react.createElement)("div", { className: `p ${cls(stock.pct)}` }, stock.price === null ? "\u65E0\u62A5\u4EF7" : fmt(stock.price)),
+          (0, import_react.createElement)("div", { className: `c ${cls(stock.pct)}` }, stock.price === null ? "" : `${sgn(stock.pct)}%`)
         )
       ),
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-dt-attr" },
-        (0, import_react.createElement)("span", null, "\u5E02\u503C ", (0, import_react.createElement)("b", null, stock.mv === null ? "\u2014" : `${stock.mv} \u4EBF`)),
-        (0, import_react.createElement)("span", null, "PE ", (0, import_react.createElement)("b", null, digits(stock.pe, 1))),
-        (0, import_react.createElement)("span", null, "PB ", (0, import_react.createElement)("b", null, digits(stock.pb, 2))),
-        (0, import_react.createElement)("span", null, "\u6210\u4EA4\u989D ", (0, import_react.createElement)("b", null, stock.amount === null ? "\u2014" : `${stock.amount} \u4EBF`)),
-        stock.flow ? (0, import_react.createElement)("span", null, "\u4E3B\u529B\u5F53\u65E5 ", (0, import_react.createElement)("b", { className: tone(stock.flow.main) }, stock.flow.main === null ? "\u2014" : `${stock.flow.main} \u4E07`)) : null,
-        stock.flow ? (0, import_react.createElement)("span", null, "5 \u65E5 ", (0, import_react.createElement)("b", { className: tone(stock.flow.main5) }, stock.flow.main5 === null ? "\u2014" : `${stock.flow.main5} \u4E07`)) : null
-      ),
-      stock.trend && stock.trend.length > 2 ? (0, import_react.createElement)("div", { style: { marginTop: 10 } }, (0, import_react.createElement)(Spark, { data: stock.trend })) : null,
-      stock.note ? (0, import_react.createElement)("div", { className: "rw-msg warn", style: { marginTop: 8 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, stock.note)) : null
+      stock.note ? (0, import_react.createElement)("div", { className: "rw-note", style: { marginTop: 8 } }, stock.note) : null
     ),
     (0, import_react.createElement)(
       "div",
-      { className: "rw-dt-body" },
+      { className: "rw-subtabs-row" },
       (0, import_react.createElement)(
         "div",
-        { className: "rw-sec" },
-        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u7ECF\u8425\u72B6\u6001"),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-state" },
-          (0, import_react.createElement)("span", { className: "rw-state-l" }, stock.strength?.label ?? "\u6570\u636E\u4E0D\u8DB3"),
-          (0, import_react.createElement)("span", { className: "rw-state-r" }, stock.strength?.reason ?? "")
-        )
+        { className: "rw-subtabs" },
+        (0, import_react.createElement)("button", { className: `rw-subtab${sub === "r" ? " on" : ""}`, onClick: () => setSub("r") }, "\u7814\u5224\u62A5\u544A"),
+        (0, import_react.createElement)("button", { className: `rw-subtab${sub === "c" ? " on" : ""}`, onClick: () => setSub("c") }, "\u5BA2\u6237\u5408\u89C4\u7248"),
+        (0, import_react.createElement)("button", { className: `rw-subtab${sub === "d" ? " on" : ""}`, onClick: () => setSub("d") }, "\u6570\u636E\u5E95\u7A3F")
       ),
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-sec" },
-        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u533A\u95F4\u8868\u73B0", (0, import_react.createElement)("span", { className: "aux" }, stock.win ? `${stock.win.from} \u81F3 ${stock.win.to}\uFF08${stock.win.days} \u4EA4\u6613\u65E5\uFF09` : "\u65E0\u65E5\u7EBF")),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-metrics" },
-          metric("\u8FD1\u4E00\u5E74", stock.ret1y === null ? "\u2014" : pctText(stock.ret1y), tone(stock.ret1y)),
-          metric("\u6700\u5927\u56DE\u64A4", stock.mdd1y === null ? "\u2014" : `${stock.mdd1y.toFixed(1)}%`, "rw-down"),
-          metric("\u5E74\u5316\u6CE2\u52A8", stock.vol1y === null ? "\u2014" : `${stock.vol1y.toFixed(1)}%`, ""),
-          metric("\u5BF9 MA60", metrics.ma60Gap === null || metrics.ma60Gap === void 0 ? "\u2014" : pctText(metrics.ma60Gap), tone(metrics.ma60Gap))
-        )
-      ),
-      cards.length === 0 ? null : (0, import_react.createElement)(
-        "div",
-        { className: "rw-sec" },
-        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u8DDF\u8E2A\u5361\u7247", (0, import_react.createElement)("span", { className: "aux" }, `${cards.length} \u5F20\u547D\u4E2D`)),
-        (0, import_react.createElement)("div", { className: "rw-hits" }, ...cards.map((hit) => (0, import_react.createElement)(HitCard, { key: hit.id, hit })))
-      ),
-      fin.length === 0 ? null : (0, import_react.createElement)(
-        "div",
-        { className: "rw-sec" },
-        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u5355\u5B63\u8D22\u52A1", (0, import_react.createElement)("span", { className: "aux" }, "\u5355\u5B63\u7531\u7D2F\u8BA1\u503C\u5DEE\u5206\u8FD8\u539F")),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-tbl-wrap" },
-          (0, import_react.createElement)(
-            "table",
-            { className: "rw-tbl" },
-            (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
-              "tr",
-              null,
-              (0, import_react.createElement)("th", null, "\u62A5\u544A\u671F"),
-              (0, import_react.createElement)("th", null, "\u5355\u5B63\u8425\u6536"),
-              (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
-              (0, import_react.createElement)("th", null, "\u5355\u5B63\u51C0\u5229"),
-              (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
-              (0, import_react.createElement)("th", null, "\u6BDB\u5229\u7387"),
-              (0, import_react.createElement)("th", null, "\u73B0\u91D1\u542B\u91CF")
-            )),
-            (0, import_react.createElement)("tbody", null, ...fin.map((row) => (0, import_react.createElement)(
-              "tr",
-              { key: row.period },
-              (0, import_react.createElement)("td", { className: "period" }, row.period),
-              (0, import_react.createElement)("td", null, yi(row.sinRev)),
-              (0, import_react.createElement)("td", { className: tone(row.sinRevYoy) }, row.sinRevYoy === null ? "\u2014" : pctText(row.sinRevYoy)),
-              (0, import_react.createElement)("td", null, yi(row.sinNp)),
-              (0, import_react.createElement)("td", { className: tone(row.sinNpYoy) }, row.sinNpYoy === null ? "\u2014" : pctText(row.sinNpYoy)),
-              (0, import_react.createElement)("td", null, row.gm === null ? "\u2014" : `${row.gm.toFixed(1)}%`),
-              (0, import_react.createElement)("td", null, digits(row.ocfNp, 2))
-            )))
-          )
-        ),
-        last ? (0, import_react.createElement)(
-          "div",
-          { className: "rw-foot", style: { marginTop: 8 } },
-          `\u91D1\u989D\u5355\u4F4D\uFF1A\u4EBF\u5143\u3002\u6700\u65B0\u62A5\u544A\u671F ${last.period}\uFF1B\u5355\u5B63\u8425\u6536\u7531\u7D2F\u8BA1\u503C\u9010\u5B63\u5DEE\u5206\uFF0C\u4E0E\u63A5\u53E3\u5355\u5B63\u5B57\u6BB5\u504F\u5DEE\u8D85\u8FC7 1% \u65F6\u4EE5\u5DEE\u5206\u4E3A\u51C6\u3002`
-        ) : null
-      ),
-      events.length === 0 ? null : (0, import_react.createElement)(
-        "div",
-        { className: "rw-sec" },
-        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u7814\u62A5\u4E0E\u516C\u544A", (0, import_react.createElement)("span", { className: "aux" }, `${events.length} \u6761`)),
-        (0, import_react.createElement)("div", null, ...events.map((event, index) => (0, import_react.createElement)(
-          "div",
-          {
-            key: `${event.date}-${index}`,
-            style: { display: "flex", gap: 8, alignItems: "baseline", padding: "6px 0", borderBottom: "1px solid var(--dsw-alias-border-l,#F5F6F8)", fontSize: 12.2, lineHeight: 1.5 }
-          },
-          (0, import_react.createElement)("span", { style: { flex: "0 0 74px", fontSize: 11.3, color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontFamily: "var(--ds-font-family-code,ui-monospace,Menlo,monospace)" } }, event.date.slice(5)),
-          (0, import_react.createElement)("span", { style: { flex: "0 0 auto", fontSize: 10.5, padding: "1px 5px", borderRadius: 4, background: "var(--dsw-alias-bg-layer-2,#F1F4F8)", color: "var(--dsw-alias-label-secondary,#5B6472)" } }, event.type),
-          (0, import_react.createElement)("span", { style: { minWidth: 0, color: "var(--dsw-alias-label-secondary,#5B6472)" } }, event.title),
-          event.org ? (0, import_react.createElement)("span", { style: { marginLeft: "auto", flex: "0 0 auto", fontSize: 11.3, color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, event.org) : null
-        )))
-      )
+      sub !== "d" ? (0, import_react.createElement)(DownloadBtn, { kind: sub === "r" ? "report" : "client", label: "\u4E0B\u8F7D\u56FE\u7247" }) : null
+    ),
+    sub === "r" ? (0, import_react.createElement)(ReportView, { stock, tradeDate }) : null,
+    sub === "c" ? (0, import_react.createElement)(ClientView, { stock, tradeDate }) : null,
+    sub === "d" ? (0, import_react.createElement)(DraftView, { stock }) : null,
+    fin.length === 0 ? null : (0, import_react.createElement)(
+      "p",
+      { className: "rw-note" },
+      `\u7ECF\u8425\u72B6\u6001\u53E3\u5F84\uFF1A${Object.keys(SL).map((k) => `${SL[k].label}\u2014\u2014${SL[k].hint}`).join("\uFF1B")}\u3002`
     )
-  );
-}
-function metric(label, value, cls) {
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-metric" },
-    (0, import_react.createElement)("div", { className: "rw-metric-k" }, label),
-    (0, import_react.createElement)("div", { className: `rw-metric-v ${cls ?? ""}` }, value)
   );
 }
 function Overview({ snapshot }) {
   const [query, setQuery] = (0, import_react.useState)("");
-  const [selected, setSelected] = (0, import_react.useState)(null);
-  const stocks = norm(snapshot.stocks);
-  const filtered = (0, import_react.useMemo)(() => {
-    const keyword = query.trim().toLowerCase();
-    if (keyword === "") return stocks;
-    return stocks.filter((stock) => stock.name.toLowerCase().includes(keyword) || stock.code.includes(keyword));
-  }, [stocks, query]);
-  const current = filtered.find((stock) => stock.code === selected) ?? filtered[0] ?? stocks[0];
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-split" },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-side" },
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-search" },
-        (0, import_react.createElement)("input", {
-          value: query,
-          placeholder: `\u641C\u7D22\u540D\u79F0\u6216\u4EE3\u7801\uFF08${stocks.length} \u53EA\uFF09`,
-          onChange: (event) => setQuery(event.target.value)
-        })
-      ),
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-list" },
-        filtered.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u5339\u914D\u5230") : filtered.map((stock) => (0, import_react.createElement)(
-          "div",
-          {
-            key: stock.code,
-            className: `rw-item${stock.code === current?.code ? " on" : ""}`,
-            onClick: () => setSelected(stock.code)
-          },
-          (0, import_react.createElement)(
-            "div",
-            { className: "rw-item-main" },
-            (0, import_react.createElement)("div", { className: "rw-item-n" }, stock.name),
-            (0, import_react.createElement)("div", { className: "rw-item-c" }, `${stock.code}${stock.industry ? ` \xB7 ${stock.industry.slice(0, 6)}` : ""}`)
-          ),
-          (0, import_react.createElement)(
-            "div",
-            { className: "rw-item-rt" },
-            (0, import_react.createElement)("div", { className: `rw-item-p ${tone(stock.pct)}` }, price(stock.price)),
-            (0, import_react.createElement)("div", { className: `rw-item-pc ${tone(stock.pct)}` }, pctText(stock.pct))
-          )
-        ))
-      )
-    ),
-    (0, import_react.createElement)(StockDetail, { stock: current })
-  );
-}
-function Portfolio({ snapshot }) {
-  const stocks = norm(snapshot.stocks);
-  const stats = snapshot.stats ?? {};
-  const covered = stocks.filter((stock) => stock.status === "full");
-  const quotes = stocks.filter((stock) => stock.price !== null);
-  const up = quotes.filter((stock) => (stock.pct ?? 0) > 0).length;
-  const down = quotes.filter((stock) => (stock.pct ?? 0) < 0).length;
-  const flat = quotes.length - up - down;
-  const medianPct = median(quotes.map((stock) => stock.pct));
-  const industries = (0, import_react.useMemo)(() => {
-    const bucket = /* @__PURE__ */ new Map();
-    for (const stock of covered) {
-      const name2 = stock.industry === "" ? "\u672A\u5206\u7C7B" : stock.industry;
-      const entry = bucket.get(name2) ?? { name: name2, count: 0, pcts: [], mv: 0 };
-      entry.count += 1;
-      if (stock.pct !== null) entry.pcts.push(stock.pct);
-      entry.mv += stock.mv ?? 0;
-      bucket.set(name2, entry);
-    }
-    return [...bucket.values()].map((item) => ({ name: item.name, count: item.count, avg: median(item.pcts), mv: item.mv })).sort((a, b) => b.count - a.count);
-  }, [covered]);
-  const peList = covered.map((stock) => stock.pe).filter((value) => typeof value === "number" && value > 0);
-  const peMedian = median(peList);
-  const cheap = peList.filter((value) => value <= 12).length;
-  const strengthBucket = /* @__PURE__ */ new Map();
-  for (const stock of covered) {
-    const label = stock.strength?.label ?? "\u6570\u636E\u4E0D\u8DB3";
-    strengthBucket.set(label, (strengthBucket.get(label) ?? 0) + 1);
-  }
-  const strongCount = (strengthBucket.get("\u5168\u9762\u5411\u597D") ?? 0) + (strengthBucket.get("\u591A\u6570\u5411\u597D") ?? 0);
-  const weakCount = (strengthBucket.get("\u627F\u538B") ?? 0) + (strengthBucket.get("\u5168\u9762\u627F\u538B") ?? 0);
-  const totalMv = covered.reduce((sum, stock) => sum + (stock.mv ?? 0), 0);
-  const top3 = [...covered].sort((a, b) => (b.mv ?? 0) - (a.mv ?? 0)).slice(0, 3);
-  const top3Share = totalMv > 0 ? top3.reduce((sum, stock) => sum + (stock.mv ?? 0), 0) / totalMv * 100 : null;
-  const best = [...quotes].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0];
-  const worst = [...quotes].sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0))[0];
-  const maxCount = Math.max(1, ...industries.map((item) => item.count));
+  const [cur, setCur] = (0, import_react.useState)(snapshot?.stocks?.[0]?.code ?? null);
+  const stocks = norm(snapshot?.stocks);
+  const q = query.trim().toLowerCase();
+  const arr = q ? stocks.filter((s) => (s.name ?? "").toLowerCase().includes(q) || String(s.code).includes(q)) : stocks;
+  const stock = stocks.find((s) => s.code === cur) ?? arr[0] ?? null;
+  const stats = snapshot?.stats ?? {};
+  const failChecks = stocks.reduce((sum, s) => sum + norm(s.health).filter((x) => x.status === "fail").length, 0);
+  const warnChecks = stocks.reduce((sum, s) => sum + norm(s.health).filter((x) => x.status === "warn").length, 0);
+  const failStocks = stocks.filter((s) => norm(s.health).some((x) => x.status === "fail")).length;
   return (0, import_react.createElement)(
     "div",
     null,
     (0, import_react.createElement)(
       "div",
       { className: "rw-kpis" },
-      kpi("\u81EA\u9009\u80A1", String(stats.pool ?? stocks.length), `\u5176\u4E2D ${stats.covered ?? 0} \u53EA\u6570\u636E\u5B8C\u6574`, ""),
-      kpi("\u5F53\u671F\u6DA8\u8DCC", `${up} \u6DA8 / ${down} \u8DCC`, `\u4E2D\u4F4D ${medianPct === null ? "\u2014" : pctText(medianPct)}`, medianPct === null ? "" : medianPct > 0 ? "rw-up" : "rw-down"),
-      kpi("\u6838\u5FC3\u547D\u4E2D", String(stats.coreHits ?? 0), `\u5168\u90E8\u547D\u4E2D ${stats.hits ?? 0} \u5F20\uFF0C\u8986\u76D6 ${stats.cardsEvaluated ?? 0} \u53EA`, "warn"),
-      kpi("PE \u4E2D\u4F4D", digits(peMedian, 1), `${cheap} \u53EA\u4F4E\u4E8E 12 \u500D`, "")
-    ),
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-card", style: { marginBottom: 12 } },
       (0, import_react.createElement)(
         "div",
-        { className: "rw-card-hd" },
-        (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u8FD9\u7EC4\u6807\u7684\u5F53\u524D\u5728\u4EC0\u4E48\u4F4D\u7F6E"),
-        (0, import_react.createElement)("span", { className: "rw-card-note" }, snapshot.tradeDate)
+        { className: "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u81EA\u9009\u80A1\u57FA\u6570"),
+        (0, import_react.createElement)("div", { className: "v" }, String(stats.pool ?? 0), (0, import_react.createElement)("small", null, `\u53EA \xB7 \u8986\u76D6 ${stats.covered ?? 0}`)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u4EC5\u884C\u60C5 ${stats.quoteOnly ?? 0} \xB7 \u65E0\u6570\u636E ${stats.missing ?? 0}${stats.truncated ? " \xB7 \u6E05\u5355\u5DF2\u622A\u65AD" : ""}`)
       ),
       (0, import_react.createElement)(
         "div",
-        { className: "rw-card-bd" },
-        (0, import_react.createElement)(
-          "div",
-          { style: { display: "grid", gap: 9, fontSize: 12.6, lineHeight: 1.75, color: "var(--dsw-alias-label-secondary,#5B6472)" } },
-          (0, import_react.createElement)(
-            "div",
-            null,
-            "\xB7 ",
-            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u6DA8\u8DCC\u7ED3\u6784 "),
-            `${quotes.length} \u53EA\u6709\u62A5\u4EF7\uFF0C${up} \u53EA\u4E0A\u6DA8\u3001${down} \u53EA\u4E0B\u8DCC${flat > 0 ? `\u3001${flat} \u53EA\u5E73\u76D8` : ""}${best && worst ? `\uFF1B\u6700\u5F3A ${best.name} ${pctText(best.pct)}\uFF0C\u6700\u5F31 ${worst.name} ${pctText(worst.pct)}` : ""}\u3002`
-          ),
-          (0, import_react.createElement)(
-            "div",
-            null,
-            "\xB7 ",
-            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u4F30\u503C\u5206\u5E03 "),
-            peMedian === null ? "\u6CA1\u6709\u53EF\u7528\u7684 PE \u6570\u636E\u3002" : `PE \u4E2D\u4F4D ${digits(peMedian, 1)} \u500D\uFF0C${cheap} \u53EA\u4F4E\u4E8E 12 \u500D\u3001${peList.filter((value) => value >= 50).length} \u53EA\u9AD8\u4E8E 50 \u500D\u3002\u8DE8\u884C\u4E1A\u4E0D\u53EF\u76F4\u63A5\u6BD4\u8F83\uFF0C\u4EC5\u4F5C\u7C97\u7B5B\u3002`
-          ),
-          (0, import_react.createElement)(
-            "div",
-            null,
-            "\xB7 ",
-            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u7ECF\u8425\u72B6\u6001 "),
-            `${covered.length} \u53EA\u6709\u8D22\u52A1\u6570\u636E\uFF1A${strongCount} \u53EA\u5411\u597D\u3001${weakCount} \u53EA\u627F\u538B\uFF0C\u5176\u4F59\u597D\u574F\u53C2\u534A\u6216\u6570\u636E\u4E0D\u8DB3\u3002`
-          ),
-          (0, import_react.createElement)(
-            "div",
-            null,
-            "\xB7 ",
-            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u96C6\u4E2D\u5EA6 "),
-            top3Share === null ? "\u5E02\u503C\u6570\u636E\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u8BA1\u7B97\u3002" : `\u524D\u4E09\u5927\u5408\u8BA1\u5360 ${top3Share.toFixed(1)}%\uFF08${top3.map((stock) => stock.name).join("\u3001")}\uFF09\uFF0C${top3Share > 60 ? "\u7EC4\u5408\u7ED3\u679C\u9AD8\u5EA6\u4F9D\u8D56\u8FD9\u51E0\u53EA\uFF0C\u9700\u91CD\u70B9\u5173\u6CE8\u5176\u4E2A\u80A1\u98CE\u9669" : "\u5355\u4E00\u4E2A\u80A1\u5BF9\u7EC4\u5408\u7684\u5F71\u54CD\u76F8\u5BF9\u53EF\u63A7"}\u3002`
-          ),
-          stats.missing > 0 ? (0, import_react.createElement)(
-            "div",
-            null,
-            "\xB7 ",
-            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u8986\u76D6\u7F3A\u53E3 "),
-            `${stats.missing} \u53EA\u56E0\u6570\u636E\u6E90\u4E0D\u8986\u76D6\u4E0D\u505A\u63A8\u7B97\uFF0C${stats.quoteOnly} \u53EA\u4EC5\u6709\u884C\u60C5\uFF0C\u8BE6\u89C1\u300C\u6570\u636E\u8986\u76D6\u300D\u3002`
-          ) : null
-        )
+        { className: "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u89C4\u5219\u89E6\u53D1"),
+        (0, import_react.createElement)("div", { className: "v" }, String(stats.hits ?? 0), (0, import_react.createElement)("small", null, ` \u5F20 \xB7 \u91CD\u70B9 ${stats.coreHits ?? 0}`)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u53EF\u8BC4\u4F30 ${stats.cardsEvaluated ?? 0} \u53EA\uFF08\u6709\u8D22\u52A1\u6570\u636E\uFF09\uFF1B\u5361\u7247\u89C4\u5219\u4E0E\u7814\u5224\u62A5\u544A\u8BFB\u540C\u4E00\u5F20\u6307\u6807\u8868`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: failChecks > 0 ? "rw-kpi bad" : warnChecks > 0 ? "rw-kpi warn" : "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u6570\u636E\u6821\u9A8C"),
+        (0, import_react.createElement)("div", { className: "v" }, failChecks > 0 ? String(failChecks) : "\u901A\u8FC7", (0, import_react.createElement)("small", null, failChecks > 0 ? " \u9879\u4E0D\u901A\u8FC7" : ` \xB7 \u63D0\u793A ${warnChecks}`)),
+        (0, import_react.createElement)("div", { className: "s" }, failChecks > 0 ? `\u6D89\u53CA ${failStocks} \u53EA\u6807\u7684\uFF1B\u4E0D\u901A\u8FC7\u5B57\u6BB5\u5DF2\u6539\u7528\u66FF\u4EE3\u53E3\u5F84\u6216\u9000\u51FA\u5224\u65AD` : "\u53E3\u5F84\u4F53\u68C0\uFF1A\u52FE\u7A3D / \u6536\u73B0\u6BD4 / \u62A5\u544A\u671F\u5B8C\u6574\u6027 / \u5355\u5B63\u5B57\u6BB5")
       )
     ),
     (0, import_react.createElement)(
       "div",
-      { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 } },
+      { className: "rw-split" },
       (0, import_react.createElement)(
         "div",
-        { className: "rw-card" },
+        { className: "rw-side" },
+        (0, import_react.createElement)("h3", null, "\u81EA\u9009\u80A1", (0, import_react.createElement)("span", { className: "rw-card-note" }, `${arr.length} / ${stocks.length}`)),
         (0, import_react.createElement)(
           "div",
-          { className: "rw-card-hd" },
-          (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u884C\u4E1A\u5206\u5E03"),
-          (0, import_react.createElement)("span", { className: "rw-card-note" }, `${industries.length} \u4E2A\u884C\u4E1A`)
+          { className: "rw-search" },
+          (0, import_react.createElement)("input", {
+            value: query,
+            placeholder: "\u641C\u7D22\u540D\u79F0\u6216\u4EE3\u7801",
+            onChange: (e) => setQuery(e.target.value)
+          })
         ),
         (0, import_react.createElement)(
           "div",
-          { className: "rw-card-bd" },
-          industries.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u884C\u4E1A\u6570\u636E") : (0, import_react.createElement)("div", { className: "rw-bars" }, ...industries.map((item) => (0, import_react.createElement)(
+          { className: "rw-list" },
+          ...arr.map((s) => (0, import_react.createElement)(
             "div",
-            { className: "rw-barrow", key: item.name },
-            (0, import_react.createElement)("span", { className: "rw-barlabel", title: item.name }, item.name),
-            (0, import_react.createElement)("div", { className: "rw-bartrack" }, (0, import_react.createElement)("div", { className: "rw-barfill", style: { width: `${Math.round(item.count / maxCount * 100)}%` } })),
-            (0, import_react.createElement)("span", { className: "rw-barval" }, `${item.count} \u53EA`)
+            {
+              key: s.code,
+              className: `rw-item${s.code === (stock?.code ?? null) ? " on" : ""}`,
+              onClick: () => setCur(s.code)
+            },
+            (0, import_react.createElement)(
+              "div",
+              null,
+              (0, import_react.createElement)(
+                "div",
+                { className: "nm" },
+                s.name,
+                s.status !== "full" ? (0, import_react.createElement)(
+                  "span",
+                  { className: `rw-chip ${s.status === "quote" ? "only" : "miss"}` },
+                  s.status === "quote" ? "\u4EC5\u884C\u60C5" : "\u65E0\u6570\u636E"
+                ) : null
+              ),
+              (0, import_react.createElement)("div", { className: "cd" }, s.code)
+            ),
+            (0, import_react.createElement)(
+              "div",
+              { className: "rt" },
+              (0, import_react.createElement)("div", null, s.price === null ? "\u2014" : fmt(s.price)),
+              (0, import_react.createElement)("div", { className: `p ${cls(s.pct)}` }, s.price === null ? (0, import_react.createElement)("span", { className: "rw-mut" }, "\u65E0\u62A5\u4EF7") : `${sgn(s.pct)}%`)
+            )
+          )),
+          arr.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u5339\u914D\u7684\u6807\u7684") : null
+        )
+      ),
+      (0, import_react.createElement)(StockDetail, { stock, tradeDate: snapshot?.tradeDate })
+    )
+  );
+}
+function pfNav(p) {
+  const c = p.curve || [];
+  if (c.length < 2) return null;
+  const W = 940, H = 250, L = 52, R = 16, T = 22, B = 34;
+  const iw = W - L - R, ih = H - T - B;
+  const vs = c.map((x2) => x2.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  const pad = (hi - lo) * 0.12 || 0.01;
+  lo -= pad;
+  hi += pad;
+  const x = (i) => L + iw * i / (c.length - 1);
+  const y = (v) => T + ih - (v - lo) / (hi - lo) * ih;
+  const nodes = [];
+  for (let k = 0; k <= 4; k += 1) {
+    const vv = lo + (hi - lo) * k / 4, yy = y(vv);
+    nodes.push((0, import_react.createElement)("line", { key: `g${k}`, x1: L, y1: yy, x2: W - R, y2: yy, stroke: "var(--rw-chart-grid)", strokeWidth: 1 }));
+    nodes.push((0, import_react.createElement)("text", { key: `t${k}`, x: L - 8, y: yy + 4, textAnchor: "end", fontSize: 10, fill: "var(--rw-chart-label)" }, vv.toFixed(3)));
+  }
+  const one = y(1);
+  const line = c.map((pt, i) => `${x(i)},${y(pt.v)}`).join(" ");
+  const area = `${L},${y(c[0].v)} ${line} ${x(c.length - 1)},${y(lo)} ${L},${y(lo)}`;
+  const neg = p.perf.ret < 0;
+  const col = neg ? "var(--rw-down)" : "var(--rw-up)";
+  [0, Math.floor(c.length / 3), Math.floor(c.length * 2 / 3), c.length - 1].forEach((i, k) => {
+    nodes.push((0, import_react.createElement)("text", {
+      key: `x${k}`,
+      x: x(i),
+      y: H - 12,
+      textAnchor: k === 0 ? "start" : k === 3 ? "end" : "middle",
+      fontSize: 10,
+      fill: "var(--rw-chart-label)"
+    }, String(c[i].d).slice(2)));
+  });
+  return (0, import_react.createElement)(
+    "svg",
+    { viewBox: `0 0 ${W} ${H}`, width: "100%", style: { display: "block" } },
+    ...nodes,
+    (0, import_react.createElement)("line", { key: "one", x1: L, y1: one, x2: W - R, y2: one, stroke: "var(--rw-chart-zero)", strokeWidth: 1, strokeDasharray: "4 3" }),
+    (0, import_react.createElement)("text", { key: "onet", x: W - R, y: one - 6, textAnchor: "end", fontSize: 10, fill: "var(--rw-chart-label)" }, "\u7B49\u6743\u8D77\u70B9 = 1.000"),
+    (0, import_react.createElement)("polygon", { key: "area", points: area, fill: col, opacity: 0.07 }),
+    (0, import_react.createElement)("polyline", { key: "line", fill: "none", stroke: col, strokeWidth: 1.9, points: line }),
+    (0, import_react.createElement)("circle", { key: "dot", cx: x(c.length - 1), cy: y(c[c.length - 1].v), r: 3.4, fill: "var(--dsw-alias-bg-layer-1,#fff)", stroke: col, strokeWidth: 2 }),
+    (0, import_react.createElement)("text", {
+      key: "end",
+      x: W - R,
+      y: y(c[c.length - 1].v) - 10,
+      textAnchor: "end",
+      fontSize: 11,
+      fill: col,
+      fontWeight: 500
+    }, c[c.length - 1].v.toFixed(3))
+  );
+}
+function pfHeat(m) {
+  if (!m) return null;
+  const nm = m.names, mat = m.mat, n = nm.length;
+  const bucket = (v) => v >= 0.75 ? 6 : v >= 0.55 ? 5 : v >= 0.4 ? 4 : v >= 0.25 ? 3 : v >= 0.1 ? 2 : 1;
+  const head = [(0, import_react.createElement)("th", { key: "h0" })].concat(nm.map((x, i) => (0, import_react.createElement)("th", { key: `h${i}` }, String(x).slice(0, 4))));
+  const rows = [];
+  for (let i = 0; i < n; i += 1) {
+    const cells = [(0, import_react.createElement)("th", { key: "r", className: "rw-rowh" }, String(nm[i]).slice(0, 5))];
+    for (let j = 0; j < n; j += 1) {
+      const v = mat[i][j];
+      cells.push(i === j ? (0, import_react.createElement)("td", { key: j, className: "diag" }, "\u2014") : (0, import_react.createElement)("td", { key: j, className: `rw-hc${bucket(v)}` }, Number(v).toFixed(2)));
+    }
+    rows.push((0, import_react.createElement)("tr", { key: i }, ...cells));
+  }
+  return (0, import_react.createElement)("div", { className: "rw-heat" }, (0, import_react.createElement)("table", null, (0, import_react.createElement)("tr", null, ...head), ...rows));
+}
+function pfBars(rows, key) {
+  if (!rows || rows.length === 0) return null;
+  const mx = Math.max(...rows.map((r) => r.share), 1);
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-barlist" },
+    ...rows.map((r, i) => (0, import_react.createElement)(
+      "div",
+      { key: i, className: `rw-bl${r.share >= 40 ? " hot" : ""}` },
+      (0, import_react.createElement)("div", { className: "bn", title: (r.names || []).join("\u3001") }, r[key]),
+      (0, import_react.createElement)("div", { className: "rw-bt" }, (0, import_react.createElement)("div", { className: "rw-bf", style: { width: `${(r.share / mx * 100).toFixed(1)}%` } })),
+      (0, import_react.createElement)("div", { className: "rw-bv" }, `${Number(r.share).toFixed(1)}%`)
+    ))
+  );
+}
+function PortfolioView({ snapshot }) {
+  const p = snapshot?.portfolio;
+  if (!p) {
+    return (0, import_react.createElement)(
+      "div",
+      { className: "rw-card rw-detail" },
+      (0, import_react.createElement)("div", { className: "rw-empty" }, "\u7EC4\u5408\u6570\u636E\u4E0D\u8DB3\uFF08\u53EF\u7EB3\u5165\u8BA1\u7B97\u7684\u6807\u7684\u5C11\u4E8E 3 \u53EA\u6216\u5171\u540C\u4EA4\u6613\u65E5\u4E0D\u8DB3 60 \u4E2A\uFF09")
+    );
+  }
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-card rw-detail" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-vbar" },
+      (0, import_react.createElement)("div", { className: "rw-lv", title: p.strengthReason || "" }, p.strengthLabel || "\u503E\u5411\u6027\u5224\u65AD"),
+      (0, import_react.createElement)("div", { className: "tx" }, (0, import_react.createElement)("b", null, p.verdict))
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-pfk" },
+      (0, import_react.createElement)(
+        "div",
+        null,
+        (0, import_react.createElement)("div", { className: "k" }, "\u7B49\u6743\u7EC4\u5408\u533A\u95F4"),
+        (0, import_react.createElement)("div", { className: `v ${p.perf.ret < 0 ? "rw-down" : "rw-up"}` }, pctSgn(p.perf.ret, 1)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u5355\u53EA\u4E2D\u4F4D\u6570 ${fmt(p.perf.medStock, 1)}%`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        null,
+        (0, import_react.createElement)("div", { className: "k" }, "\u6700\u5927\u56DE\u64A4"),
+        (0, import_react.createElement)("div", { className: "v rw-down" }, pct(p.perf.mdd, 1)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u5355\u53EA\u4E2D\u4F4D\u6570 ${fmt(p.perf.medMdd, 1)}%`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        null,
+        (0, import_react.createElement)("div", { className: "k" }, "\u7B49\u6548\u72EC\u7ACB\u6807\u7684"),
+        (0, import_react.createElement)("div", { className: "v" }, fmt(p.corr.nEff, 1), (0, import_react.createElement)("small", null, `\u53EA / ${p.n} \u53EA`)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u5E73\u5747\u76F8\u5173 ${fmt(p.corr.avg, 2)}`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        null,
+        (0, import_react.createElement)("div", { className: "k" }, "\u524D\u4E24\u5927\u884C\u4E1A"),
+        (0, import_react.createElement)("div", { className: "v" }, fmt(p.top2, 1), (0, import_react.createElement)("small", null, "%")),
+        (0, import_react.createElement)("div", { className: "s" }, (p.industries || []).slice(0, 2).map((r) => `${r.industry} ${fmt(r.share, 1)}%`).join(" \xB7 ") || "\u2014")
+      )
+    ),
+    (0, import_react.createElement)(
+      "section",
+      { className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, "\u25CE"), "\u7EC4\u5408\u5C42\u6838\u5FC3\u7ED3\u8BBA"),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-concl" },
+        ...norm(p.conclusions).map((x, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-cc" },
+          (0, import_react.createElement)("span", { className: "rw-ccn" }, String(i + 1)),
+          (0, import_react.createElement)("div", null, (0, import_react.createElement)("span", { className: "rw-cctag" }, x.tag), (0, import_react.createElement)("span", { className: `rw-cct ${x.tone}` }, x.text))
+        ))
+      ),
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-note" },
+        `\u7EC4\u5408\u5C42\u4E0D\u662F\u4E2A\u80A1\u7ED3\u8BBA\u7684\u62FC\u63A5\uFF1A\u76F8\u5173\u6027\u3001\u7B49\u6548\u72EC\u7ACB\u6807\u7684\u6570\u3001\u4E3B\u9898\u96C6\u4E2D\u5EA6\u53EA\u80FD\u5728\u8FD9\u4E00\u5C42\u7B97\u51FA\u6765\u3002\u7A97\u53E3 ${p.win.from} \u81F3 ${p.win.to}\uFF08${p.win.days} \u4E2A\u4EA4\u6613\u65E5\uFF09\uFF0C\u7B49\u6743\u5047\u8BBE\uFF0C\u65E0\u6307\u6570\u57FA\u51C6\u3002`
+      )
+    ),
+    ...norm(p.sections).map((sec, i) => (0, import_react.createElement)(
+      "section",
+      { key: i, className: "rw-rsec" },
+      (0, import_react.createElement)("h4", null, (0, import_react.createElement)("span", { className: "no" }, sec.no), sec.title),
+      (0, import_react.createElement)("p", { className: "rw-lead" }, sec.lead),
+      sec.no === "\u4E8C" ? (0, import_react.createElement)("div", { className: "rw-pfchart" }, pfNav(p)) : null,
+      (0, import_react.createElement)(SectionBody, { sec, fin: [] }),
+      sec.no === "\u4E09" ? pfHeat(p.corr) : null,
+      sec.no === "\u56DB" ? pfBars(p.industries, "industry") : null,
+      sec.no === "\u4E94" ? pfBars(p.buckets, "bucket") : null,
+      sec.note ? (0, import_react.createElement)("p", { className: "rw-note" }, sec.note) : null
+    ))
+  );
+}
+function MorningView({ snapshot }) {
+  const M = snapshot?.morningBrief;
+  const [showAi, setShowAi] = (0, import_react.useState)(true);
+  const stocks = norm(snapshot?.stocks).filter((s) => s.status === "full" || (s.fin || []).length > 0);
+  const P = M?.polish;
+  let aiCard = null;
+  if (M && showAi) {
+    if (P) {
+      const sec = P.sections;
+      aiCard = (0, import_react.createElement)(
+        "div",
+        { className: "rw-ai" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-ai-hd" },
+          (0, import_react.createElement)("span", { className: "rw-ai-badge" }, "AI \u5BFC\u8BFB"),
+          (0, import_react.createElement)("span", { className: "rw-ai-meta" }, `\u5927\u6A21\u578B\u6309\u5206\u6790\u6846\u67B6\u5F52\u7EB3 \xB7 ${P.model} \xB7 ${P.polishedAt}`)
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-ai-bd" },
+          sec.summary ? (0, import_react.createElement)("div", { className: "rw-ai-sum" }, sec.summary) : null,
+          ...norm(sec.points).map((p, i) => (0, import_react.createElement)(
+            "div",
+            { key: `p${i}`, className: "rw-ai-row" },
+            (0, import_react.createElement)("span", { className: "rw-ai-lb" }, p.dim || "\u8981\u70B9"),
+            (0, import_react.createElement)("span", null, p.text),
+            (0, import_react.createElement)("span", { className: "rw-ai-sc" }, p.src || "")
+          )),
+          sec.rating ? (0, import_react.createElement)(
+            "div",
+            { className: "rw-ai-row" },
+            (0, import_react.createElement)("span", { className: "rw-ai-lb" }, "\u8986\u76D6"),
+            (0, import_react.createElement)("span", null, sec.rating),
+            (0, import_react.createElement)("span", { className: "rw-ai-sc" }, "")
+          ) : null
+        ),
+        (0, import_react.createElement)(
+          "p",
+          { className: "rw-ai-ft" },
+          "\u5BFC\u8BFB\u6309\u300C\u5927\u52BF\u2192\u4E3B\u7EBF\u2192\u7EC4\u5408\u2192\u98CE\u9669\u300D\u6846\u67B6\u5F52\u7EB3\uFF0C\u53EA\u7528\u5DF2\u62BD\u4E8B\u5B9E\u3001\u6765\u6E90\u53EF\u56DE\u539F\u6587\u6838\u5BF9\uFF1B\u4E0B\u65B9\u6C47\u603B\u5757\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\u3002"
+        )
+      );
+    } else {
+      aiCard = (0, import_react.createElement)(
+        "div",
+        { className: "rw-ai rw-ai-ph" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-ai-hd" },
+          (0, import_react.createElement)("span", { className: "rw-ai-badge" }, "AI \u5BFC\u8BFB"),
+          (0, import_react.createElement)("span", { className: "rw-ai-meta" }, "\u672C\u8F6E\u751F\u6210\u672A\u4EA7\u51FA\u6DA6\u8272\u7A3F \xB7 \u89C4\u5219\u7A3F\u5728\u4E0B\u65B9\uFF0C\u5185\u5BB9\u4E0D\u53D7\u5F71\u54CD")
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-ai-bd" },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-ai-row" },
+            (0, import_react.createElement)("span", { className: "rw-ai-lb" }, "\u539F\u56E0"),
+            (0, import_react.createElement)("span", null, M.polishReason || "\u6A21\u578B\u901A\u9053\u672A\u914D\u7F6E\u6216\u8C03\u7528\u672A\u6210\u529F\uFF1B\u91CD\u65B0\u751F\u6210\u5DE5\u4F5C\u53F0\u53EF\u518D\u8BD5\u3002"),
+            (0, import_react.createElement)("span", { className: "rw-ai-sc" }, "")
+          )
+        ),
+        (0, import_react.createElement)(
+          "p",
+          { className: "rw-ai-ft" },
+          "\u672C\u5206\u533A\u4E3A AI \u5BFC\u8BFB\u4F4D\uFF1A\u6A21\u578B\u6DA6\u8272\u6210\u529F\u540E\u5728\u6B64\u5C55\u793A\uFF08\u5FBD\u7AE0 + \u6A21\u578B\u540D + \u65F6\u95F4\uFF09\uFF0C\u53EF\u4E00\u952E\u9690\u85CF/\u663E\u793A\uFF0C\u4E0D\u5F71\u54CD\u89C4\u5219\u7A3F\u3002"
+        )
+      );
+    }
+  }
+  let brief = null;
+  if (M) {
+    const meta = [`${M.brokersN} \u5BB6\u5238\u5546`, `${M.count} \u6761\u7EAA\u8981`, `${(M.chars / 1e4).toFixed(2)} \u4E07\u5B57`, P ? "AI \u6DA6\u8272 + \u89C4\u5219\u62BD\u53D6" : "\u89C4\u5219\u62BD\u53D6"];
+    if (M.partial) {
+      meta.push(M.partialKind === "publishing" ? `\u622A\u81F3 ${(M.stamp || "").slice(11, 16)} \u6536\u5F55 ${M.brokersN} \u5BB6\uFF0C\u6668\u4F1A\u4ECD\u5728\u9646\u7EED\u53D1\u5E03` : "\u6761\u6570\u504F\u5C11\uFF0C\u53EF\u80FD\u53D7\u63A5\u53E3\u4E0A\u9650\u622A\u65AD");
+    }
+    brief = (0, import_react.createElement)(
+      "div",
+      { className: "rw-mb" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-mb-hd" },
+        (0, import_react.createElement)("h4", null, `${M.sameDay ? "\u4ECA\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"}\u6668\u4F1A\u6458\u8981`, (0, import_react.createElement)("small", null, M.day)),
+        (0, import_react.createElement)("div", { className: "rw-mb-meta" }, meta.join(" \xB7 "))
+      ),
+      M.market ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-mb-mk" },
+        (0, import_react.createElement)("span", { className: "rw-mb-lb0" }, "\u76D8\u9762"),
+        (0, import_react.createElement)("span", null, M.market),
+        (0, import_react.createElement)("span", { className: "rw-mb-sc" }, M.marketSrc || "")
+      ) : null,
+      norm(M.macro).length > 0 ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-mb-sec" },
+        (0, import_react.createElement)("h5", null, "\u5B8F\u89C2\u4E0E\u4E8B\u4EF6"),
+        ...norm(M.macro).map((m, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-mb-r" },
+          (0, import_react.createElement)("span", { className: "rw-mb-tg" }, "\u5B8F\u89C2"),
+          (0, import_react.createElement)("span", { className: "rw-mb-tx" }, m.t),
+          (0, import_react.createElement)("span", { className: "rw-mb-sc" }, m.b)
+        ))
+      ) : null,
+      norm(M.themes).length > 0 ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-mb-sec" },
+        (0, import_react.createElement)("h5", null, "\u884C\u4E1A\u4E3B\u7EBF"),
+        ...norm(M.themes).map((t, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-mb-r" },
+          (0, import_react.createElement)("span", { className: "rw-mb-tg" }, t.tag),
+          (0, import_react.createElement)("span", { className: "rw-mb-tx" }, t.text),
+          (0, import_react.createElement)(
+            "span",
+            { className: "rw-mb-sc" },
+            t.broker,
+            t.rating ? (0, import_react.createElement)("span", { className: "rw-mb-rt" }, t.rating) : null
+          )
+        ))
+      ) : null,
+      norm(M.mine).length > 0 ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-mb-sec" },
+        (0, import_react.createElement)("h5", null, "\u6211\u7684\u7968"),
+        ...norm(M.mine).map((x, i) => (0, import_react.createElement)(
+          "div",
+          { key: i, className: "rw-mb-r" },
+          (0, import_react.createElement)("span", { className: "rw-mb-tg" }, (x.names || []).join("\u3001")),
+          (0, import_react.createElement)("span", { className: "rw-mb-tx" }, `${x.broker} \u6668\u4F1A\u63D0\u53CA`),
+          (0, import_react.createElement)("span", { className: "rw-mb-sc" }, "")
+        ))
+      ) : null,
+      M.rating ? (0, import_react.createElement)("div", { className: "rw-mb-sec" }, (0, import_react.createElement)("h5", null, "\u8986\u76D6"), (0, import_react.createElement)("p", { className: "rw-mb-cov" }, M.rating)) : null,
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-mb-ft" },
+        `${M.sameDay ? "\u5F53\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"}\u6668\u4F1A \xB7 \u6293\u53D6 ${M.stamp} \xB7 ${P ? "\u4E0A\u65B9\u5BFC\u8BFB\u7531 AI \u6DA6\u8272\uFF0C\u672C\u5757\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199" : "\u6458\u8981\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199"} \xB7 \u76D8\u9762\u4E3A\u5238\u5546\u6668\u4F1A\u590D\u8FF0\u7684\u4E0A\u4E00\u4EA4\u6613\u65E5\u6536\u76D8\uFF0C\u4E0E\u672C\u9875\u884C\u60C5\u65F6\u70B9\u4E0D\u540C\uFF0C\u4E0D\u53EF\u76F4\u63A5\u5BF9\u6BD4 \xB7 \u6570\u636E\u6E90 lz-news-mcp / get_market_research`
+      )
+    );
+  }
+  return (0, import_react.createElement)(
+    "div",
+    null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-expbar" },
+      M ? (0, import_react.createElement)("button", {
+        className: "rw-dlbtn",
+        type: "button",
+        title: "\u663E\u793A\u6216\u9690\u85CF AI \u5BFC\u8BFB\uFF08\u4E0D\u5F71\u54CD\u89C4\u5219\u7A3F\uFF09",
+        onClick: () => setShowAi((v) => !v)
+      }, (0, import_react.createElement)("span", { className: "lb" }, showAi ? "\u9690\u85CF AI \u5BFC\u8BFB" : "\u663E\u793A AI \u5BFC\u8BFB")) : null,
+      (0, import_react.createElement)(DownloadBtn, { kind: "morning", label: "\u4E0B\u8F7D\u56FE\u7247" })
+    ),
+    (0, import_react.createElement)(
+      "div",
+      {
+        "data-exp": "morning",
+        "data-exp-name": "\u6668\u4F1A\u6458\u8981",
+        "data-exp-code": "",
+        "data-exp-sub": M ? `${M.sameDay ? "\u4ECA\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"} ${M.day} \xB7 ${P ? "AI \u6DA6\u8272 + \u89C4\u5219\u62BD\u53D6" : "\u89C4\u5219\u62BD\u53D6"} \xB7 \u4E2A\u80A1\u9010\u53EA\u8FC7\u7968` : "\u6570\u636E\u4E0D\u8DB3",
+        "data-exp-date": M?.day || snapshot?.tradeDate || "",
+        "data-exp-meta": M ? `\u6293\u53D6 ${M.stamp}|${M.brokersN} \u5BB6\u5238\u5546 \xB7 ${M.count} \u6761\u7EAA\u8981` : ""
+      },
+      aiCard,
+      brief,
+      brief ? (0, import_react.createElement)("div", { className: "rw-mb-div" }, "\u4EE5\u4E0B\u4E3A\u4E2A\u80A1\u9010\u53EA\u8FC7\u7968") : null,
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-morn" },
+        (0, import_react.createElement)(
+          "table",
+          null,
+          (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
+            "tr",
+            null,
+            (0, import_react.createElement)("th", { style: { width: 110 } }, "\u6807\u7684"),
+            (0, import_react.createElement)("th", null, "\u4E00\u53E5\u8BDD\u7ED3\u8BBA"),
+            (0, import_react.createElement)("th", { style: { width: 140 } }, "\u53D8\u5316\u9879"),
+            (0, import_react.createElement)("th", { style: { width: 96 } }, "\u7ECF\u8425\u72B6\u6001"),
+            (0, import_react.createElement)("th", { style: { width: 210 } }, "\u5F85\u9A8C\u8BC1")
+          )),
+          (0, import_react.createElement)("tbody", null, ...stocks.map((s) => (0, import_react.createElement)(
+            "tr",
+            { key: s.code },
+            (0, import_react.createElement)(
+              "td",
+              { className: "n" },
+              s.name,
+              (0, import_react.createElement)("br"),
+              (0, import_react.createElement)("span", { className: "rw-mut", style: { fontSize: 11 } }, s.code)
+            ),
+            (0, import_react.createElement)("td", null, s.brief || "\u2014"),
+            (0, import_react.createElement)(
+              "td",
+              { style: { whiteSpace: "nowrap" } },
+              s.same ? String(s.same).includes("\u65E0\u5B9E\u8D28\u53D8\u5316") ? (0, import_react.createElement)("span", { className: "rw-nochg" }, s.same) : (0, import_react.createElement)("span", { className: "rw-hitflag" }, s.same) : (0, import_react.createElement)("span", { className: "rw-mut" }, "\u9996\u6B21\u5EFA\u6863")
+            ),
+            (0, import_react.createElement)("td", null, (0, import_react.createElement)("span", { className: `rw-strength ${slCode(s.strength?.code ?? s.strength)}`, title: s.strength?.hint ?? "" }, slLabel(s.strength?.code ?? s.strength))),
+            (0, import_react.createElement)("td", { className: "rw-mut2" }, s.watchShort || "")
           )))
         )
       ),
       (0, import_react.createElement)(
-        "div",
-        { className: "rw-card" },
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-card-hd" },
-          (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u7ECF\u8425\u72B6\u6001\u5206\u5E03"),
-          (0, import_react.createElement)("span", { className: "rw-card-note" }, "\u56DB\u8DEF\u4FE1\u53F7\u5B9A\u6863")
-        ),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-card-bd" },
-          covered.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u53EF\u8BC4\u4F30\u7684\u8D22\u52A1\u6570\u636E") : (0, import_react.createElement)("div", { className: "rw-bars" }, ...["\u5168\u9762\u5411\u597D", "\u591A\u6570\u5411\u597D", "\u597D\u574F\u53C2\u534A", "\u627F\u538B", "\u5168\u9762\u627F\u538B"].map((label) => {
-            const count = strengthBucket.get(label) ?? 0;
-            return (0, import_react.createElement)(
-              "div",
-              { className: "rw-barrow", key: label },
-              (0, import_react.createElement)("span", { className: "rw-barlabel" }, label),
-              (0, import_react.createElement)("div", { className: "rw-bartrack" }, (0, import_react.createElement)("div", {
-                className: "rw-barfill",
-                style: { width: `${Math.round(count / Math.max(1, covered.length) * 100)}%`, background: label.includes("\u5411\u597D") ? DOWN : label.includes("\u627F\u538B") ? UP : BRAND_LIGHT }
-              })),
-              (0, import_react.createElement)("span", { className: "rw-barval" }, `${count} \u53EA`)
-            );
-          }))
-        )
+        "p",
+        { className: "rw-note", style: { margin: "12px 2px 32px" } },
+        `\u6668\u4F1A\u7248\u53EA\u4FDD\u7559\u7ED3\u8BBA\u3001\u53D8\u5316\u4E0E\u9A8C\u8BC1\u70B9\uFF0C\u8BC1\u636E\u4E0E\u6570\u636E\u6821\u9A8C\u56DE\u5230\u5E95\u7A3F\u67E5\u770B\u3002\u7ECF\u8425\u72B6\u6001\uFF1A${Object.keys(SL).map((k) => `${SL[k].label}\u2014\u2014${SL[k].hint}`).join("\uFF1B")}\u3002`
       )
     )
   );
 }
-function kpi(label, value, note, cls) {
-  return (0, import_react.createElement)(
-    "div",
-    { className: `rw-kpi ${cls === "rw-up" ? "bad" : cls === "rw-down" ? "ok" : cls === "warn" ? "warn" : ""}` },
-    (0, import_react.createElement)("div", { className: "rw-kpi-k" }, label),
-    (0, import_react.createElement)("div", { className: `rw-kpi-v ${cls ?? ""}` }, value),
-    (0, import_react.createElement)("div", { className: "rw-kpi-s" }, note)
-  );
-}
-function Morning({ snapshot }) {
-  const items = norm(snapshot.morning);
-  if (items.length === 0) {
-    return (0, import_react.createElement)("div", { className: "rw-card" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u8FD9\u4E00\u8F6E\u6CA1\u6709\u53D6\u5230\u5238\u5546\u6668\u4F1A\u3002"));
-  }
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-card" },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-card-hd" },
-      (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u5238\u5546\u6668\u4F1A"),
-      (0, import_react.createElement)("span", { className: "rw-card-note" }, `${items.length} \u5BB6 \xB7 \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u6539\u5199\u539F\u610F`)
-    ),
-    (0, import_react.createElement)("div", null, ...items.map((item, index) => (0, import_react.createElement)(
-      "div",
-      { className: "rw-morn", key: `${item.date}-${index}` },
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-morn-hd" },
-        (0, import_react.createElement)("span", { className: "rw-morn-media" }, item.media),
-        (0, import_react.createElement)("span", { className: "rw-morn-date" }, item.date),
-        item.url ? (0, import_react.createElement)("a", { className: "rw-link rw-morn-more", href: item.url, target: "_blank", rel: "noreferrer" }, "\u539F\u6587 \u203A") : null
-      ),
-      (0, import_react.createElement)("div", { className: "rw-morn-txt" }, item.content)
-    )))
-  );
-}
 function CardsView({ snapshot }) {
-  const [filter, setFilter] = (0, import_react.useState)("all");
-  const stocks = norm(snapshot.stocks);
-  const rows = [];
-  for (const stock of stocks) {
-    for (const hit of norm(stock.cards)) rows.push({ stock, hit });
-  }
-  const counts = {
-    all: rows.length,
-    core: rows.filter((row) => row.hit.core).length,
-    \u6076\u5316: rows.filter((row) => row.hit.kind === "\u6076\u5316").length,
-    \u5F3A\u5316: rows.filter((row) => row.hit.kind === "\u5F3A\u5316").length,
-    \u63D0\u793A: rows.filter((row) => row.hit.kind === "\u63D0\u793A").length
-  };
-  const shown = filter === "all" ? rows : filter === "core" ? rows.filter((row) => row.hit.core) : rows.filter((row) => row.hit.kind === filter);
-  const order = { \u6076\u5316: 0, \u63D0\u793A: 1, \u5F3A\u5316: 2 };
-  shown.sort((a, b) => (order[a.hit.kind] ?? 9) - (order[b.hit.kind] ?? 9));
-  const tabs = [
-    ["all", "\u5168\u90E8", counts.all],
-    ["core", "\u6838\u5FC3", counts.core],
-    ["\u6076\u5316", "\u6076\u5316", counts.\u6076\u5316],
-    ["\u5F3A\u5316", "\u5F3A\u5316", counts.\u5F3A\u5316],
-    ["\u63D0\u793A", "\u63D0\u793A", counts.\u63D0\u793A]
-  ];
+  const stocks = norm(snapshot?.stocks).filter((s) => norm(s.cards).length > 0 || s.card && s.card.thesis);
+  const [onlyCore, setOnlyCore] = (0, import_react.useState)(false);
+  const visible = onlyCore ? stocks.map((s) => ({ ...s, cards: norm(s.cards).filter((c) => c.core) })).filter((s) => s.cards.length > 0) : stocks;
   return (0, import_react.createElement)(
     "div",
     null,
     (0, import_react.createElement)(
       "div",
-      { className: "rw-tabs", style: { marginBottom: 12 } },
-      ...tabs.map(([key, label, count]) => (0, import_react.createElement)("button", {
-        key,
-        className: `rw-tab${filter === key ? " on" : ""}`,
-        onClick: () => setFilter(key)
-      }, label, (0, import_react.createElement)("span", { className: "n" }, String(count))))
+      { style: { display: "flex", gap: 10, alignItems: "center", marginBottom: 12, flexWrap: "wrap" } },
+      (0, import_react.createElement)(
+        "span",
+        { className: "rw-mut2", style: { fontSize: 12 } },
+        `${stocks.length} \u53EA\u6807\u7684\u6709\u8DDF\u8E2A\u5361\u7247 \xB7 \u5168\u90E8\u547D\u4E2D ${norm(snapshot?.stats ? snapshot.stats.hits : 0)} \u5F20 \xB7 \u91CD\u70B9 ${snapshot?.stats?.coreHits ?? 0} \u5F20`
+      ),
+      (0, import_react.createElement)(
+        "button",
+        { className: `rw-btn${onlyCore ? " primary" : ""}`, onClick: () => setOnlyCore((v) => !v) },
+        onlyCore ? "\u53EA\u770B\u91CD\u70B9" : "\u5168\u90E8\u547D\u4E2D"
+      )
     ),
-    shown.length === 0 ? (0, import_react.createElement)("div", { className: "rw-card" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u8FD9\u4E00\u6863\u6CA1\u6709\u547D\u4E2D\u3002")) : (0, import_react.createElement)("div", { className: "rw-hits" }, ...shown.map((row, index) => (0, import_react.createElement)(HitCard, {
-      key: `${row.stock.code}-${row.hit.id}-${index}`,
-      hit: row.hit,
-      stock: row.stock
-    }))),
     (0, import_react.createElement)(
       "div",
-      { className: "rw-foot" },
-      "\u5361\u7247\u53EA\u5224\u300C\u6761\u4EF6\u6709\u6CA1\u6709\u6EE1\u8DB3\u300D\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u5EFA\u8BAE\u3002\u9608\u503C\u4E0E\u5224\u65AD\u6807\u51C6\u5199\u5728\u5404\u5361\u53F3\u4E0A\uFF1B\u8D44\u91D1\u7C7B\u7528\u300C\u51C0\u989D \xF7 \u6210\u4EA4\u989D\u300D\u4E0E\u300C\u4E94\u65E5\u51C0\u989D \xF7 \u603B\u5E02\u503C\u300D\uFF0C\u907F\u514D\u5927\u5C0F\u76D8\u4E0D\u53EF\u6BD4\u3002"
+      { className: "rw-cards" },
+      ...visible.map((s) => (0, import_react.createElement)(
+        "div",
+        { key: s.code, className: "rw-ccard" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-ccard-hd" },
+          (0, import_react.createElement)("span", { className: "nm" }, s.name),
+          (0, import_react.createElement)("span", { className: "cd" }, s.code),
+          (0, import_react.createElement)(
+            "span",
+            { style: { marginLeft: "auto" } },
+            (0, import_react.createElement)(
+              "span",
+              { className: `rw-strength ${slCode(s.strength?.code ?? s.strength)}`, title: s.strength?.hint ?? "" },
+              slLabel(s.strength?.code ?? s.strength)
+            )
+          )
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-five" },
+          (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u6838\u5FC3\u5224\u65AD"), (0, import_react.createElement)("div", null, s.card?.thesis || "\u2014")),
+          (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u5173\u952E\u8BC1\u636E"), (0, import_react.createElement)("div", null, s.card?.keyEvidence || "\u2014")),
+          (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u53CD\u5411\u8BC1\u636E"), (0, import_react.createElement)("div", null, s.card?.counter || "\u2014")),
+          (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u89E6\u53D1\u6761\u4EF6"), (0, import_react.createElement)("div", null, s.card?.trigger || "\u2014")),
+          (0, import_react.createElement)("div", { className: "row" }, (0, import_react.createElement)("div", { className: "lb" }, "\u5F85\u89C2\u5BDF\u6307\u6807"), (0, import_react.createElement)("div", null, s.card?.watch || "\u2014"))
+        ),
+        norm(s.cards).length > 0 ? (0, import_react.createElement)(
+          "div",
+          { className: "rw-hits" },
+          ...norm(s.cards).map((hit, i) => (0, import_react.createElement)(HitCard, { key: i, hit, stock: null }))
+        ) : null
+      )),
+      visible.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u547D\u4E2D\u7684\u89C4\u5219") : null
     )
   );
 }
 function Coverage({ snapshot }) {
-  const stocks = norm(snapshot.stocks);
-  const stats = snapshot.stats ?? {};
-  const groups = [
-    ["full", "\u8986\u76D6\u5B8C\u6574", "\u6709\u884C\u60C5\u3001\u6709\u8D22\u52A1\uFF0C\u53EF\u505A\u57FA\u672C\u9762\u7814\u5224"],
-    ["quote", "\u4EC5\u884C\u60C5", "\u53EA\u6709\u5B9E\u65F6\u62A5\u4EF7\uFF0C\u65E0\u8D22\u52A1\u6570\u636E\uFF0C\u4E0D\u505A\u57FA\u672C\u9762\u5224\u65AD"],
-    ["none", "\u65E0\u6570\u636E", "\u884C\u60C5\u4E0E\u8D22\u52A1\u90FD\u53D6\u4E0D\u5230\uFF0C\u5217\u5728\u4E0B\u9762\u8BF4\u660E\u539F\u56E0"]
-  ];
+  const stocks = norm(snapshot?.stocks);
+  const stats = snapshot?.stats ?? {};
+  const rows = [];
+  for (const s of stocks) {
+    for (const c of norm(s.health)) {
+      rows.push({ code: s.code, name: s.name, ...c });
+    }
+  }
   return (0, import_react.createElement)(
     "div",
-    null,
+    { className: "rw-cov" },
     (0, import_react.createElement)(
       "div",
-      { className: "rw-kpis", style: { gridTemplateColumns: "repeat(3,minmax(0,1fr))", marginBottom: 12 } },
-      kpi("\u8986\u76D6\u5B8C\u6574", `${stats.covered ?? 0} \u53EA`, `\u5360 ${stats.pool ? Math.round((stats.covered ?? 0) / stats.pool * 100) : 0}%`, ""),
-      kpi("\u4EC5\u884C\u60C5", `${stats.quoteOnly ?? 0} \u53EA`, "\u884C\u60C5\u53EF\u7528\uFF0C\u8D22\u52A1\u4E0D\u8986\u76D6", "warn"),
-      kpi("\u65E0\u6570\u636E", `${stats.missing ?? 0} \u53EA`, "\u89C1\u4E0B\u65B9\u5F52\u56E0", (stats.missing ?? 0) > 0 ? "rw-up" : "")
-    ),
-    ...groups.map(([key, title, note]) => {
-      const list = stocks.filter((stock) => stock.status === key);
-      if (list.length === 0) return null;
-      return (0, import_react.createElement)(
-        "div",
-        { className: "rw-card", key, style: { marginBottom: 12 } },
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-card-hd" },
-          (0, import_react.createElement)("h3", { className: "rw-card-t" }, title),
-          (0, import_react.createElement)("span", { className: "rw-card-note" }, `${list.length} \u53EA \xB7 ${note}`)
-        ),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-card-bd", style: { paddingTop: 4, paddingBottom: 6 } },
-          ...list.map((stock) => (0, import_react.createElement)(
-            "div",
-            { className: "rw-cov", key: stock.code },
-            (0, import_react.createElement)("span", { className: "rw-cov-code" }, stock.code),
-            (0, import_react.createElement)("span", { className: "rw-cov-name", title: stock.name }, stock.name),
-            (0, import_react.createElement)("span", { className: "rw-cov-note" }, key === "full" ? `${stock.industry || stock.marketLabel} \xB7 ${stock.fin?.length ?? 0} \u671F\u8D22\u52A1 \xB7 ${stock.win?.days ?? 0} \u6839\u65E5\u7EBF` : stock.note || "\u2014")
-          ))
-        )
-      );
-    }),
-    norm(snapshot.errors).length > 0 ? (0, import_react.createElement)(
-      "div",
-      { className: "rw-card" },
+      { className: "rw-kpis" },
       (0, import_react.createElement)(
         "div",
-        { className: "rw-card-hd" },
-        (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u53D6\u6570\u544A\u8B66"),
-        (0, import_react.createElement)("span", { className: "rw-card-note" }, `${norm(snapshot.errors).length} \u6761`)
+        { className: "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u8986\u76D6"),
+        (0, import_react.createElement)("div", { className: "v" }, String(stats.covered ?? 0), (0, import_react.createElement)("small", null, ` / ${stats.pool ?? 0}`)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u5B8C\u6574\u8986\u76D6 ${stats.covered ?? 0} \xB7 \u4EC5\u884C\u60C5 ${stats.quoteOnly ?? 0} \xB7 \u65E0\u6570\u636E ${stats.missing ?? 0}`)
       ),
       (0, import_react.createElement)(
         "div",
-        { className: "rw-card-bd", style: { fontSize: 12, lineHeight: 1.7, color: "var(--dsw-alias-label-secondary,#5B6472)" } },
-        ...norm(snapshot.errors).map((message, index) => (0, import_react.createElement)("div", { key: index }, "\xB7 ", message))
+        { className: "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u6668\u4F1A"),
+        (0, import_react.createElement)("div", { className: "v" }, String(snapshot?.morningBrief?.count ?? stats.morning ?? 0), (0, import_react.createElement)("small", null, " \u6761")),
+        (0, import_react.createElement)("div", { className: "s" }, snapshot?.morningBrief ? `${snapshot.morningBrief.brokersN} \u5BB6\u5238\u5546 \xB7 ${snapshot.morningBrief.day}` : "\u672C\u6B21\u672A\u53D6\u5230\u6668\u4F1A\u6570\u636E")
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-kpi" },
+        (0, import_react.createElement)("div", { className: "k" }, "\u53D6\u6570\u5F02\u5E38"),
+        (0, import_react.createElement)("div", { className: "v" }, String(stats.errors ?? 0)),
+        (0, import_react.createElement)("div", { className: "s" }, `\u751F\u6210\u8017\u65F6 ${Math.round((snapshot?.tookMs ?? 0) / 1e3)}s${stats.truncated ? " \xB7 \u81EA\u9009\u80A1\u6E05\u5355\u5DF2\u622A\u65AD" : ""}`)
       )
-    ) : null,
+    ),
     (0, import_react.createElement)(
       "div",
-      { className: "rw-foot" },
-      `\u6570\u636E\u6765\u6E90\uFF1A\u884C\u60C5/\u65E5\u7EBF/\u8D44\u91D1\u6D41 ${snapshot.baseUrl ?? ""} \u7684 market \u7F51\u5173\uFF1B\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41 finance \u7F51\u5173\uFF1B\u7814\u62A5\u3001\u516C\u544A\u3001\u6668\u4F1A news \u7F51\u5173\uFF1B\u81EA\u9009\u80A1\u6E05\u5355 optional-stock \u7F51\u5173\u3002\u8986\u76D6\u4E0D\u5230\u7684\u4E00\u5F8B\u6807\u6CE8\u539F\u56E0\uFF0C\u4E0D\u4EE5 0 \u6216\u7A7A\u503C\u4EE3\u66FF\u3002`
-    )
+      { className: "rw-card", style: { marginBottom: 14 } },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-hd" },
+        (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u53E3\u5F84\u4F53\u68C0\u660E\u7EC6"),
+        (0, import_react.createElement)("span", { className: "rw-card-note" }, `${rows.length} \u6761`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-bd" },
+        rows.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u672C\u6B21\u6CA1\u6709\u53E3\u5F84\u4F53\u68C0\u8BB0\u5F55") : (0, import_react.createElement)(
+          "div",
+          { className: "rw-tblwrap" },
+          (0, import_react.createElement)(
+            "table",
+            null,
+            (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
+              "tr",
+              null,
+              (0, import_react.createElement)("th", null, "\u6807\u7684"),
+              (0, import_react.createElement)("th", null, "\u68C0\u67E5\u9879"),
+              (0, import_react.createElement)("th", null, "\u7ED3\u8BBA"),
+              (0, import_react.createElement)("th", null, "\u8BF4\u660E")
+            )),
+            (0, import_react.createElement)("tbody", null, ...rows.map((r, i) => (0, import_react.createElement)(
+              "tr",
+              { key: i },
+              (0, import_react.createElement)("td", null, r.name, (0, import_react.createElement)("span", { className: "rw-mut", style: { fontSize: 11, marginLeft: 6 } }, r.code)),
+              (0, import_react.createElement)("td", null, (HM[r.id] || { title: r.id }).title),
+              (0, import_react.createElement)(
+                "td",
+                { className: r.status === "fail" ? "rw-down" : r.status === "warn" ? "" : "" },
+                (0, import_react.createElement)("span", { className: `rw-led ${r.status}`, style: { display: "inline-block", marginRight: 6 } }),
+                r.status === "pass" ? "\u901A\u8FC7" : r.status === "warn" ? "\u63D0\u793A" : "\u4E0D\u901A\u8FC7"
+              ),
+              (0, import_react.createElement)("td", { style: { whiteSpace: "normal", minWidth: 260 } }, r.note)
+            )))
+          )
+        )
+      )
+    ),
+    norm(snapshot?.errors).length > 0 ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-card" },
+      (0, import_react.createElement)("div", { className: "rw-card-hd" }, (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u53D6\u6570\u5F02\u5E38")),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-bd" },
+        ...norm(snapshot.errors).map((e, i) => (0, import_react.createElement)("div", { key: i, className: "rw-srcline" }, e))
+      )
+    ) : null
   );
 }
 var TABS = [
@@ -1137,15 +2394,29 @@ var TABS = [
   ["coverage", "\u6570\u636E\u8986\u76D6"]
 ];
 function Workbench() {
-  const { status, snapshot, build, error, loading, reload, start } = useWorkbench();
+  const { status, snapshot, build, error, loading, reconnecting, reload, start, reconnect } = useWorkbench();
   const [tab, setTab] = (0, import_react.useState)("overview");
   const [showKey, setShowKey] = (0, import_react.useState)(false);
+  const [showSchedule, setShowSchedule] = (0, import_react.useState)(false);
+  (0, import_react.useEffect)(() => {
+    stampRwThemes();
+  }, []);
   const bound = status?.keyConfigured === true;
   const connected = status?.connectedCount ?? 0;
   const servers = status?.servers?.length ?? 4;
   const running = build?.state === "running";
   const ready = bound && connected === servers && servers > 0;
-  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u68C0\u67E5\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), bound ? "\u8FDE\u63A5\u4E2D" : "\u5F85\u7ED1\u5B9A\u5BC6\u94A5");
+  const sched = status?.refresh ?? null;
+  const schedEnabled = sched?.enabled === true;
+  const gatewayStates = norm(status?.servers).map((server) => String(server.state ?? ""));
+  const failed = gatewayStates.filter((state) => state.startsWith("fail")).length;
+  const retrying = gatewayStates.some((state) => state === "reconnecting");
+  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u68C0\u67E5\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)(
+    "span",
+    { className: "rw-badge warn" },
+    (0, import_react.createElement)("span", { className: "rw-dot" }),
+    !bound ? "\u5F85\u7ED1\u5B9A\u5BC6\u94A5" : reconnecting || retrying ? "\u91CD\u8FDE\u4E2D" : failed > 0 ? `${failed} \u4E2A\u7F51\u5173\u8FDE\u63A5\u5931\u8D25` : "\u8FDE\u63A5\u4E2D"
+  );
   const stats = snapshot?.stats;
   return (0, import_react.createElement)(
     "div",
@@ -1161,7 +2432,7 @@ function Workbench() {
           "div",
           { className: "rw-titlebox" },
           (0, import_react.createElement)("h1", { className: "rw-h1" }, "\u667A\u6295\u5DE5\u4F5C\u53F0", badge),
-          (0, import_react.createElement)("p", { className: "rw-sub" }, snapshot ? `\u81EA\u9009\u80A1 ${stats.pool} \u53EA \xB7 \u6570\u636E ${snapshot.tradeDate}${snapshot.session === "intraday" ? "\uFF08\u76D8\u4E2D\uFF09" : "\u6536\u76D8"} \xB7 \u751F\u6210\u4E8E ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })}` : "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
+          (0, import_react.createElement)("p", { className: "rw-sub" }, snapshot ? `\u81EA\u9009\u80A1 ${stats.pool} \u53EA \xB7 \u6570\u636E ${snapshot.tradeDate}${snapshot.session === "intraday" ? "\uFF08\u76D8\u4E2D\uFF09" : "\u6536\u76D8"} \xB7 \u751F\u6210\u4E8E ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })}` + (schedEnabled ? ` \xB7 \u4E0B\u6B21\u81EA\u52A8\u66F4\u65B0 ${fmtWhen(sched?.nextRunAt)}` : "") : "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
         ),
         (0, import_react.createElement)(
           "div",
@@ -1178,10 +2449,23 @@ function Workbench() {
             "button",
             {
               className: "rw-btn dot",
+              onClick: () => setShowSchedule((current) => !current),
+              title: "\u8BBE\u7F6E\u81EA\u52A8\u53D6\u6570\u65F6\u6BB5\uFF08\u9ED8\u8BA4\u5DE5\u4F5C\u65E5 09:30 / 12:00 / 16:00\uFF09\uFF0C\u4FDD\u5B58\u7ACB\u5373\u751F\u6548"
+            },
+            (0, import_react.createElement)("span", {
+              className: "rw-dot",
+              style: { color: schedEnabled ? "var(--rw-down)" : "var(--dsw-alias-label-tertiary,#8C95A3)" }
+            }),
+            "\u5B9A\u65F6\u66F4\u65B0"
+          ),
+          (0, import_react.createElement)(
+            "button",
+            {
+              className: "rw-btn dot",
               onClick: () => setShowKey((current) => !current),
               title: bound ? "\u5BC6\u94A5\u5DF2\u7ED1\u5B9A\uFF0C\u70B9\u51FB\u66F4\u6362" : "\u7ED1\u5B9A\u5BC6\u94A5"
             },
-            (0, import_react.createElement)("span", { className: `rw-dot`, style: { color: bound ? DOWN : WARN } }),
+            (0, import_react.createElement)("span", { className: "rw-dot", style: { color: bound ? "var(--rw-down)" : "var(--rw-warn)" } }),
             bound ? "\u5BC6\u94A5" : "\u7ED1\u5B9A\u5BC6\u94A5"
           )
         )
@@ -1192,14 +2476,32 @@ function Workbench() {
       bound && showKey ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
         void reload();
       } }) : null,
+      showSchedule ? (0, import_react.createElement)(ScheduleCard, { value: status, onSaved: () => {
+        void reload();
+      } }) : null,
       error ? (0, import_react.createElement)("div", { className: "rw-msg err", style: { marginBottom: 12 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null,
       !snapshot && bound ? (0, import_react.createElement)(
         "div",
         null,
-        (0, import_react.createElement)(GuideCard, { pool: 0, running, onStart: () => {
-          void start();
-        }, error: build?.state === "error" ? build.error : null }),
+        (0, import_react.createElement)(GuideCard, {
+          pool: 0,
+          running,
+          ready,
+          reconnecting,
+          onStart: () => {
+            void start();
+          },
+          onReconnect: () => {
+            void reconnect();
+          },
+          error: build?.state === "error" ? build.error : null
+        }),
         running ? (0, import_react.createElement)(ProgressBar, { build }) : null,
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-sched-hint", style: { marginBottom: 14 } },
+          schedEnabled ? `\u5B9A\u65F6\u66F4\u65B0\u5DF2\u5F00\u542F\uFF1A${sched.weekdaysOnly === false ? "\u6BCF\u5929" : "\u5DE5\u4F5C\u65E5"} ${(sched.times ?? []).join(" / ")} \u81EA\u52A8\u53D6\u6570\u66F4\u65B0\uFF1B\u70B9\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539\u65F6\u6BB5\u6216\u5173\u95ED\u3002` : "\u63D0\u793A\uFF1A\u70B9\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u8BBE\u7F6E\u81EA\u52A8\u53D6\u6570\u65F6\u6BB5\uFF08\u9ED8\u8BA4\u5DE5\u4F5C\u65E5 09:30 / 12:00 / 16:00\uFF09\uFF0C\u5BA2\u6237\u7AEF\u5F00\u7740\u5C31\u4F1A\u5230\u70B9\u81EA\u52A8\u66F4\u65B0\u6570\u636E\u3002"
+        ),
         (0, import_react.createElement)(
           "div",
           { className: "rw-card" },
@@ -1207,7 +2509,15 @@ function Workbench() {
             "div",
             { className: "rw-card-hd" },
             (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u6570\u636E\u7F51\u5173"),
-            (0, import_react.createElement)("span", { className: "rw-card-note" }, `${connected} / ${servers} \u5DF2\u8FDE\u63A5`)
+            (0, import_react.createElement)("span", { className: "rw-card-note" }, `${connected} / ${servers} \u5DF2\u8FDE\u63A5`),
+            bound && connected < servers ? (0, import_react.createElement)("button", {
+              className: "rw-link",
+              style: { marginLeft: 10 },
+              onClick: () => {
+                void reconnect();
+              },
+              disabled: reconnecting
+            }, reconnecting ? "\u6B63\u5728\u91CD\u8FDE\u2026" : "\u7ACB\u5373\u91CD\u8FDE") : null
           ),
           (0, import_react.createElement)(
             "div",
@@ -1225,8 +2535,8 @@ function Workbench() {
                 server.detail
               ),
               (0, import_react.createElement)("span", { style: { fontWeight: 500 } }, gatewayName(server.name)),
-              (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, server.label),
-              (0, import_react.createElement)("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontSize: 11.5 } }, `${server.toolCount} \u4E2A\u5DE5\u5177`)
+              (0, import_react.createElement)("span", { className: "rw-mut" }, server.label),
+              (0, import_react.createElement)("span", { className: "rw-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, `${server.toolCount} \u4E2A\u5DE5\u5177`)
             ))
           )
         )
@@ -1256,6 +2566,11 @@ function Workbench() {
           (0, import_react.createElement)(WarnIcon, { size: 13 }),
           (0, import_react.createElement)("span", null, "\u5F53\u524D\u6CA1\u6709\u7ED1\u5B9A\u5BC6\u94A5\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u751F\u6210\u7684\u7ED3\u679C\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u770B\uFF1B\u91CD\u65B0\u7ED1\u5B9A\u540E\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u66F4\u65B0\u3002")
         ) : null,
+        !schedEnabled && !showSchedule ? (0, import_react.createElement)(
+          "div",
+          { className: "rw-sched-hint", style: { marginBottom: 12 } },
+          "\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570\u5F53\u524D\u662F\u5173\u95ED\u7684\u3002\u70B9\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u8BBE\u7F6E\u65F6\u6BB5\uFF08\u9ED8\u8BA4\u5DE5\u4F5C\u65E5 09:30 / 12:00 / 16:00\uFF09\uFF0C\u5230\u70B9\u81EA\u52A8\u66F4\u65B0\u4E0B\u9762\u7684\u6570\u636E\u3002"
+        ) : null,
         (0, import_react.createElement)(
           "div",
           { className: "rw-tabs" },
@@ -1272,8 +2587,8 @@ function Workbench() {
           ))
         ),
         tab === "overview" ? (0, import_react.createElement)(Overview, { snapshot }) : null,
-        tab === "portfolio" ? (0, import_react.createElement)(Portfolio, { snapshot }) : null,
-        tab === "morning" ? (0, import_react.createElement)(Morning, { snapshot }) : null,
+        tab === "portfolio" ? (0, import_react.createElement)(PortfolioView, { snapshot }) : null,
+        tab === "morning" ? (0, import_react.createElement)(MorningView, { snapshot }) : null,
         tab === "cards" ? (0, import_react.createElement)(CardsView, { snapshot }) : null,
         tab === "coverage" ? (0, import_react.createElement)(Coverage, { snapshot }) : null,
         (0, import_react.createElement)(
@@ -1285,7 +2600,7 @@ function Workbench() {
       !bound ? (0, import_react.createElement)(
         "div",
         { className: "rw-foot", style: { marginTop: 4 } },
-        `\u56DB\u4E2A\u7F51\u5173\u4F4D\u4E8E ${status?.baseUrl ?? "-"}\uFF1B\u7ED1\u5B9A key \u540E\u8FD9\u91CC\u4F1A\u51FA\u73B0\u300C\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0\u300D\u3002`
+        `\u56DB\u4E2A\u7F51\u5173\u4F4D\u4E8E ${status?.baseUrl ?? "-"}\uFF1B\u7ED1\u5B9A key \u540E\u8FD9\u91CC\u4F1A\u51FA\u73B0\u300C\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0\u300D\u3002\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u8BBE\u7F6E\u81EA\u52A8\u53D6\u6570\u65F6\u6BB5\u3002`
       ) : null
     )
   );
@@ -1343,6 +2658,210 @@ var PanelBoundary = class extends import_react.Component {
     return this.props.children ?? null;
   }
 };
+function detectRwMode() {
+  if (typeof window === "undefined" || typeof document === "undefined") return "light";
+  try {
+    const docEl = document.documentElement;
+    const t = String(docEl.getAttribute("data-theme") ?? "").toLowerCase();
+    if (t === "dark" || docEl.classList.contains("dark") || docEl.classList.contains("theme-dark")) return "dark";
+    if (t === "light" || docEl.classList.contains("light") || docEl.classList.contains("theme-light")) return "light";
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(window.getComputedStyle(document.body).backgroundColor);
+    if (m && !(m[4] !== void 0 && Number(m[4]) === 0)) {
+      const lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+      if (lum < 0.35) return "dark";
+    }
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
+  } catch {
+  }
+  return "light";
+}
+function stampRwThemes() {
+  if (typeof document === "undefined") return;
+  const mode = detectRwMode();
+  for (const el of document.querySelectorAll(".rw-root")) el.setAttribute("data-rw-mode", mode);
+}
+function setupRwTheme() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  try {
+    const onChange = () => {
+      stampRwThemes();
+    };
+    const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (mq) {
+      if (mq.addEventListener) mq.addEventListener("change", onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+    if (typeof MutationObserver !== "undefined") {
+      new MutationObserver(onChange).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "style", "data-theme"]
+      });
+    }
+    stampRwThemes();
+  } catch {
+  }
+}
+var EXP_CHUNK = 2400;
+var EXP_MAX_H = 1e4;
+var EXP_MAX_W = 2600;
+var EXP_MAX_PX = 15e6;
+var _expCss = null;
+function expCssText() {
+  if (_expCss) return _expCss;
+  const raw = [].map.call(document.querySelectorAll("style"), (x) => x.textContent).join("\n");
+  return _expCss = raw.replace(/:root\s*\{/g, ".exp-root{");
+}
+function expEsc(t) {
+  return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function expImg(uri) {
+  return new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error("\u56FE\u7247\u6E32\u67D3\u5931\u8D25"));
+    i.src = uri;
+  });
+}
+function shotHead(name2, code, sub, meta) {
+  return '<div class="exp-hd"><span class="exp-logo"></span><div style="flex:1;min-width:0"><div class="exp-nm">' + expEsc(name2) + (code ? "<b>" + expEsc(code) + "</b>" : "") + '</div><div class="exp-sub">' + expEsc(sub) + '</div></div><div class="exp-mt">' + meta.map((m) => "<span>" + expEsc(m) + "</span>").join("") + "</div></div>";
+}
+function shotFoot() {
+  const d = /* @__PURE__ */ new Date(), p = (n) => String(n).padStart(2, "0");
+  const ts = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  return '<div class="exp-ft"><span>\u6295\u7814\u5DE5\u4F5C\u53F0\u81EA\u52A8\u751F\u6210 \xB7 \u6240\u5217\u6570\u503C\u4E0E\u9875\u9762\u4E00\u81F4\uFF0C\u53EF\u56DE\u6EAF\u81F3\u6570\u636E\u5E95\u7A3F</span><span>\u751F\u6210\u4E8E ' + ts + "</span></div>";
+}
+function shotFrame(node, headHtml, W) {
+  const wrap = document.createElement("div");
+  wrap.className = "rw-root exp-root exp-shot";
+  wrap.setAttribute("data-rw-mode", "light");
+  wrap.setAttribute("style", "width:" + W + "px;padding:30px 34px 26px");
+  const cs = document.createElement("style");
+  cs.textContent = expCssText();
+  wrap.appendChild(cs);
+  wrap.insertAdjacentHTML("beforeend", headHtml);
+  const body = node.cloneNode(true);
+  body.querySelectorAll(".rw-ai-tgl").forEach((e) => e.remove());
+  body.querySelectorAll(".rw-ai-ph").forEach((e) => e.remove());
+  wrap.appendChild(body);
+  wrap.insertAdjacentHTML("beforeend", shotFoot());
+  return wrap;
+}
+async function shotCanvas(node, headHtml) {
+  const W = Math.max(720, Math.round(node.getBoundingClientRect().width)) + 68;
+  const wrap = shotFrame(node, headHtml, W);
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-99999px;top:0;";
+  host.appendChild(wrap);
+  document.body.appendChild(host);
+  const H = Math.ceil(wrap.getBoundingClientRect().height);
+  const xml = new XMLSerializer().serializeToString(wrap);
+  document.body.removeChild(host);
+  let sc = Math.min(2, EXP_MAX_W / W);
+  if (H * sc > EXP_MAX_H) sc = EXP_MAX_H / H;
+  if (W * sc * H * sc > EXP_MAX_PX) sc = Math.sqrt(EXP_MAX_PX / (W * H));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(W * sc);
+  cv.height = Math.round(H * sc);
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < H; y += EXP_CHUNK) {
+    const hh = Math.min(EXP_CHUNK, H - y);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + hh + '" viewBox="0 ' + y + " " + W + " " + hh + '"><foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' + xml + "</foreignObject></svg>";
+    const img = await expImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+    const dy = Math.round(y * sc), dh = Math.round((y + hh) * sc) - dy;
+    ctx.drawImage(img, 0, dy, cv.width, dh);
+  }
+  return cv;
+}
+function expSave(blob, name2) {
+  const url = URL.createObjectURL(blob);
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) {
+    window.open(url, "_blank");
+    toast("\u5DF2\u751F\u6210\u56FE\u7247\uFF0C\u957F\u6309\u53EF\u4FDD\u5B58\u5230\u76F8\u518C");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name2;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 5e3);
+}
+function toast(msg) {
+  let el = document.getElementById("rw-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "rw-toast";
+    el.className = "rw-toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add("on");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("on"), 2400);
+}
+async function downloadShot(kind) {
+  const node = document.querySelector('[data-exp="' + kind + '"]');
+  if (!node) return;
+  const name2 = node.getAttribute("data-exp-name") || "\u6295\u7814\u5DE5\u4F5C\u53F0";
+  const code = node.getAttribute("data-exp-code") || "";
+  const sub = node.getAttribute("data-exp-sub") || "";
+  const meta = (node.getAttribute("data-exp-meta") || "").split("|").filter(Boolean);
+  try {
+    const cv = await shotCanvas(node, shotHead(name2, code, sub, meta));
+    const blob = await new Promise((res) => cv.toBlob(res, "image/png"));
+    if (!blob) throw new Error("\u56FE\u7247\u751F\u6210\u4E3A\u7A7A");
+    const date = (node.getAttribute("data-exp-date") || "").replace(/-/g, "") || "\u5BFC\u51FA";
+    const label = kind === "morning" ? "\u6668\u4F1A\u6458\u8981" : kind === "report" ? "\u7814\u5224\u62A5\u544A" : "\u5BA2\u6237\u5408\u89C4\u7248";
+    expSave(blob, (kind === "morning" ? name2 : name2 + "-") + label + "-" + date + ".png");
+    toast("\u56FE\u7247\u5DF2\u751F\u6210\uFF0C\u8BF7\u67E5\u770B\u4E0B\u8F7D");
+  } catch (e) {
+    toast("\u751F\u6210\u5931\u8D25\uFF1A" + (e.message || "\u6D4F\u89C8\u5668\u4E0D\u652F\u6301"));
+  }
+}
+function DownloadBtn({ kind, label }) {
+  const [busy, setBusy] = (0, import_react.useState)(false);
+  return (0, import_react.createElement)(
+    "button",
+    {
+      className: "rw-dlbtn" + (busy ? " busy" : ""),
+      disabled: busy,
+      type: "button",
+      title: "\u628A\u5F53\u524D\u8FD9\u4E00\u7248\u5BFC\u51FA\u4E3A\u56FE\u7247",
+      onClick: async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await downloadShot(kind);
+        } finally {
+          setBusy(false);
+        }
+      }
+    },
+    (0, import_react.createElement)(
+      "svg",
+      {
+        viewBox: "0 0 16 16",
+        width: 14,
+        height: 14,
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.7,
+        strokeLinecap: "round",
+        strokeLinejoin: "round"
+      },
+      (0, import_react.createElement)("path", { d: "M8 2.6v7.1" }),
+      (0, import_react.createElement)("path", { d: "M5.2 6.9 8 9.7l2.8-2.8" }),
+      (0, import_react.createElement)("path", { d: "M3 11.5v1c0 .6.5 1.1 1.1 1.1h7.8c.6 0 1.1-.5 1.1-1.1v-1" })
+    ),
+    (0, import_react.createElement)("span", { className: "sp" }),
+    (0, import_react.createElement)("span", { className: "lb" }, busy ? "\u751F\u6210\u4E2D" : label || "\u4E0B\u8F7D\u56FE\u7247")
+  );
+}
 var name = PANEL_ID;
 var inject = ["slots"];
 var stylesInjected = false;
@@ -1371,6 +2890,7 @@ function WorkbenchIcon(props) {
 }
 function apply(ctx) {
   injectStyles();
+  setupRwTheme();
   ctx.slots.inject("main", () => ctx.slots.register(
     { name: "main", key: PANEL_ID },
     () => (0, import_react.createElement)(PanelBoundary, null, (0, import_react.createElement)(Workbench, null))

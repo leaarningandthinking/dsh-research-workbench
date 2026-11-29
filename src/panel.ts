@@ -18,6 +18,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
 import type { MountResult } from './mcp.ts'
+import type { Healer } from './heal.ts'
+import type { Scheduler } from './scheduler.ts'
 import { collectStatus } from './tools.ts'
 import { buildProgress, readSnapshot, startBuild } from './workbench.ts'
 
@@ -25,6 +27,7 @@ import { buildProgress, readSnapshot, startBuild } from './workbench.ts'
 export const STATUS_PATH = '/api/dsh-research-workbench/status'
 export const SNAPSHOT_PATH = '/api/dsh-research-workbench/snapshot'
 export const BUILD_PATH = '/api/dsh-research-workbench/build'
+export const RECONNECT_PATH = '/api/dsh-research-workbench/reconnect'
 
 interface FetchRoute {
   path: string
@@ -41,7 +44,13 @@ const TAG = '[research-workbench]'
 
 const NO_STORE = { 'cache-control': 'no-store' }
 
-export function mountPanel(ctx: Context, config: ResolvedConfig, mount: MountResult): void {
+export function mountPanel(
+  ctx: Context,
+  config: ResolvedConfig,
+  mount: MountResult,
+  healer: Healer,
+  scheduler?: Scheduler,
+): void {
   // connection 由 dsh-web-app 提供，激活晚于本插件；订阅式注入才能等到它。
   ctx.inject(['connection'], (inner) => {
     const connection = (inner as unknown as { get(key: string): ConnectionLike | undefined }).get('connection')
@@ -58,7 +67,10 @@ export function mountPanel(ctx: Context, config: ResolvedConfig, mount: MountRes
         requestBody: 'buffered',
         fetch: async (): Promise<Response> => {
           try {
-            const value = await collectStatus(inner, config, mount)
+            const value = await collectStatus(inner, config, mount, scheduler)
+            // 打开面板本身就顺带做一轮自愈判定：不需要等看门狗的 20 秒节拍，
+            // 也不依赖用户点「重新连接」——「重新打开就该自己连上」是默认预期。
+            try { healer.tick() } catch (error) { console.warn(`${TAG} 自愈判定出错`, error) }
             return Response.json({ ok: true, value }, { headers: NO_STORE })
           } catch (error) {
             return fail(error)
@@ -92,14 +104,44 @@ export function mountPanel(ctx: Context, config: ResolvedConfig, mount: MountRes
           }
         },
       },
+      {
+        // 手动重连：mcp-client 放弃重试之后（reason='gave-up'），只有 restart 能救。
+        // 串行重启未连接的网关，已连接的不动，几秒内页面就能看到它们逐个变绿。
+        path: RECONNECT_PATH,
+        methods: ['POST'],
+        requestBody: 'buffered',
+        fetch: async (request: Request): Promise<Response> => {
+          try {
+            const body = await readJson(request)
+            const only = typeof body.name === 'string' && body.name !== '' ? body.name : undefined
+            const outcome = only === undefined ? await healer.reconnect() : await healer.reconnectOne(only)
+            console.info(`${TAG} 手动重连：${outcome.restarted.join('、') || '无需重连'}`)
+            return Response.json({ ok: true, value: outcome }, { headers: NO_STORE })
+          } catch (error) {
+            return fail(error)
+          }
+        },
+      },
     ] satisfies FetchRoute[]
 
     for (const route of routes) {
       inner.effect(() => register(route), `research-workbench: panel route ${route.path}`)
     }
 
-    console.info(`${TAG} 工作台面板已就绪：GET ${STATUS_PATH}、GET ${SNAPSHOT_PATH}、POST ${BUILD_PATH}`)
+    console.info(`${TAG} 工作台面板已就绪：GET ${STATUS_PATH}、GET ${SNAPSHOT_PATH}、POST ${BUILD_PATH}、POST ${RECONNECT_PATH}`)
   })
+}
+
+/** 重连请求体是可选的，读不出来就当作「全部」。 */
+async function readJson(request: Request): Promise<{ name?: unknown }> {
+  try {
+    const text = await request.text()
+    if (text.trim() === '') return {}
+    const parsed: unknown = JSON.parse(text)
+    return typeof parsed === 'object' && parsed !== null ? parsed as { name?: unknown } : {}
+  } catch {
+    return {}
+  }
 }
 
 function fail(error: unknown): Response {

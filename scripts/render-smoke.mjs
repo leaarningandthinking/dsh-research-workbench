@@ -1,0 +1,300 @@
+/**
+ * 渲染冒烟：不进浏览器，用 react 桩把五个 tab 的视图函数对构造快照各跑一遍。
+ *
+ * 目的只有一个——抓运行时崩溃（undefined 字段访问、归一化漏写、格式化函数喂错类型）。
+ * esbuild 打通 client + src 两套模块后直接调用组件函数；组件是同步建树的，
+ * 调用即执行完整渲染路径，抛错即失败。不做视觉断言，视觉验证走真机面板。
+ */
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const TMP = join(ROOT, 'node_modules', '.render-smoke')
+
+const STUB = `
+export const createElement = (type, props, ...children) => ({ __h: true, type, props: props || {}, children });
+export const useState = (init) => [typeof init === 'function' ? init() : init, () => {}];
+export const useEffect = () => {};
+export const useRef = (v) => ({ current: v });
+export const useCallback = (f) => f;
+export const useMemo = (f) => f();
+export class Component { constructor(props) { this.props = props; this.state = {}; } setState() {} }
+export default { createElement, useState, useEffect, useRef, useCallback, useMemo, Component };
+`
+
+const ENTRY = `
+import { buildReport, enrichTexts, buildCardTexts, shortTrend } from '${ROOT}/src/report.ts'
+import { buildPortfolio } from '${ROOT}/src/portfolio.ts'
+import { buildMorningBrief } from '${ROOT}/src/morning.ts'
+import { audit } from '${ROOT}/src/audit.ts'
+import {
+  Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView,
+} from '${ROOT}/client/index.js'
+
+function finRow(period, quarter, revYoy, npYoy, gm, ocfNp, cashToRev) {
+  return {
+    period, quarter,
+    sinRev: 1e9, sinNp: 1e8,
+    sinRevYoy: revYoy, sinNpYoy: npYoy,
+    gm, roe: 4, debt: 40,
+    ocfNp, cashToRev,
+    artDays: 30, invDays: 60,
+    cumRev: 4e9, cumNp: 4e8,
+    netMargin: 10, ocf: 1.1e8,
+  }
+}
+
+const fin = []
+for (let i = 0; i < 8; i += 1) {
+  const y = 2023 + Math.floor(i / 4)
+  const q = (i % 4) + 1
+  fin.push(finRow(\`\${y}-\${String(q * 3).padStart(2, '0')}-30\`, q, i < 5 ? 12 + i : -20, i < 5 ? 10 + i : -25, i < 5 ? 31 : 25, 0.5, 0.9))
+}
+
+const indicators = fin.map((f) => ({
+  endDate: f.period,
+  quarter: f.quarter,
+  operatingReenue: f.cumRev,
+  npFromParentCompanyOwners: f.cumNp,
+  grossIncomeRatio: f.gm,
+  roeWeightedRate: f.roe,
+  debtAssetsRatio: f.debt,
+  netOperateCashFlow: f.ocf,
+  goodsSaleServiceRenderCash: f.cumRev * f.cashToRev,
+  artDays: f.artDays,
+  inventoryTDays: f.invDays,
+}))
+const auditResult = audit(indicators, indicators)
+
+const closes = Array.from({ length: 80 }, (_, i) => 40 + Math.sin(i / 6) * 3 + i * 0.1)
+const bars = closes.map((c, i) => ({ d: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), c }))
+
+const reportInput = {
+  fin, price: 50, pe: 20, pb: 3, mv: 100,
+  ret1y: -5, mdd1y: -20, vol1y: 25, high1y: 70, low1y: 40,
+  win: { from: bars[0].d, to: bars[bars.length - 1].d, days: bars.length },
+  flow: { date: '2026-01-02', main: 100, super: 50, large: 50, main5: -200, super5: -100 },
+  blocks: ['白酒Ⅱ'], 
+  events: [
+    { date: '2026-01-02', type: '研报', title: '深度报告', org: '某券商', rating: '买入', url: 'https://example.com' },
+    { date: '2025-12-31', type: '公告', title: '公司: 关于回购的公告', org: '', rating: '', url: '' },
+  ],
+  closes,
+  health: auditResult.checks,
+  audit: auditResult,
+  tradeDate: '2026-01-02',
+}
+const report = buildReport(reportInput)
+const enrich = enrichTexts(fin)
+const card = buildCardTexts(reportInput, report)
+
+const mkStock = (code, name, industry, extra) => ({
+  code, name, market: '4609', marketLabel: '深市',
+  price: 50, pct: -1.2, amount: 9.6, pe: 20, pb: 3, mv: 100, eps: 2.5, bps: 25,
+  industry, city: '四川省泸州市', controller: '某人', business: '白酒生产销售',
+  status: 'full', note: '', quoteState: 'ok',
+  flow: reportInput.flow,
+  blocks: ['白酒Ⅱ'],
+  fin, bars, win: reportInput.win,
+  ret1y: -5, mdd1y: -20, vol1y: 25, high1y: 70, low1y: 40,
+  ma20: 48, ma5: 49, ma60: 46,
+  metrics: { sinRevYoy: -20, sinNpYoy: -25, gm: 25, ocfNp: 0.5, cashAvg4: 0.9, mainRatio: -1.2, ret20: -6, ma20Gap: 4 },
+  strength: { code: report.strength, label: '全面承压', hint: '', reason: report.strengthReason },
+  events: reportInput.events,
+  cards: [
+    { id: 'R1', tag: '财报', name: '单季营收连续负增长', kind: '恶化', core: true, actual: '-20%', cond: '≤0%', why: '收入收缩', act: '看下期' },
+    { id: 'R2', tag: '资金', name: '5日主力净流出', kind: '提示', core: false, actual: '-200万', cond: '<0', why: '资金走弱', act: '' },
+  ],
+  health: auditResult.checks,
+  brief: enrich.brief,
+  impactText: enrich.impactText,
+  streak: enrich.streak,
+  gmDelta: enrich.gmDelta,
+  report,
+  trendState: shortTrend(reportInput),
+  same: '对比 01-01：经营状态 多数向好 → 全面承压',
+  card,
+  watchShort: card.watchShort,
+  ...extra,
+})
+
+const stockA = mkStock('000568', '泸州老窖', '白酒Ⅱ')
+const stockB = mkStock('600519', '贵州茅台', '白酒Ⅱ', {
+  status: 'quote', note: '仅提供实时行情', report: null,
+  fin: [], card: { thesis: '数据不足', keyEvidence: '—', counter: '—', trigger: '—', watch: '—', watchShort: '—' },
+  strength: { code: 'S0', label: '数据不足', hint: '', reason: '' },
+})
+const stockC = mkStock('000002', '万科A', '房地产', {
+  status: 'none', price: null, pct: null, report: null, fin: [],
+  note: '行情接口未返回数据',
+})
+
+const portfolio = buildPortfolio(
+  [stockA, stockB, mkStock('600036', '招商银行', '股份制银行'), mkStock('000858', '五粮液', '白酒Ⅱ')]
+    .filter((s) => s.bars.length > 0)
+    .map((s) => ({ code: s.code, name: s.name, industry: s.industry, price: s.price, pe: s.pe, mv: s.mv, ret1y: s.ret1y, bars: s.bars })),
+  4,
+  [{ name: '港股某', market: '港股', status: '仅行情覆盖' }],
+  '2026-01-02',
+)
+
+const morningBrief = buildMorningBrief(
+  [{
+    date: '2026-01-02', time: '08:30', media: '券商甲', title: '晨会纪要',
+    content: '【白酒】动销回暖，泸州老窖批价企稳。昨日沪指收涨 0.65%，创业板指涨 1.1%。核心观点：我们认为财政政策将继续发力。风险提示：不构成任何投资建议。',
+    chars: 200, url: '',
+  }],
+  ['泸州老窖', '贵州茅台'],
+  '2026-01-02',
+  '2026-01-02 09:30',
+)
+
+const snapshot = {
+  version: 2,
+  generatedAt: '2026-01-02T10:00:00.000Z',
+  tradeDate: '2026-01-02',
+  session: 'close',
+  tookMs: 20000,
+  baseUrl: 'https://example.com',
+  stats: {
+    pool: 3, covered: 1, quoteOnly: 1, missing: 1,
+    hits: 2, coreHits: 1, cardsEvaluated: 1,
+    morning: 1, errors: 0, truncated: false,
+  },
+  stocks: [stockA, stockB, stockC],
+  morning: [{
+    date: '2026-01-02', time: '08:30', media: '券商甲', title: '晨会纪要',
+    content: '【白酒】动销回暖。', chars: 200, url: '',
+  }],
+  morningBrief,
+  portfolio,
+  errors: [],
+}
+
+// AI 导读（llmPolish 成功后的形态）：验证 rw-ai 卡真实渲染
+const polishedBrief = morningBrief
+  ? {
+    ...morningBrief,
+    polish: {
+      by: 'llm', model: 'deepseek-test', polishedAt: '2026-01-02 09:31',
+      sections: {
+        summary: '白酒动销回暖，财政政策将继续发力，市场整体平稳。',
+        points: [
+          { dim: '大势', text: '财政政策将继续发力。', src: '券商甲' },
+          { dim: '主线', text: '白酒动销回暖，批价企稳。', src: '券商甲、券商乙' },
+        ],
+        rating: '共 1 条纪要、1 家券商',
+      },
+    },
+  }
+  : null
+
+// AI 导读占位卡（llmPolish 未产出时的形态）：分区与开关保留，写明原因
+const placeholderBrief = morningBrief
+  ? { ...morningBrief, polish: null, polishReason: '宿主内置大模型不可用；未配置 MORNING_LLM_BASE/KEY/MODEL 兜底端点' }
+  : null
+
+const views = {
+  Overview: () => Overview({ snapshot }),
+  PortfolioView: () => PortfolioView({ snapshot }),
+  MorningView: () => MorningView({ snapshot }),
+  MorningViewPolished: () => MorningView({ snapshot: { ...snapshot, morningBrief: polishedBrief } }),
+  MorningViewPlaceholder: () => MorningView({ snapshot: { ...snapshot, morningBrief: placeholderBrief } }),
+  CardsView: () => CardsView({ snapshot }),
+  Coverage: () => Coverage({ snapshot }),
+  StockDetail: () => StockDetail({ stock: stockA }),
+  ReportView: () => ReportView({ stock: stockA }),
+  ClientView: () => ClientView({ stock: stockA }),
+  DraftView: () => DraftView({ stock: stockA }),
+  StockDetailEmpty: () => StockDetail({ stock: stockB }),
+  ReportViewEmpty: () => ReportView({ stock: stockB }),
+  ClientViewEmpty: () => ClientView({ stock: stockC }),
+}
+
+function walk(node, depth = 0) {
+  if (node === null || node === undefined || typeof node === 'boolean' || typeof node === 'string' || typeof node === 'number') return 0
+  if (Array.isArray(node)) return node.reduce((sum, child) => sum + walk(child, depth + 1), 0)
+  if (node.__h) return 1 + node.children.reduce((sum, child) => sum + walk(child, depth + 1), 0)
+  return 0
+}
+
+let failed = 0
+for (const [name, fn] of Object.entries(views)) {
+  try {
+    const tree = fn()
+    const nodes = walk(tree)
+    // 空态页（*Empty）只有 1~2 个节点（一行提示文案）；正常视图应是完整页面
+    const min = name.includes('Empty') ? 1 : 8
+    if (nodes < min) throw new Error('渲染树过小（' + nodes + ' 个节点），疑似没画出内容')
+    console.log('✓ ' + name + '：' + nodes + ' 个节点')
+  } catch (error) {
+    failed += 1
+    console.error('✗ ' + name + '：' + (error && error.message ? error.message : error))
+  }
+}
+
+// 定点断言：导出锚点、下载按钮与 AI 导读卡必须真实渲染出来
+function findNode(node, pred) {
+  if (!node || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const c of node) { const got = findNode(c, pred); if (got) return got }
+    return null
+  }
+  if (node.__h) {
+    if (pred(node)) return node
+    for (const c of node.children) { const got = findNode(c, pred); if (got) return got }
+  }
+  return null
+}
+const spotChecks = [
+  ['AI 导读卡（rw-ai）', findNode(views.MorningViewPolished(), n => n.props.className === 'rw-ai')],
+  ['导读总述行（rw-ai-sum）', findNode(views.MorningViewPolished(), n => n.props.className === 'rw-ai-sum')],
+  ['导读分维要点（dim 标签）', findNode(views.MorningViewPolished(), n => Array.isArray(n.children) && n.children.some(c => c === '大势'))],
+  ['AI 导读占位卡（rw-ai-ph）', findNode(views.MorningViewPlaceholder(), n => n.props.className === 'rw-ai rw-ai-ph')],
+  ['无润色稿也有隐藏/显示开关', findNode(views.MorningViewPlaceholder(), n => n.type === 'button' && /AI 导读/.test(n.props.title || '') )],
+  ['占位卡写明原因', findNode(views.MorningViewPlaceholder(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('宿主内置大模型')))],
+  ['晨会导出锚点', findNode(views.MorningView(), n => n.props['data-exp'] === 'morning')],
+  ['研判导出锚点', findNode(views.ReportView(), n => n.props['data-exp'] === 'report')],
+  ['合规导出锚点', findNode(views.ClientView(), n => n.props['data-exp'] === 'client')],
+  ['下载按钮', findNode(views.MorningView(), n => typeof n.type === 'function' && n.props.kind === 'morning')],
+  ['个股下载按钮', findNode(views.StockDetail(), n => typeof n.type === 'function' && n.props.kind === 'report')],
+]
+for (const [label, got] of spotChecks) {
+  if (got) console.log('✓ ' + label)
+  else { failed += 1; console.error('✗ ' + label + '：未渲染') }
+}
+
+if (failed > 0) {
+  console.error('\\n渲染冒烟失败：' + failed + ' 个视图抛错')
+  process.exit(1)
+}
+console.log('\\n渲染冒烟全部通过')
+`
+
+mkdirSync(TMP, { recursive: true })
+writeFileSync(join(TMP, 'react-stub.js'), STUB)
+writeFileSync(join(TMP, 'entry.mjs'), ENTRY)
+
+const result = await build({
+  entryPoints: [join(TMP, 'entry.mjs')],
+  outfile: join(TMP, 'bundle.mjs'),
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node20',
+  sourcemap: false,
+  minify: false,
+  logLevel: 'warning',
+  alias: { react: join(TMP, 'react-stub.js') },
+  external: ['@deepseek-ai/*'],
+})
+if (result.errors.length > 0) {
+  console.error('打包失败')
+  process.exit(1)
+}
+
+await import(pathToFileURL(join(TMP, 'bundle.mjs')).href)
+rmSync(TMP, { recursive: true, force: true })

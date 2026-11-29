@@ -25,6 +25,9 @@ export interface McpStatus {
   state: string
   reason?: string
   lastError?: string
+  /** state='reconnecting' 时是第几次。 */
+  attempt?: number
+  maxAttempts?: number
 }
 
 export interface McpServerView {
@@ -144,11 +147,19 @@ export function describeStatus(status: McpStatus | undefined): string {
   if (!status) return '未注册'
   if (status.state === 'ready' || status.state === 'connected') return '已连接'
   if (status.state === 'connecting') return '连接中'
+  // mcp-client 的重连是有限预算（默认 10 次、退避到 30s）。这里把第几次说出来，
+  // 面板上就不是一个静止的「连接中」，用户能看出它确实在动。
+  if (status.state === 'reconnecting') {
+    const attempt = status.attempt === undefined ? '' : `（第 ${status.attempt}${status.maxAttempts === undefined ? '' : `/${status.maxAttempts}`} 次）`
+    return `重连中${attempt}`
+  }
   if (status.state === 'disabled') return '已禁用'
   // 密钥还没绑时 mcp-client 不报错、只是等模板值，这个状态最该被翻译成人话。
   if (status.state === 'waiting-credentials' || status.state === 'waiting-credential') return '等待密钥'
   if (status.state === 'failed') {
     const detail = status.lastError ?? status.reason ?? '未知原因'
+    // gave-up 是重连预算用尽，不是配置错；这两种要给不同的下一步。
+    if (status.reason === 'gave-up') return `已停止重试：${detail}`
     if (/not configured|MissingTemplateValue/i.test(detail)) {
       return '鉴权失败：密钥未绑定'
     }

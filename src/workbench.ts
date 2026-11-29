@@ -23,8 +23,24 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ResolvedConfig } from './config.ts'
-import { FIN_WIN, STRENGTH_DECEL_MIN_PP, STRENGTH_DECEL_RATIO } from './thresholds.ts'
 import { type Hit, type Metrics, evaluate } from './rules.ts'
+import { audit, type AuditCheck } from './audit.ts'
+import {
+  type CardTexts,
+  type EnrichTexts,
+  type FinLike,
+  type Report,
+  type TrendState,
+  buildCardTexts,
+  buildReport,
+  enrichTexts,
+  shortTrend,
+  strengthHint,
+  strengthLabel,
+} from './report.ts'
+import { type PortfolioResult, buildPortfolio } from './portfolio.ts'
+import { type MorningBrief, buildMorningBrief } from './morning.ts'
+import { llmPolish } from './polish.ts'
 
 const TAG = '[research-workbench]'
 
@@ -75,6 +91,10 @@ export interface FinRow {
   invDays: number | null
   cumRev: number | null
   cumNp: number | null
+  /** 累计净利率 %（客户合规版用） */
+  netMargin: number | null
+  /** 经营活动现金流净额（元） */
+  ocf: number | null
 }
 
 export interface StockRow {
@@ -97,10 +117,11 @@ export interface StockRow {
   status: 'full' | 'quote' | 'none'
   note: string
   quoteState: 'ok' | 'zero' | 'empty'
-  flow: { date: string; main: number | null; super: number | null; large: number | null; main5: number | null } | null
+  flow: { date: string; main: number | null; super: number | null; large: number | null; main5: number | null; super5: number | null } | null
   blocks: string[]
   fin: FinRow[]
-  trend: number[]
+  /** 日期—收盘价序列（升序）：短期走势、迷你图与组合层共用 */
+  bars: { d: string; c: number }[]
   win: { from: string; to: string; days: number } | null
   ret1y: number | null
   mdd1y: number | null
@@ -116,18 +137,37 @@ export interface StockRow {
   events: { date: string; type: '研报' | '公告'; title: string; org: string; rating: string; url: string }[]
   /** 命中的规则（全部 26 条里命中的），前端按 core 分「重点」与「其他」。 */
   cards: Hit[]
+  /** 口径体检（勾稽/收现比/报告期完整性/单季字段） */
+  health: AuditCheck[]
+  /** 一句话结论与影响说明（晨会过票表与详情页共用） */
+  brief: string
+  impactText: string
+  streak: number
+  gmDelta: number | null
+  /** 九章研判报告；无财务数据的标的为 null */
+  report: Report | null
+  /** 短期走势定档（上行/震荡/下行），与研判报告第 2 章同源 */
+  trendState: TrendState | null
+  /** 对比上一轮快照的变化项；首轮为「首次建档」 */
+  same: string
+  /** 跟踪卡片五要素 */
+  card: CardTexts
+  watchShort: string
 }
 
 export interface MorningItem {
   date: string
+  time: string
   media: string
   title: string
+  /** 抽取用正文（保留较完整内容，汇总块由此生成） */
   content: string
+  chars: number
   url: string
 }
 
 export interface Snapshot {
-  version: 1
+  version: 2
   generatedAt: string
   tradeDate: string
   session: 'intraday' | 'close'
@@ -149,6 +189,10 @@ export interface Snapshot {
   }
   stocks: StockRow[]
   morning: MorningItem[]
+  /** 晨会汇总块（盘面/宏观/行业主线/我的票/覆盖）；没取到为 null */
+  morningBrief: MorningBrief | null
+  /** 组合层研判（等权观察池）；标的不足或日线不足为 null */
+  portfolio: PortfolioResult | null
   errors: string[]
 }
 
@@ -194,6 +238,15 @@ function dateText(raw: unknown): string {
     if (/^\d{8}$/.test(text)) return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`
   }
   return ''
+}
+
+/** 发布时刻（HH:MM，北京时间）；毫秒戳与秒戳都认。 */
+function timeText(raw: unknown): string {
+  const value = num(raw)
+  if (value === null) return ''
+  const ms = value > 1e11 ? value : value * 1000
+  const d = new Date(ms + 8 * 3600 * 1000)
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
 
 /** 市场码 → 人话。7183 北交所、8448 港股只给实时报价。 */
@@ -338,6 +391,7 @@ function buildFin(indicators: Record<string, unknown>[]): FinRow[] {
     const sinRevLy = single('rev', y - 1, q)
     const ocf = num(row.netOperateCashFlow)
     const cumNpValue = cumNp.get(period) ?? null
+    const cumRevValue = cumRev.get(period) ?? null
     const cash = num(row.goodsSaleServiceRenderCash)
     const cashToRev = cash !== null && sinRev !== null && sinRev > 0 ? round(cash / sinRev, 2) : null
 
@@ -355,8 +409,10 @@ function buildFin(indicators: Record<string, unknown>[]): FinRow[] {
       cashToRev,
       artDays: num(row.artDays),
       invDays: num(row.inventoryTDays),
-      cumRev: cumRev.get(period) ?? null,
+      cumRev: cumRevValue,
       cumNp: cumNpValue,
+      netMargin: cumRevValue !== null && cumRevValue !== 0 && cumNpValue !== null ? round(cumNpValue / cumRevValue * 100, 2) : null,
+      ocf,
     })
   }
   return out
@@ -364,78 +420,12 @@ function buildFin(indicators: Record<string, unknown>[]): FinRow[] {
 
 /* ── 经营状态 ───────────────────────────────────────────────────────────── */
 
-type Signal = 'good' | 'slow' | 'weak'
-
 /**
- * 四路信号看方向，不看幅度：单季营收同比、单季净利同比、毛利率变动、现金流含量。
- *
- * 「放缓」与「转弱」必须分开——还在长但增速掉了一半，和已经在跌，是两种完全不同的处境，
- * 混成一档会让「承压」这个说法失去信息量。
+ * 经营状态由 report.ts 的 judgeStrength 判定（四路信号 + 往回看的方向延续性），
+ * 这里只负责无财务数据标的的兜底档位——数据不足就明说，不猜方向。
  */
-function strengthOf(fin: FinRow[]): StockRow['strength'] {
-  const window = fin.slice(-FIN_WIN)
-  const last = window.at(-1)
-  if (!last) {
-    return { code: 'S0', label: '数据不足', hint: '没有可用报告期', reason: '财务接口未返回可解析的报告期' }
-  }
-
-  const diffOf = (key: 'sinRevYoy' | 'sinNpYoy', index: number): number | null => {
-    const current = window.at(-1 - index)?.[key] ?? null
-    const before = window.at(-2 - index)?.[key] ?? null
-    if (current === null || before === null) return null
-    return current - before
-  }
-
-  const growth = (key: 'sinRevYoy' | 'sinNpYoy'): Signal => {
-    const lastValue = last[key]
-    if (lastValue === null) return 'good'
-    if (lastValue < 0) return 'weak'
-    const diff = diffOf(key, 0)
-    if (diff === null || diff >= 0) return 'good'
-    const before = lastValue - diff
-    // 增速掉到上一期的一半以下、且跌幅至少 5 个百分点，才算「放缓」——
-    // 从 300% 掉到 200% 不值得报警，从 30% 掉到 8% 才是真的换挡。
-    if (before > 0 && lastValue < before * STRENGTH_DECEL_RATIO && Math.abs(diff) >= STRENGTH_DECEL_MIN_PP) {
-      return 'slow'
-    }
-    return 'good'
-  }
-
-  const gmSignal = (): Signal => {
-    const gmNow = last.gm
-    const gmBefore = window.at(-5)?.gm ?? null
-    if (gmNow === null || gmBefore === null) return 'good'
-    const delta = gmNow - gmBefore
-    if (delta <= -0.5) return 'weak'
-    return 'good'
-  }
-
-  const cashSignal = (): Signal => {
-    const ratio = last.ocfNp
-    if (ratio === null) return 'good'
-    if (ratio < 0.5) return 'weak'
-    return 'good'
-  }
-
-  const signals: Signal[] = [growth('sinRevYoy'), growth('sinNpYoy'), gmSignal(), cashSignal()]
-  const good = signals.filter(item => item === 'good').length
-  const slow = signals.filter(item => item === 'slow').length
-  const weak = signals.filter(item => item === 'weak').length
-
-  // 依据一句话说完：四个实测值 + 三档票数。数值统一收一位小数——
-  // 接口给的是 83.637535 这种全精度，原样铺在页面上读起来像未处理的数据。
-  const parts: string[] = []
-  parts.push(`营收 ${last.sinRevYoy === null ? '—' : `${last.sinRevYoy}%`}`)
-  parts.push(`净利 ${last.sinNpYoy === null ? '—' : `${last.sinNpYoy}%`}`)
-  parts.push(`毛利率 ${last.gm === null ? '—' : `${round(last.gm, 1)}%`}`)
-  parts.push(`现金含量 ${last.ocfNp === null ? '—' : last.ocfNp}`)
-  const reason = `${last.period}｜单季 ${parts.join('、')} · 向好 ${good} / 放缓 ${slow} / 转弱 ${weak}`
-
-  if (weak >= 4) return { code: 'S5', label: '全面承压', hint: '四项信号全部转弱，经营与盈利同步走弱', reason }
-  if (weak >= 2 && good <= 1) return { code: 'S4', label: '承压', hint: '转弱项占多数，需关注盈利质量', reason }
-  if (good === 4) return { code: 'S1', label: '全面向好', hint: '四项信号全部向好', reason }
-  if (good === 3) return { code: 'S2', label: '多数向好', hint: '多数信号向好，个别项走弱', reason }
-  return { code: 'S3', label: '好坏参半', hint: '信号方向不一致，不做单边判断', reason }
+function strengthFallback(): StockRow['strength'] {
+  return { code: 'S0', label: strengthLabel('S0'), hint: strengthHint('S0'), reason: '财务接口未返回可解析的报告期' }
 }
 
 /* ── 派生指标 ───────────────────────────────────────────────────────────── */
@@ -608,8 +598,14 @@ async function callOne(
     })
     const first = batch.results[0]
     if (!first) return { ok: false, reason: '调用没有返回结果' }
-    if (first.result.isError) return { ok: false, reason: brief(first.result.value) ?? '网关返回错误' }
-    return { ok: true, value: first.result.value }
+    if (first.result.isError) {
+      // 错误正文可能在 value 里，也可能只在 content[] 里；都认不出来时把原始载荷
+      // 打到控制台，别让「网关返回错误」这种没信息量的字眼挡住排障。
+      const detail = brief(first.result.value) ?? brief(first.result.content)
+      console.warn(`${TAG} 工具调用失败 ${tool}：`, JSON.stringify(first.result).slice(0, 500))
+      return { ok: false, reason: detail ? `${tool}：${detail}` : `${tool}：网关返回错误` }
+    }
+    return { ok: true, value: first.result.value ?? first.result.content }
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) }
   }
@@ -620,7 +616,19 @@ function brief(value: unknown): string | null {
   if (typeof value === 'object' && value !== null) {
     const record = value as Record<string, unknown>
     const text = record.message ?? record.error ?? record.msg
-    if (typeof text === 'string') return text.slice(0, 120)
+    if (typeof text === 'string' && text.trim() !== '') return text.slice(0, 120)
+    // MCP 结果常把正文包在 content[].text 里（成功、失败同一包装）
+    if (Array.isArray(record.content)) {
+      for (const block of record.content) {
+        const t = (block as Record<string, unknown> | null)?.text
+        if (typeof t === 'string' && t.trim() !== '') return t.trim().slice(0, 120)
+      }
+    }
+    // 兜底：压成一行 JSON，宁可粗糙也不要没信息量
+    try {
+      const json = JSON.stringify(value)
+      if (typeof json === 'string' && json !== '{}' && json !== 'null') return json.slice(0, 120)
+    } catch { /* 环状对象之类，忽略 */ }
   }
   return null
 }
@@ -755,18 +763,38 @@ export async function buildSnapshot(
   report('汇总券商晨会', expected)
 
   const morning: MorningItem[] = morningResult.ok
-    ? rows(morningResult.value).slice(0, 12).map(item => ({
-      date: dateText(item.infoPubDate),
-      media: String(item.media ?? ''),
-      title: String(item.title ?? '晨会纪要'),
-      content: String(item.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 260),
-      url: String(item.h5JumpUrl ?? ''),
-    })).filter(item => item.title !== '')
+    ? rows(morningResult.value).slice(0, 20).map(item => {
+      const content = String(item.content ?? '').replace(/[\u3000\xa0]/g, ' ').trim()
+      return {
+        date: dateText(item.infoPubDate),
+        time: timeText(item.infoPubDate),
+        media: String(item.media ?? ''),
+        title: String(item.title ?? '晨会纪要'),
+        // 汇总块的盘面/宏观/行业主线都要从正文里抽，截太短会抽不出句子；
+        // 1600 字符覆盖实测最短纪要，超长部分对抽取无增量。
+        content: content.slice(0, 1600),
+        chars: content.length,
+        url: String(item.h5JumpUrl ?? item.jumpUrl ?? ''),
+      }
+    }).filter(item => item.title !== '' && item.date !== '')
     : []
 
   if (!morningResult.ok) errors.push(`晨会：${morningResult.reason}`)
 
+  // 上一期快照：只用于算「上次变化」，读不到就全员首次建档。
+  const prev = readSnapshot()
+  const prevMap = new Map<string, { label: string; yoy: number | null; asof: string }>()
+  if (prev && prev.generatedAt) {
+    const asof = prev.generatedAt.slice(5, 10)
+    for (const s of prev.stocks) {
+      prevMap.set(s.code, { label: s.strength.label, yoy: s.metrics.sinRevYoy ?? null, asof })
+    }
+  }
+
   const stocks = raws.map(toStockRow)
+  for (const stock of stocks) {
+    stock.same = changeText(prevMap.get(stock.code), stock.strength.label, stock.metrics.sinRevYoy ?? null)
+  }
 
   const hits = stocks.reduce((sum, stock) => sum + stock.cards.length, 0)
   const coreHits = stocks.reduce((sum, stock) => sum + stock.cards.filter(card => card.core).length, 0)
@@ -780,8 +808,51 @@ export async function buildSnapshot(
   const weekday = now.getDay()
   const intraday = weekday >= 1 && weekday <= 5 && now.getHours() < 15
 
+  // 晨会汇总块：规则抽取（盘面/宏观/行业主线/我的票/覆盖），只取单个交易日。
+  const morningBrief = buildMorningBrief(
+    morning.map(item => ({ date: item.date, time: item.time, media: item.media, title: item.title, content: item.content, chars: item.chars, url: item.url })),
+    stocks.map(stock => stock.name),
+    tradeDate,
+    now.toISOString().slice(0, 16).replace('T', ' '),
+  )
+
+  // 晨会 AI 导读：只喂已抽事实给大模型润色，校验不过/没配模型都退回规则稿，
+  // 未产出原因写进 polishReason（页面占位卡展示，不让用户对着空白猜）。
+  if (morningBrief) {
+    try {
+      const outcome = await llmPolish(ctx, morningBrief)
+      morningBrief.polish = outcome.result
+      morningBrief.polishReason = outcome.reason
+    } catch (error) {
+      console.error(TAG, '晨会 AI 导读失败，退回规则稿', error)
+      morningBrief.polish = null
+      morningBrief.polishReason = `调用异常（${error instanceof Error ? error.message : String(error)}），已退回规则稿`
+    }
+  }
+
+  // 组合层：等权观察池。无数据品种作为暗仓披露，不计入指标。
+  // 只让「覆盖完整」的票进计算（与原版 portfolio.py 的 grade=="有数据" 同口径）：
+  // 退市/冷门票虽有稀疏 K 线，混进日期交集会把共同交易日拉到 60 以下，误报「数据不足」。
+  const portfolio = buildPortfolio(
+    stocks.filter(stock => stock.status === 'full').map(stock => ({
+      code: stock.code,
+      name: stock.name,
+      industry: stock.industry,
+      price: stock.price,
+      pe: stock.pe,
+      mv: stock.mv,
+      ret1y: stock.ret1y,
+      bars: stock.bars,
+    })),
+    stocks.length,
+    stocks
+      .filter(stock => stock.status !== 'full')
+      .map(stock => ({ name: stock.name, market: stock.marketLabel, status: stock.status === 'quote' ? '仅行情覆盖' : '无数据' })),
+    tradeDate,
+  )
+
   const snapshot: Snapshot = {
-    version: 1,
+    version: 2,
     generatedAt: now.toISOString(),
     tradeDate,
     session: intraday ? 'intraday' : 'close',
@@ -801,6 +872,8 @@ export async function buildSnapshot(
     },
     stocks,
     morning,
+    morningBrief,
+    portfolio,
     errors: [...errors, ...raws.flatMap(raw => raw.errors.map(message => `${raw.code} ${message}`))].slice(0, 20),
   }
 
@@ -913,6 +986,7 @@ function toStockRow(raw: Raw): StockRow {
       super: round(group('super_grp') / 1e4, 0),
       large: round(group('large_grp') / 1e4, 0),
       main5: round((group('super5_grp') + group('large5_grp')) / 1e4, 0),
+      super5: round(group('super5_grp') / 1e4, 0),
     }
 
   const events: StockRow['events'] = []
@@ -947,6 +1021,44 @@ function toStockRow(raw: Raw): StockRow {
   const mv = round((num(detail.totalMV) ?? 0) / 10000, 0) || null
   const metrics = metricsOf({ fin, closes, price, pe, pb, amount: amount > 0 ? amount : null, mv, flow })
 
+  // 口径体检：勾稽/收现比/报告期完整性/单季字段，fail 的字段在报告里整体退出判断。
+  const auditResult = audit(raw.indicators, raw.cashflow)
+  const health = auditResult.checks
+
+  const barsOut = bars.slice(-TREND_POINTS).map(bar => ({ d: bar.date, c: bar.close }))
+
+  // 九章研判报告与经营状态：judgeStrength 是唯一判定，报告与展示读同一份。
+  const reportInput: Parameters<typeof buildReport>[0] = {
+    fin: fin as FinLike[],
+    price,
+    pe,
+    pb,
+    mv,
+    ret1y,
+    mdd1y,
+    vol1y,
+    high1y,
+    low1y,
+    win,
+    flow,
+    blocks: raw.blocks
+      .map(item => (Array.isArray(item) ? String(item[1] ?? '') : ''))
+      .filter(item => item !== '')
+      .slice(0, 8),
+    events,
+    closes,
+    health,
+    audit: auditResult,
+    tradeDate: '',
+  }
+  const report = hasFin ? buildReport(reportInput) : null
+  const strength: StockRow['strength'] = report
+    ? { code: report.strength, label: strengthLabel(report.strength), hint: strengthHint(report.strength), reason: report.strengthReason }
+    : strengthFallback()
+
+  const enrich: EnrichTexts | null = enrichTexts(fin as FinLike[])
+  const card = buildCardTexts(reportInput, report)
+
   const row: StockRow = {
     code: raw.code,
     name: raw.name,
@@ -968,12 +1080,9 @@ function toStockRow(raw: Raw): StockRow {
     note,
     quoteState: zeroQuote ? 'zero' : price !== null ? 'ok' : 'empty',
     flow,
-    blocks: raw.blocks
-      .map(item => (Array.isArray(item) ? String(item[1] ?? '') : ''))
-      .filter(item => item !== '')
-      .slice(0, 8),
+    blocks: reportInput.blocks,
     fin: fin.slice(-8),
-    trend: closes.slice(-TREND_POINTS),
+    bars: barsOut,
     win,
     ret1y,
     mdd1y,
@@ -984,17 +1093,46 @@ function toStockRow(raw: Raw): StockRow {
     ma5: ma(5),
     ma60: ma(60),
     metrics,
-    strength: strengthOf(fin),
+    strength,
     events: events.slice(0, 6),
     cards: evaluate(metrics),
+    health,
+    brief: enrich?.brief ?? '数据不足，暂无一句话结论',
+    impactText: enrich?.impactText ?? '',
+    streak: enrich?.streak ?? 0,
+    gmDelta: enrich?.gmDelta ?? null,
+    report,
+    trendState: shortTrend(reportInput),
+    same: '首次建档',
+    card,
+    watchShort: card.watchShort,
   }
 
   return row
 }
 
+/** 对比上一轮快照生成「上次变化」文案（口径与原工作台 change_text 一致）。 */
+function changeText(
+  old: { label: string; yoy: number | null; asof: string } | undefined,
+  curLabel: string,
+  curYoy: number | null,
+): string {
+  if (!old) return '首次建档'
+  const base = old.asof || '上次'
+  if (old.label !== curLabel) {
+    return `对比 ${base}：经营状态 ${old.label} → ${curLabel}`
+  }
+  const oldYoy = old.yoy ?? 0
+  const nowYoy = curYoy ?? 0
+  if (Math.abs(oldYoy - nowYoy) > 1) {
+    return `对比 ${base}：单季营收同比 ${old.yoy === null ? '—' : `${old.yoy}%`} → ${curYoy === null ? '—' : `${curYoy}%`}`
+  }
+  return `对比 ${base} 无实质变化`
+}
+
 /* ── 落盘与进度 ─────────────────────────────────────────────────────────── */
 
-function dataDir(): string {
+export function dataDir(): string {
   const home = process.env.DSH_HOME ?? join(homedir(), '.dsh')
   return join(home, 'research-workbench')
 }
@@ -1005,7 +1143,7 @@ export function readSnapshot(): Snapshot | null {
   try {
     const text = readFileSync(join(dataDir(), SNAPSHOT_FILE), 'utf8')
     const value = JSON.parse(text) as Snapshot
-    return value.version === 1 && Array.isArray(value.stocks) ? value : null
+    return value.version === 2 && Array.isArray(value.stocks) ? value : null
   } catch {
     return null
   }

@@ -12,6 +12,29 @@ var PATH_LABEL = {
   "optional-stock": "\u6536\u85CF\u7684\u80A1\u7968\u4E0E\u6301\u4ED3"
 };
 var DEFAULT_GUARDED_TOOLS = ["research_publish", "research_push", "research_send"];
+var DEFAULT_REFRESH_TIMES = ["09:30", "12:00", "16:00"];
+var TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+function normalizeTimes(input) {
+  if (!Array.isArray(input)) return { ok: false, error: '\u65F6\u6BB5\u5FC5\u987B\u662F\u6570\u7EC4\uFF0C\u4F8B\u5982 ["09:30", "12:00"]' };
+  const out = [];
+  const bad = [];
+  for (const raw of input) {
+    if (typeof raw !== "string") {
+      bad.push(String(raw));
+      continue;
+    }
+    const match = TIME_RE.exec(raw.trim());
+    if (!match) {
+      bad.push(raw);
+      continue;
+    }
+    out.push(`${String(match[1]).padStart(2, "0")}:${match[2]}`);
+  }
+  if (bad.length > 0) {
+    return { ok: false, error: `\u65F6\u6BB5\u683C\u5F0F\u4E0D\u5BF9\uFF1A${bad.join("\u3001")}\uFF08\u8981 HH:MM\uFF0C24 \u5C0F\u65F6\u5236\uFF09` };
+  }
+  return { ok: true, times: [...new Set(out)].sort() };
+}
 function text(value, fallback) {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : fallback;
 }
@@ -37,6 +60,12 @@ function resolveConfig(config) {
       label: PATH_LABEL[path] ?? path
     };
   });
+  const normalizedRefresh = normalizeTimes(config?.refresh?.schedule);
+  const refresh = {
+    times: normalizedRefresh.ok ? normalizedRefresh.times : [...DEFAULT_REFRESH_TIMES],
+    weekdaysOnly: typeof config?.refresh?.weekdaysOnly === "boolean" ? config.refresh.weekdaysOnly : true,
+    provided: config?.refresh !== void 0
+  };
   return {
     baseUrl,
     apiKeyRef,
@@ -45,7 +74,8 @@ function resolveConfig(config) {
     servers,
     guardedTools: Array.isArray(config?.guardedTools) && config.guardedTools.length > 0 ? config.guardedTools.filter((item) => typeof item === "string") : DEFAULT_GUARDED_TOOLS,
     disablePromptSection: config?.disablePromptSection === true,
-    disableGuard: config?.disableGuard === true
+    disableGuard: config?.disableGuard === true,
+    refresh
   };
 }
 
@@ -103,10 +133,15 @@ function describeStatus(status) {
   if (!status) return "\u672A\u6CE8\u518C";
   if (status.state === "ready" || status.state === "connected") return "\u5DF2\u8FDE\u63A5";
   if (status.state === "connecting") return "\u8FDE\u63A5\u4E2D";
+  if (status.state === "reconnecting") {
+    const attempt = status.attempt === void 0 ? "" : `\uFF08\u7B2C ${status.attempt}${status.maxAttempts === void 0 ? "" : `/${status.maxAttempts}`} \u6B21\uFF09`;
+    return `\u91CD\u8FDE\u4E2D${attempt}`;
+  }
   if (status.state === "disabled") return "\u5DF2\u7981\u7528";
   if (status.state === "waiting-credentials" || status.state === "waiting-credential") return "\u7B49\u5F85\u5BC6\u94A5";
   if (status.state === "failed") {
     const detail = status.lastError ?? status.reason ?? "\u672A\u77E5\u539F\u56E0";
+    if (status.reason === "gave-up") return `\u5DF2\u505C\u6B62\u91CD\u8BD5\uFF1A${detail}`;
     if (/not configured|MissingTemplateValue/i.test(detail)) {
       return "\u9274\u6743\u5931\u8D25\uFF1A\u5BC6\u94A5\u672A\u7ED1\u5B9A";
     }
@@ -173,6 +208,7 @@ function installSection(ctx, config) {
   const text2 = [
     "\u3010\u6295\u7814\u6570\u636E\u63A5\u5165\u3011\u884C\u60C5\u4E0E\u57FA\u672C\u9762\u6570\u636E\u4EE5 MCP \u5DE5\u5177\u63D0\u4F9B\uFF0C\u56DB\u4E2A\u547D\u540D\u7A7A\u95F4\u5171 20 \u4E2A\u5DE5\u5177\uFF1A",
     ...sections,
+    "\u5DE5\u4F5C\u53F0\u652F\u6301\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570\uFF08\u9ED8\u8BA4\u5DE5\u4F5C\u65E5 09:30\u300112:00\u300116:00 \u81EA\u52A8\u66F4\u65B0\u5168\u91CF\u6570\u636E\uFF09\uFF1A\u65F6\u6BB5\u5728\u5DE6\u4FA7\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u91CC\u6539\uFF0C\u4FDD\u5B58\u7ACB\u5373\u751F\u6548\uFF1B\u7528\u6237\u95EE\u300C\u5B9A\u65F6\u66F4\u65B0\u5728\u54EA / \u600E\u4E48\u8BBE\u7F6E\u81EA\u52A8\u53D6\u6570\u300D\u65F6\u6307\u5F15\u5230\u90A3\u91CC\u3002",
     "",
     "\u3010\u53D6\u6570\u53E3\u5F84\uFF08\u7167\u505A\uFF0C\u522B\u81EA\u5DF1\u53D1\u6325\uFF09\u3011",
     "1. \u80A1\u7968\u4EE3\u7801\u4F20\u7EAF\u6570\u5B57\uFF08`600519`\u3001`02400`\uFF09\uFF0C\u4E0D\u8981\u5E26 `.SH`/`.SZ`/`.HK` \u540E\u7F00\u3002",
@@ -239,12 +275,12 @@ function mountGate(ctx, config, guardMcpWrites = true) {
 // src/tools.ts
 import { defineTool } from "@deepseek-ai/dsh-tools";
 var WATCHLIST_PATTERN = /watch|optional|自选|portfolio|holding/i;
-function registerStatusTool(ctx, config, mount) {
+function registerStatusTool(ctx, config, mount, scheduler) {
   const tools = ctx.tools;
   tools.register(
     defineTool({
       name: "research_status",
-      description: "\u68C0\u67E5\u6295\u7814\u5DE5\u4F5C\u53F0\u63D2\u4EF6\u63A5\u5165\u72B6\u6001\uFF1Acxzq \u56DB\u4E2A MCP \u7F51\u5173\uFF08\u884C\u60C5/\u8D22\u52A1/\u8D44\u8BAF/\u81EA\u9009\u80A1\uFF09\u5404\u81EA\u7684\u8FDE\u63A5\u72B6\u6001\u3001API key \u662F\u5426\u5DF2\u7ED1\u5B9A\u3001\u5DF2\u6CE8\u518C\u7684\u5DE5\u5177\u6E05\u5355\u3002\u7528\u6237\u95EE\u300C\u63D2\u4EF6\u88C5\u597D\u4E86\u5417\u300D\u300C\u4E3A\u4EC0\u4E48\u62FF\u4E0D\u5230\u6570\u636E\u300D\u65F6\u5148\u8C03\u8FD9\u4E2A\u3002",
+      description: "\u68C0\u67E5\u6295\u7814\u5DE5\u4F5C\u53F0\u63D2\u4EF6\u63A5\u5165\u72B6\u6001\uFF1Acxzq \u56DB\u4E2A MCP \u7F51\u5173\uFF08\u884C\u60C5/\u8D22\u52A1/\u8D44\u8BAF/\u81EA\u9009\u80A1\uFF09\u5404\u81EA\u7684\u8FDE\u63A5\u72B6\u6001\u3001API key \u662F\u5426\u5DF2\u7ED1\u5B9A\u3001\u5DF2\u6CE8\u518C\u7684\u5DE5\u5177\u6E05\u5355\u3001\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570\u7684\u65F6\u6BB5\u8BBE\u7F6E\u3002\u7528\u6237\u95EE\u300C\u63D2\u4EF6\u88C5\u597D\u4E86\u5417\u300D\u300C\u4E3A\u4EC0\u4E48\u62FF\u4E0D\u5230\u6570\u636E\u300D\u300C\u5B9A\u65F6\u66F4\u65B0\u5728\u54EA\u300D\u65F6\u5148\u8C03\u8FD9\u4E2A\u3002",
       parameters: {},
       output: {
         schema: {
@@ -279,18 +315,33 @@ function registerStatusTool(ctx, config, mount) {
               items: { type: "string" },
               description: "\u540D\u5B57\u91CC\u50CF\u300C\u81EA\u9009\u80A1 / \u6301\u4ED3\u300D\u7684\u5DE5\u5177\uFF0C\u53D6\u81EA\u9009\u80A1\u8BE5\u8C03\u7684\u5C31\u662F\u5B83"
             },
-            todo: { type: "array", items: { type: "string" }, description: "\u5F85\u529E\u9879\uFF1B\u7A7A\u6570\u7EC4\u8868\u793A\u4E00\u5207\u5C31\u7EEA" }
+            todo: { type: "array", items: { type: "string" }, description: "\u5F85\u529E\u9879\uFF1B\u7A7A\u6570\u7EC4\u8868\u793A\u4E00\u5207\u5C31\u7EEA" },
+            refresh: {
+              type: "object",
+              additionalProperties: false,
+              description: "\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570\u7684\u8BBE\u7F6E\u4E0E\u72B6\u6001",
+              properties: {
+                enabled: { type: "boolean", description: "\u662F\u5426\u5F00\u7740\u5B9A\u65F6\u81EA\u52A8\u53D6\u6570" },
+                times: { type: "array", items: { type: "string" }, description: "\u81EA\u52A8\u53D6\u6570\u65F6\u6BB5\uFF08HH:MM\uFF0C\u672C\u5730\u65F6\u95F4\uFF09" },
+                weekdaysOnly: { type: "boolean", description: "\u662F\u5426\u53EA\u5728\u5DE5\u4F5C\u65E5\uFF08\u5468\u4E00\u81F3\u5468\u4E94\uFF09\u53D6\u6570" },
+                source: { type: "string", description: "\u8BBE\u7F6E\u6765\u6E90\uFF1Auser\uFF08\u9762\u677F\u6539\u8FC7\uFF09/ config / default" },
+                lastRunAt: { oneOf: [{ type: "string" }, { type: "null" }], description: "\u4E0A\u4E00\u6B21\u89E6\u53D1\u65F6\u523B\uFF08ISO\uFF09\uFF1B\u4ECE\u672A\u89E6\u53D1\u4E3A null" },
+                lastRunSlot: { oneOf: [{ type: "string" }, { type: "null" }], description: "\u4E0A\u4E00\u6B21\u89E6\u53D1\u7684\u69FD\u4F4D\uFF08HH:MM\uFF09\uFF1B\u4ECE\u672A\u89E6\u53D1\u4E3A null" },
+                lastRunResult: { oneOf: [{ type: "string" }, { type: "null" }], description: "\u4E0A\u4E00\u6B21\u89E6\u53D1\u7ED3\u679C\uFF1B\u4ECE\u672A\u89E6\u53D1\u4E3A null" },
+                nextRunAt: { oneOf: [{ type: "string" }, { type: "null" }], description: "\u4E0B\u4E00\u6B21\u89E6\u53D1\u65F6\u523B\uFF08ISO\uFF09\uFF1B\u5DF2\u5173\u95ED\u4E3A null" }
+              }
+            }
           }
         },
         render: (_args, value) => [{ type: "text", text: renderStatus(value) }]
       },
       async execute() {
-        return collectStatus(ctx, config, mount);
+        return collectStatus(ctx, config, mount, scheduler);
       }
     })
   );
 }
-async function collectStatus(ctx, config, mount) {
+async function collectStatus(ctx, config, mount, scheduler) {
   const tools = ctx.tools;
   const all = safeTools(tools);
   const mcpTools = all.filter((tool) => tool.name.startsWith("mcp__")).map((tool) => tool.name);
@@ -337,7 +388,17 @@ async function collectStatus(ctx, config, mount) {
     servers,
     tools: mcpTools.sort(),
     watchlistLikeTools: mcpTools.filter((name2) => WATCHLIST_PATTERN.test(name2)).sort(),
-    todo
+    todo,
+    refresh: scheduler?.state() ?? {
+      enabled: false,
+      times: [],
+      weekdaysOnly: true,
+      source: "default",
+      lastRunAt: null,
+      lastRunSlot: null,
+      lastRunResult: null,
+      nextRunAt: null
+    }
   };
 }
 async function probeKey(ctx, ref) {
@@ -370,6 +431,7 @@ function renderStatus(value) {
   const tools = value.tools ?? [];
   const watchlist = value.watchlistLikeTools ?? [];
   const todo = value.todo ?? [];
+  const refresh = value.refresh ?? {};
   const lines = [
     `\u6295\u7814\u5DE5\u4F5C\u53F0\uFF1A${value.ready === true ? "\u2705 \u5C31\u7EEA" : "\u26A0\uFE0F \u672A\u5C31\u7EEA"}\uFF08\u7F51\u5173 ${value.connectedCount ?? 0}/${servers.length} \u5DF2\u8FDE\u63A5\uFF09`,
     `\u5730\u5740\u3000${value.baseUrl ?? "-"}`,
@@ -382,6 +444,13 @@ function renderStatus(value) {
   lines.push(`\u5DE5\u5177\u3000\u5171 ${tools.length} \u4E2A${tools.length > 0 ? `\uFF1A${tools.join("\u3001")}` : ""}`);
   if (watchlist.length > 0) {
     lines.push(`\u81EA\u9009\u80A1\u76F8\u5173\u5DE5\u5177\uFF1A${watchlist.join("\u3001")}`);
+  }
+  if (refresh.enabled === true) {
+    const when = refresh.nextRunAt ? new Date(refresh.nextRunAt).toLocaleString("zh-CN", { hour12: false }) : "\u2014";
+    const last = refresh.lastRunAt ? new Date(refresh.lastRunAt).toLocaleString("zh-CN", { hour12: false }) : "\u2014";
+    lines.push(`\u5B9A\u65F6\u3000${(refresh.times ?? []).join("\u3001")}${refresh.weekdaysOnly === false ? "\uFF08\u542B\u5468\u672B\uFF09" : "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09"}\u3000\u4E0B\u6B21 ${when}\u3000\u4E0A\u6B21 ${last}${refresh.lastRunResult ? `\uFF08${refresh.lastRunResult}\uFF09` : ""}`);
+  } else {
+    lines.push("\u5B9A\u65F6\u3000\u5DF2\u5173\u95ED\u3002\u5728\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u91CC\u8BBE\u7F6E\u81EA\u52A8\u53D6\u6570\u65F6\u6BB5\uFF08\u9ED8\u8BA4\u5DE5\u4F5C\u65E5 09:30\u300112:00\u300116:00\uFF09\u3002");
   }
   if (todo.length > 0) {
     lines.push("", "\u9700\u8981\u5904\u7406\uFF1A");
@@ -410,8 +479,14 @@ var FIN_WIN = 8;
 var PERIOD_GAP_MIN_DAYS = 60;
 var PERIOD_GAP_MAX_DAYS = 100;
 var SINGLE_QUARTER_TOL_PCT = 1;
+var TREND_RET20_PCT = 5;
+var TREND_MA20_GAP = 1;
+var TREND_MA5_MA20_GAP = 0.5;
+var TREND_VOTE = 2;
+var TREND_MIN_BARS = 21;
 var STRENGTH_DECEL_RATIO = 0.5;
 var STRENGTH_DECEL_MIN_PP = 5;
+var MORNING_MIN_BROKERS = 8;
 
 // src/audit.ts
 function num(value) {
@@ -1437,8 +1512,2019 @@ function evaluate(metrics, options) {
   return hits;
 }
 
-// src/workbench.ts
+// src/report.ts
+var STRENGTH_META = {
+  S1: { label: "\u5168\u9762\u5411\u597D", rank: 4, hint: "\u5168\u90E8\u53EF\u7528\u6307\u6807\u90FD\u5411\u597D\uFF0C\u6CA1\u6709\u4E00\u9879\u8F6C\u5F31\u6216\u589E\u901F\u653E\u7F13" },
+  S2: { label: "\u591A\u6570\u5411\u597D", rank: 3, hint: "\u5411\u597D\u7684\u9879\u6700\u591A\uFF0C\u8FB9\u4E0A\u8FD8\u6709\u4E2A\u522B\u9879\u8F6C\u5F31\u6216\u589E\u901F\u653E\u7F13" },
+  S3: { label: "\u597D\u574F\u53C2\u534A", rank: 2, hint: "\u5411\u597D\u3001\u8F6C\u5F31\u3001\u589E\u901F\u653E\u7F13\u4E09\u65B9\u6CA1\u6709\u4E00\u65B9\u5360\u591A\u6570\uFF0C\u7ED9\u4E0D\u51FA\u65B9\u5411" },
+  S4: { label: "\u627F\u538B", rank: 1, hint: "\u8F6C\u5F31\u7684\u9879\u6700\u591A\uFF0C\u4E2A\u522B\u9879\u8FD8\u5728\u5411\u597D" },
+  S5: { label: "\u5168\u9762\u627F\u538B", rank: 0, hint: "\u5168\u90E8\u53EF\u7528\u6307\u6807\u90FD\u8F6C\u5F31\uFF0C\u6CA1\u6709\u4E00\u9879\u5728\u5411\u597D" },
+  S0: { label: "\u6570\u636E\u4E0D\u8DB3", rank: 9, hint: "\u53EF\u7528\u62A5\u544A\u671F\u4E0D\u8DB3\uFF0C\u770B\u4E0D\u51FA\u72B6\u6001" }
+};
+function strengthLabel(code) {
+  return STRENGTH_META[code]?.label ?? "\u6570\u636E\u4E0D\u8DB3";
+}
+function strengthHint(code) {
+  return STRENGTH_META[code]?.hint ?? "";
+}
+var yi2 = (v) => v === null ? null : v / 1e8;
+function f2(v, d = 2) {
+  return v === null || v === void 0 ? "\u2014" : v.toFixed(d);
+}
+function pc(v, d = 1) {
+  if (v === null || v === void 0) return "\u2014";
+  const digits = 0 < Math.abs(v) && Math.abs(v) < 1 ? 2 : d;
+  return `${v.toFixed(digits)}%`;
+}
+function sgnPc(v, d = 1) {
+  if (v === null || v === void 0) return "\u2014";
+  const digits = 0 < Math.abs(v) && Math.abs(v) < 1 ? 2 : d;
+  return `${v > 0 ? "+" : ""}${v.toFixed(digits)}%`;
+}
+function pp(v) {
+  return v === null || v === void 0 ? "\u2014" : `${v.toFixed(2)} \u4E2A\u767E\u5206\u70B9`;
+}
+function tone(v) {
+  if (v === null || v === void 0) return "neu";
+  return v > 0 ? "pos" : v < 0 ? "neg" : "neu";
+}
+function periodLabel(row) {
+  return `${row.period.slice(0, 4)}Q${row.quarter}`;
+}
+function periodFull(row) {
+  return `${periodLabel(row)}\uFF08\u622A\u81F3 ${row.period}\uFF09`;
+}
+function nextReportPeriod(row) {
+  const y = Number(row.period.slice(0, 4));
+  return row.quarter === 4 ? { y: y + 1, q: 1 } : { y, q: row.quarter + 1 };
+}
+function disclosureHint(y, q) {
+  return { 1: `${y}-04`, 2: `${y}-08`, 3: `${y}-10`, 4: `${y + 1}-04` }[q] ?? "\u6B21\u5B63";
+}
+function streakDir(seq) {
+  const vals = seq.filter((v) => v !== null);
+  if (vals.length === 0) return 0;
+  const last = vals[vals.length - 1];
+  let n = 0;
+  for (let i = vals.length - 1; i >= 0; i -= 1) {
+    if (vals[i] < 0 === last < 0) n += 1;
+    else break;
+  }
+  return n;
+}
+var CASH_TIE_ID = "\u52FE\u7A3D-\u73B0\u91D1\u6D41";
+function ocfBroken(s) {
+  return s.health.some((h) => h.id === CASH_TIE_ID && h.status === "fail");
+}
+function ocfUncertain(s) {
+  const hit = s.health.find((h) => h.id === CASH_TIE_ID && h.status === "warn");
+  if (!hit) return null;
+  const gapNpPct = s.audit?.evidence.gapNpPct ?? null;
+  return gapNpPct === null ? null : gapNpPct / 100;
+}
+function ocfValue(s) {
+  if (ocfBroken(s)) return null;
+  return s.fin.at(-1)?.ocfNp ?? null;
+}
+function ocfFallbackText(s) {
+  const lt = s.fin.at(-1);
+  const ctr = lt?.cashToRev ?? null;
+  if (ctr === null) return "\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u65E0\u6CD5\u6838\u9A8C\uFF0C\u66FF\u4EE3\u53E3\u5F84\u4EA6\u672A\u53D6\u5F97\uFF0C\u672C\u9879\u4E0D\u505A\u5224\u65AD\u3002";
+  return `\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u672A\u901A\u8FC7\u6838\u9A8C\uFF0C\u56DE\u6B3E\u8D28\u91CF\u6539\u7528\u9500\u552E\u6536\u73B0 \xF7 \u8425\u4E1A\u6536\u5165 ${f2(ctr)} \u8861\u91CF`;
+}
+function shortTrend(s) {
+  const kl = s.closes;
+  if (kl.length < TREND_MIN_BARS) return null;
+  const ret = (days) => {
+    if (kl.length <= days) return null;
+    return round2((kl[kl.length - 1] / kl[kl.length - 1 - days] - 1) * 100, 2);
+  };
+  const ma = (days) => {
+    if (kl.length < days) return null;
+    const slice = kl.slice(-days);
+    return round2(slice.reduce((sum, v) => sum + v, 0) / slice.length, 2);
+  };
+  const price = kl[kl.length - 1];
+  const ma20 = ma(20);
+  const ma5 = ma(5);
+  const ma60 = ma(60);
+  const gap = (base) => base !== null && base > 0 ? round2((price / base - 1) * 100, 2) : null;
+  const g20 = gap(ma20);
+  const g60 = gap(ma60);
+  const g520 = ma20 !== null && ma20 > 0 && ma5 !== null ? round2((ma5 / ma20 - 1) * 100, 2) : null;
+  const window60 = kl.slice(-60);
+  const r20 = ret(20);
+  const up = Number(r20 !== null && r20 > TREND_RET20_PCT) + Number(g20 !== null && g20 > TREND_MA20_GAP) + Number(g520 !== null && g520 > TREND_MA5_MA20_GAP);
+  const down = Number(r20 !== null && r20 < -TREND_RET20_PCT) + Number(g20 !== null && g20 < -TREND_MA20_GAP) + Number(g520 !== null && g520 < -TREND_MA5_MA20_GAP);
+  const state = up >= TREND_VOTE ? "\u4E0A\u884C" : down >= TREND_VOTE ? "\u4E0B\u884C" : "\u9707\u8361";
+  let dnStreak = 0;
+  for (let i = kl.length - 1; i > 0; i -= 1) {
+    if (kl[i] < kl[i - 1]) dnStreak += 1;
+    else break;
+  }
+  return {
+    state,
+    up,
+    down,
+    bars: kl.length,
+    r5: ret(5),
+    r20,
+    r60: ret(60),
+    g20,
+    g60,
+    g520,
+    hi60: window60.length > 0 ? round2((price / Math.max(...window60) - 1) * 100, 2) : null,
+    lo60: window60.length > 0 ? round2((price / Math.min(...window60) - 1) * 100, 2) : null,
+    dnStreak,
+    price
+  };
+}
+var round2 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+function trendLead(t) {
+  const seg = [];
+  if (t.r20 !== null) seg.push(`\u8FD1 20 \u4E2A\u4EA4\u6613\u65E5 ${sgnPc(t.r20)}`);
+  if (t.g20 !== null) seg.push(`\u73B0\u4EF7\u5728 MA20 ${t.g20 > 0 ? "\u4E0A\u65B9" : "\u4E0B\u65B9"} ${pc(Math.abs(t.g20))}`);
+  if (t.g520 !== null) {
+    seg.push(Math.abs(t.g520) < TREND_MA5_MA20_GAP ? `MA5 \u4E0E MA20 \u57FA\u672C\u91CD\u5408\uFF08${sgnPc(t.g520)}\uFF09` : `MA5 \u5728 MA20 ${t.g520 > 0 ? "\u4E0A\u65B9" : "\u4E0B\u65B9"} ${pc(Math.abs(t.g520))}`);
+  }
+  const tail = t.state === "\u4E0A\u884C" ? "\u4E09\u6761\u5224\u636E\u540C\u5411\u786E\u8BA4\u4E0A\u884C" : t.state === "\u4E0B\u884C" ? "\u4E09\u6761\u5224\u636E\u540C\u5411\u786E\u8BA4\u4E0B\u884C" : "\u4E09\u6761\u5224\u636E\u672A\u5F62\u6210\u540C\u5411\uFF0C\u6309\u9707\u8361\u5904\u7406";
+  return `${seg.join("\uFF0C")}\u2014\u2014${tail}\u3002`;
+}
+function trendVsFund(s, t) {
+  const yo = s.fin.at(-1)?.sinRevYoy ?? null;
+  if (yo === null) return "";
+  const grow = yo > 0;
+  if (t.state === "\u4E0A\u884C") {
+    return grow ? `\u4EF7\u683C\u4E0A\u884C\u4E0E\u5355\u5B63\u8425\u6536\u6269\u5F20\uFF08${sgnPc(yo)}\uFF09\u540C\u5411\uFF0C\u57FA\u672C\u9762\u4E0E\u6280\u672F\u9762\u4E92\u76F8\u786E\u8BA4\u3002` : `\u4EF7\u683C\u5DF2\u5148\u4E8E\u57FA\u672C\u9762\u8F6C\u8EAB\uFF08\u5355\u5B63\u8425\u6536\u4ECD ${sgnPc(yo)}\uFF09\uFF0C\u5C5E\u4E8E\u9884\u671F\u5148\u884C\uFF1A\u53EA\u6709\u4E0B\u4E00\u671F\u589E\u901F\u8DDF\u4E0A\uFF0C\u8FD9\u6B21\u4E0A\u884C\u624D\u7B97\u88AB\u57FA\u672C\u9762\u63A5\u4F4F\uFF0C\u4E0D\u80FD\u5355\u51ED\u4EF7\u683C\u63A8\u65AD\u62D0\u70B9\u3002`;
+  }
+  if (t.state === "\u4E0B\u884C") {
+    return !grow ? `\u4EF7\u683C\u4E0B\u884C\u4E0E\u5355\u5B63\u8425\u6536\u6536\u7F29\uFF08${sgnPc(yo)}\uFF09\u540C\u5411\uFF0C\u5C1A\u672A\u51FA\u73B0\u300C\u4EF7\u683C\u5148\u4E8E\u57FA\u672C\u9762\u89C1\u5E95\u300D\u7684\u8FF9\u8C61\u3002` : `\u4EF7\u683C\u4E0B\u884C\u800C\u5355\u5B63\u8425\u6536\u4ECD ${sgnPc(yo)}\uFF0C\u4E24\u8005\u80CC\u79BB\uFF1A\u8981\u4E48\u5E02\u573A\u5728\u63D0\u524D\u4EA4\u6613\u5C1A\u672A\u62AB\u9732\u7684\u98CE\u9669\uFF0C\u8981\u4E48\u53EA\u662F\u4F30\u503C\u5C42\u9762\u7684\u4FEE\u6B63\u2014\u2014\u4E24\u79CD\u60C5\u5F62\u5BF9\u5E94\u7684\u9A8C\u8BC1\u70B9\u4E0D\u540C\u3002`;
+  }
+  return "\u4EF7\u683C\u672A\u7ED9\u51FA\u65B9\u5411\uFF0C\u4E0D\u6784\u6210\u5BF9\u57FA\u672C\u9762\u5224\u65AD\u7684\u786E\u8BA4\u6216\u5426\u5B9A\u3002";
+}
+function trendFlowCross(t, main5) {
+  if (t === null || main5 === null) return "";
+  if (t.state === "\u4E0A\u884C") {
+    return main5 > 0 ? "5 \u65E5\u8D44\u91D1\u4E0E\u4EF7\u683C\u540C\u5411\uFF0C\u6784\u6210\u4E92\u8BC1\u3002" : "5 \u65E5\u4E3B\u529B\u51C0\u6D41\u51FA\u800C\u4EF7\u683C\u5728\u4E0A\u884C\uFF0C\u4E24\u8005\u80CC\u79BB\uFF0C\u8FD9\u6B21\u4E0A\u884C\u7F3A\u5C11\u8D44\u91D1\u786E\u8BA4\u3002";
+  }
+  if (t.state === "\u4E0B\u884C") {
+    return main5 < 0 ? "5 \u65E5\u8D44\u91D1\u4E0E\u4EF7\u683C\u540C\u5411\u504F\u5F31\uFF0C\u4E24\u4E2A\u7EF4\u5EA6\u90FD\u5728\u8D70\u5F31\u3002" : "5 \u65E5\u4E3B\u529B\u51C0\u6D41\u5165\u800C\u4EF7\u683C\u5728\u4E0B\u884C\uFF0C\u5C5E\u4E8E\u627F\u63A5\u8FF9\u8C61\uFF0C\u4F46\u5355\u51ED\u8D44\u91D1\u4E0D\u8DB3\u4EE5\u6539\u53D8\u4EF7\u683C\u65B9\u5411\u3002";
+  }
+  return "\u4E24\u4E2A\u7A97\u53E3\u5747\u65E0\u660E\u786E\u65B9\u5411\uFF0C\u4E0D\u6784\u6210\u989D\u5916\u8BC1\u636E\u3002";
+}
+function yoyDir(fin, k, key) {
+  const now = fin[k]?.[key] ?? null;
+  if (now === null) return null;
+  if (now <= 0) return -1;
+  const prev = k >= 1 ? fin[k - 1]?.[key] ?? null : null;
+  if (prev !== null && prev > 0) {
+    if (now <= prev * STRENGTH_DECEL_RATIO && prev - now >= STRENGTH_DECEL_MIN_PP) return 0;
+  }
+  return 1;
+}
+function sigOf(fin, k, useCashRatio) {
+  const r = fin[k];
+  const sig = [];
+  const names = [];
+  if (!r) return { sig, names };
+  for (const [key, label] of [["sinRevYoy", "\u5355\u5B63\u8425\u6536"], ["sinNpYoy", "\u5355\u5B63\u5F52\u6BCD"]]) {
+    const v = yoyDir(fin, k, key);
+    if (v !== null) {
+      sig.push(v);
+      names.push(label);
+    }
+  }
+  if (r.gm !== null && k >= 4 && (fin[k - 4]?.gm ?? null) !== null) {
+    sig.push(r.gm > fin[k - 4].gm ? 1 : -1);
+    names.push("\u6BDB\u5229\u7387");
+  }
+  if (useCashRatio) {
+    const ctr = r.cashToRev;
+    if (ctr !== null) {
+      sig.push(ctr >= 0.9 ? 1 : -1);
+      names.push("\u9500\u552E\u6536\u73B0");
+    }
+  } else if (r.ocfNp !== null) {
+    sig.push(r.ocfNp >= 1 ? 1 : -1);
+    names.push("\u73B0\u91D1\u6D41");
+  }
+  return { sig, names };
+}
+function histDirs(fin, useCashRatio, back = 4) {
+  const out = [];
+  for (let k = fin.length - 2; k >= Math.max(fin.length - 2 - back, -1); k -= 1) {
+    const { sig } = sigOf(fin, k, useCashRatio);
+    if (sig.length < 3) continue;
+    const up = sig.filter((v) => v === 1).length;
+    const dn = sig.filter((v) => v === -1).length;
+    out.push(up > dn ? 1 : up === dn ? 0 : -1);
+  }
+  return out;
+}
+function judgeStrength(s) {
+  const fin = s.fin;
+  if (fin.length < 6) {
+    return { code: "S0", reason: `\u53EF\u7528\u62A5\u544A\u671F\u53EA\u6709 ${fin.length} \u671F\uFF0C\u81F3\u5C11\u9700\u8981 6 \u671F\u624D\u80FD\u770B\u51FA\u72B6\u6001\uFF0C\u56E0\u6B64\u4E0D\u7ED9\u7ED3\u8BBA\u3002` };
+  }
+  const useCash = ocfBroken(s);
+  const { sig, names } = sigOf(fin, fin.length - 1, useCash);
+  const n = sig.length;
+  if (n < 3) {
+    return { code: "S0", reason: `\u80FD\u53C2\u4E0E\u6BD4\u8F83\u7684\u6307\u6807\u53EA\u6709 ${n} \u9879\uFF0C\u4E0D\u8DB3\u4EE5\u5224\u65AD\u65B9\u5411\u3002` };
+  }
+  const nt = sig.filter((v) => v === 1).length;
+  const nf = sig.filter((v) => v === -1).length;
+  const nn = sig.filter((v) => v === 0).length;
+  const dn = names.filter((_, i) => sig[i] === -1);
+  const dec = names.filter((_, i) => sig[i] === 0);
+  const prefix = `${names.join("\u3001")}\u8FD9 ${n} \u9879`;
+  const mix = [];
+  if (nf) mix.push(`${nf} \u9879\u8F6C\u5F31\uFF08${dn.join("\u3001")}\uFF09`);
+  if (nn) mix.push(`${nn} \u9879\u589E\u901F\u653E\u7F13\u8FC7\u534A\uFF08${dec.join("\u3001")}\uFF09`);
+  const mixTxt = mix.join("\u3001");
+  const top = Math.max(nt, nf, nn);
+  let code;
+  let why;
+  if (nf === 0 && nn === 0) {
+    code = "S1";
+    why = `${prefix}\u5168\u90E8\u5411\u597D\uFF0C\u6CA1\u6709\u4E00\u9879\u5728\u8F6C\u5F31\u6216\u51CF\u901F\uFF0C\u73B0\u5728\u7684\u6837\u5B50\u662F\u5168\u9762\u7684\u597D\u3002`;
+  } else if (nt === top && nt > nf && nt > nn) {
+    code = "S2";
+    why = `${prefix}\u91CC ${nt} \u9879\u5411\u597D\uFF0C${mixTxt}\uFF0C\u5411\u597D\u7684\u9879\u6700\u591A\uFF0C\u4F46\u597D\u5F97\u8FD8\u4E0D\u5168\u9762\u3002`;
+  } else if (nf === n && nn === 0) {
+    code = "S5";
+    why = `${prefix}\u5168\u90E8\u8F6C\u5F31\uFF0C\u6CA1\u6709\u4E00\u9879\u5728\u5411\u597D\uFF0C\u73B0\u5728\u7684\u6837\u5B50\u662F\u5168\u9762\u7684\u5F31\u3002`;
+  } else if (nf === top && nf > nt && nf > nn) {
+    code = "S4";
+    why = `${prefix}\u91CC ${mixTxt}\uFF0C\u8F6C\u5F31\u7684\u9879\u6700\u591A\uFF0C\u4F46\u8FD8\u6CA1\u5168\u9762\u53D8\u5DEE\u3002`;
+  } else {
+    code = "S3";
+    const parts = [];
+    if (nt) parts.push(`${nt} \u9879\u5411\u597D`);
+    if (nf) parts.push(`${nf} \u9879\u8F6C\u5F31`);
+    if (nn) parts.push(`${nn} \u9879\u589E\u901F\u653E\u7F13\u8FC7\u534A`);
+    why = `${prefix}\u91CC ${parts.join("\u3001")}\uFF0C\u6CA1\u6709\u4E00\u65B9\u5360\u591A\u6570\uFF0C\u7ED9\u4E0D\u51FA\u65B9\u5411\u2014\u2014\u7B49\u4E0B\u4E00\u671F\u770B\u54EA\u4E00\u8FB9\u7AD9\u4F4F\u3002`;
+  }
+  const hist = histDirs(fin, useCash);
+  if (hist.length >= 3) {
+    if (code === "S1" || code === "S2") {
+      let run = 0;
+      for (const h of hist) {
+        if (h !== 1) break;
+        run += 1;
+      }
+      if (run >= 3) {
+        why += `\u5F80\u524D ${run} \u671F\u7684\u65B9\u5411\u540C\u6837\u504F\u597D\uFF0C\u8FD9\u662F\u5EF6\u7EED\uFF0C\u4E0D\u662F\u672C\u671F\u624D\u8F6C\u8FC7\u6765\u7684\u2014\u2014\u6863\u4F4D\u8BF4\u7684\u662F\u73B0\u5728\u7684\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u8868\u672C\u671F\u53C8\u53D8\u597D\u4E86\u4E00\u622A\u3002`;
+      } else if (hist.every((h) => h < 1)) {
+        why += `\u5F80\u524D ${hist.length} \u671F\u91CC\u6CA1\u6709\u4E00\u671F\u504F\u597D\uFF0C\u672C\u671F\u662F\u7B2C\u4E00\u6B21\u8F6C\u8FC7\u6765\uFF0C\u53D8\u5316\u521A\u53D1\u751F\uFF0C\u8FD8\u9700\u8981\u4E0B\u4E00\u671F\u786E\u8BA4\u80FD\u4E0D\u80FD\u7AD9\u4F4F\u3002`;
+      } else if (hist.includes(1) && hist.includes(-1)) {
+        why += `\u5F80\u524D ${hist.length} \u671F\u7684\u65B9\u5411\u5728\u504F\u597D\u4E0E\u504F\u5F31\u4E4B\u95F4\u6765\u56DE\uFF0C\u6CA1\u6709\u7A33\u5B9A\u8D8B\u52BF\uFF0C\u8FD9\u4E2A\u6863\u4F4D\u53EA\u8BF4\u660E\u672C\u671F\u5404\u9879\u7684\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u8868\u65B9\u5411\u5DF2\u7ECF\u786E\u7ACB\u3002`;
+      }
+    } else if (code === "S4" || code === "S5") {
+      let run = 0;
+      for (const h of hist) {
+        if (h !== -1) break;
+        run += 1;
+      }
+      if (run >= 3) {
+        why += `\u5F80\u524D ${run} \u671F\u7684\u65B9\u5411\u540C\u6837\u504F\u5F31\uFF0C\u8FD9\u662F\u5EF6\u7EED\uFF0C\u4E0D\u662F\u672C\u671F\u624D\u8F6C\u5F31\u7684\u2014\u2014\u538B\u529B\u5728\u62A5\u8868\u91CC\u5DF2\u7ECF\u5B58\u5728\u4E86\u4E00\u6BB5\u65F6\u95F4\u3002`;
+      } else if (hist.every((h) => h > -1)) {
+        why += `\u5F80\u524D ${hist.length} \u671F\u91CC\u6CA1\u6709\u4E00\u671F\u504F\u5F31\uFF0C\u672C\u671F\u662F\u7B2C\u4E00\u6B21\u8F6C\u5F31\uFF0C\u53D8\u5316\u521A\u53D1\u751F\uFF0C\u8FD8\u9700\u8981\u4E0B\u4E00\u671F\u786E\u8BA4\u662F\u4E0D\u662F\u4E00\u6B21\u6027\u56E0\u7D20\u3002`;
+      } else if (hist.includes(1) && hist.includes(-1)) {
+        why += `\u5F80\u524D ${hist.length} \u671F\u7684\u65B9\u5411\u5728\u504F\u597D\u4E0E\u504F\u5F31\u4E4B\u95F4\u6765\u56DE\uFF0C\u6CA1\u6709\u7A33\u5B9A\u8D8B\u52BF\uFF0C\u8FD9\u4E2A\u6863\u4F4D\u53EA\u8BF4\u660E\u672C\u671F\u5404\u9879\u7684\u4F4D\u7F6E\uFF0C\u4E0D\u4EE3\u8868\u65B9\u5411\u5DF2\u7ECF\u786E\u7ACB\u3002`;
+      }
+    }
+  }
+  const fails = s.health.filter((h) => h.status === "fail");
+  if (fails.length > 0) {
+    why += `\u5176\u4E2D\u300C${fails.map((h) => h.id).join("\u3001")}\u300D\u672A\u901A\u8FC7\u6838\u9A8C\uFF0C\u76F8\u5173\u5B57\u6BB5\u5DF2\u6539\u7528\u66FF\u4EE3\u53E3\u5F84\u91CD\u7B97\uFF0C\u4E0A\u9762\u7684\u65B9\u5411\u5224\u65AD\u4E0D\u53D7\u5F71\u54CD\u3002`;
+  }
+  return { code, reason: why };
+}
+function secValuation(s) {
+  const { price, high1y: hi, low1y: lo, pe, pb, mv, ret1y, mdd1y: mdd, vol1y: vol } = s;
+  let pos = null;
+  if (price !== null && hi !== null && lo !== null && hi > lo) {
+    pos = Math.max(0, Math.min(1, (price - lo) / (hi - lo)));
+  }
+  let lead;
+  if (pos === null) {
+    lead = `\u80A1\u4EF7 ${f2(price)} \u5143\uFF0CPE(TTM) ${f2(pe)} \u500D\u3001PB ${f2(pb)} \u500D\uFF1B\u533A\u95F4\u4F4D\u7F6E\u672A\u53D6\u5F97\u3002`;
+  } else {
+    const posw = pos <= 0.2 ? `\u5904\u4E8E\u8FD1\u4E00\u5E74\u533A\u95F4\u7684\u4E0B\u6CBF\uFF08${(pos * 100).toFixed(0)}% \u5206\u4F4D\uFF09` : pos <= 0.45 ? `\u5904\u4E8E\u8FD1\u4E00\u5E74\u533A\u95F4\u7684\u4E2D\u4E0B\u90E8\uFF08${(pos * 100).toFixed(0)}% \u5206\u4F4D\uFF09` : pos <= 0.75 ? `\u5904\u4E8E\u8FD1\u4E00\u5E74\u533A\u95F4\u7684\u4E2D\u4E0A\u90E8\uFF08${(pos * 100).toFixed(0)}% \u5206\u4F4D\uFF09` : `\u5904\u4E8E\u8FD1\u4E00\u5E74\u533A\u95F4\u7684\u4E0A\u6CBF\uFF08${(pos * 100).toFixed(0)}% \u5206\u4F4D\uFF09`;
+    let tail;
+    if (pos <= 0.2 && (ret1y ?? 0) < 0) {
+      tail = `\u533A\u95F4 ${sgnPc(ret1y)} \u7684\u8DCC\u5E45\u5DF2\u628A\u5927\u90E8\u5206\u60B2\u89C2\u9884\u671F\u6253\u5165\u4EF7\u683C\uFF0C\u4F30\u503C\u5BF9\u57FA\u672C\u9762\u7684\u5BB9\u9519\u7A7A\u95F4\u6BD4\u533A\u95F4\u8D77\u70B9\u5927\uFF1B\u4F46\u4EF7\u683C\u4F4D\u7F6E\u672C\u8EAB\u4E0D\u6784\u6210\u4E70\u5165\u7406\u7531\uFF0C\u9700\u8981\u57FA\u672C\u9762\u51FA\u73B0\u8FB9\u9645\u6539\u5584\u6765\u786E\u8BA4`;
+    } else if (pos >= 0.8 && (ret1y ?? 0) > 0) {
+      tail = `\u533A\u95F4 ${sgnPc(ret1y)} \u7684\u6DA8\u5E45\u5DF2\u8BA1\u5165\u8F83\u591A\u4E50\u89C2\u9884\u671F\uFF0C\u5F53\u524D\u4EF7\u683C\u5BF9\u57FA\u672C\u9762\u5151\u73B0\u7684\u8981\u6C42\u66F4\u9AD8\uFF0C\u4EFB\u4F55\u4F4E\u4E8E\u9884\u671F\u7684\u6570\u636E\u90FD\u53EF\u80FD\u540C\u65F6\u51B2\u51FB\u76C8\u5229\u4E0E\u4F30\u503C`;
+    } else if ((ret1y ?? 0) < 0) {
+      tail = "\u4EF7\u683C\u4F4D\u4E8E\u533A\u95F4\u4E2D\u6BB5\u504F\u4E0B\uFF0C\u5E02\u573A\u9884\u671F\u504F\u8C28\u614E\u4F46\u5C1A\u672A\u6781\u7AEF\uFF0C\u4F30\u503C\u5224\u65AD\u66F4\u591A\u53D6\u51B3\u4E8E\u76C8\u5229\u80FD\u5426\u6B62\u8DCC";
+    } else {
+      tail = "\u4EF7\u683C\u4F4D\u4E8E\u533A\u95F4\u4E2D\u6BB5\u504F\u4E0A\uFF0C\u5E02\u573A\u9884\u671F\u504F\u79EF\u6781\uFF0C\u4F30\u503C\u5224\u65AD\u53D6\u51B3\u4E8E\u589E\u901F\u80FD\u5426\u5EF6\u7EED";
+    }
+    lead = `\u80A1\u4EF7 ${f2(price)} \u5143\uFF0C${posw}\uFF0C\u533A\u95F4 ${sgnPc(ret1y)}\uFF0C\u6700\u5927\u56DE\u64A4 ${pc(mdd)}\uFF1BPE(TTM) ${f2(pe)} \u500D\u3001PB ${f2(pb)} \u500D\u3001\u603B\u5E02\u503C ${f2(mv, 1)} \u4EBF\u5143\u3002${tail}\u3002`;
+  }
+  const bullets = [
+    { k: "\u4EF7\u683C\u4E0E\u533A\u95F4", v: `${f2(price)} \u5143 / \u533A\u95F4\u4F4E\u9AD8 ${f2(lo)} ~ ${f2(hi)} \u5143`, tone: "neu" },
+    { k: "\u533A\u95F4\u8868\u73B0", v: `\u533A\u95F4 ${sgnPc(ret1y)}\uFF0C\u6700\u5927\u56DE\u64A4 ${pc(mdd)}\uFF0C\u5E74\u5316\u6CE2\u52A8 ${pc(vol)}`, tone: tone(ret1y) },
+    { k: "\u4F30\u503C", v: `PE(TTM) ${f2(pe)} \u500D \xB7 PB ${f2(pb)} \u500D \xB7 \u5E02\u503C ${f2(mv, 1)} \u4EBF\u5143`, tone: "neu" }
+  ];
+  const note = "\u53E3\u5F84\uFF1APE/PB \u53D6\u81EA\u884C\u60C5\u63A5\u53E3\u5F53\u65E5\u5FEB\u7167\uFF1B\u63A5\u53E3\u672A\u8FD4\u56DE\u5386\u53F2 PE \u5E8F\u5217\u4E0E\u884C\u4E1A\u4F30\u503C\u4E2D\u67A2\uFF0C\u56E0\u6B64\u4E0D\u505A\u8DE8\u671F\u4F30\u503C\u5206\u4F4D\u4E0E\u540C\u4E1A\u6BD4\u8F83\uFF0C\u53EA\u7ED9\u7EDD\u5BF9\u6C34\u5E73\u4E0E\u4EF7\u683C\u4F4D\u7F6E\u3002";
+  return { no: "", title: "\u4F30\u503C\u4E0E\u4F4D\u7F6E", lead, bullets, warns: [], cases: [], risks: [], checks: [], lines: [], note, chart: null, table: null };
+}
+function secMarket(s) {
+  const flow = s.flow;
+  const t = shortTrend(s);
+  if (!flow && !t) return null;
+  const main = flow?.main ?? null;
+  const main5 = flow?.main5 ?? null;
+  const G1 = "\u4EF7\u683C\u8D70\u52BF";
+  const G2 = "\u8D44\u91D1\u4E0E\u7B79\u7801";
+  const bullets = [];
+  const lead = [];
+  if (t) {
+    lead.push("\u4E0A\u4E00\u7AE0\u7528\u8FD1\u4E00\u5E74\u7684\u533A\u95F4\u7ED9\u51FA\u4F4D\u7F6E\uFF0C\u8FD9\u4E00\u7AE0\u53EA\u770B\u6700\u8FD1\u7684\u65B9\u5411\u4E0E\u8282\u594F\u3002");
+    lead.push(trendLead(t));
+    const vf = trendVsFund(s, t);
+    if (vf) lead.push(vf);
+    bullets.push({
+      grp: G1,
+      k: "\u591A\u5468\u671F",
+      tone: "",
+      v: `\u8FD1 5 \u65E5 ${sgnPc(t.r5)} \xB7 20 \u65E5 ${sgnPc(t.r20)} \xB7 60 \u65E5 ${sgnPc(t.r60)}`
+    });
+    const ma = [];
+    if (t.g20 !== null) ma.push(`\u73B0\u4EF7\u8DDD MA20 ${sgnPc(t.g20)}`);
+    if (t.g60 !== null) ma.push(`\u8DDD MA60 ${sgnPc(t.g60)}`);
+    if (t.g520 !== null) ma.push(`MA5 \u8DDD MA20 ${sgnPc(t.g520)}`);
+    bullets.push({ grp: G1, k: "\u5747\u7EBF", v: ma.join(" \xB7 ") || "\u672A\u53D6\u5F97", tone: "" });
+    bullets.push({
+      grp: G1,
+      k: "\u4F4D\u7F6E",
+      tone: "neu",
+      v: `\u8DDD 60 \u65E5\u6700\u9AD8 ${sgnPc(t.hi60)} \xB7 \u8DDD 60 \u65E5\u6700\u4F4E ${sgnPc(t.lo60)}`
+    });
+    if (t.dnStreak >= 2) {
+      bullets.push({ grp: G1, k: "\u8282\u594F", v: `\u8FDE\u7EED\u6536\u8DCC ${t.dnStreak} \u4E2A\u4EA4\u6613\u65E5`, tone: "neg" });
+    }
+  }
+  if (flow) {
+    let fundLine = `\u8D44\u91D1\u9762\uFF1A\u5F53\u65E5\u4E3B\u529B\u51C0\u989D ${f2(main, 0)} \u4E07\u5143\uFF0C5 \u65E5\u7D2F\u8BA1 ${f2(main5, 0)} \u4E07\u5143\u3002`;
+    const cross = trendFlowCross(t, main5);
+    if (cross) fundLine += cross;
+    lead.push(fundLine);
+    bullets.push(
+      {
+        grp: G2,
+        k: "\u5F53\u65E5",
+        tone: tone(main),
+        v: `\u4E3B\u529B ${f2(main, 0)} \u4E07 \xB7 \u8D85\u5927\u5355 ${f2(flow.super, 0)} \u4E07 \xB7 \u5927\u5355 ${f2(flow.large, 0)}`
+      },
+      {
+        grp: G2,
+        k: "5 \u65E5",
+        tone: tone(main5),
+        v: `\u4E3B\u529B ${f2(main5, 0)} \u4E07${flow.super5 !== void 0 && flow.super5 !== null ? ` \xB7 \u8D85\u5927\u5355 ${f2(flow.super5, 0)} \u4E07` : ""}`
+      },
+      { grp: G2, k: "\u6240\u5C5E\u677F\u5757", v: s.blocks.length > 0 ? s.blocks.slice(0, 8).join("\u3001") : "\u672A\u53D6\u5F97", tone: "neu" }
+    );
+  }
+  let note = "";
+  if (t) {
+    note = `\u77ED\u671F\u8D70\u52BF\u53EA\u63CF\u8FF0\u4EF7\u683C\u72B6\u6001\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u65F6\u70B9\u5EFA\u8BAE\uFF0C\u4E5F\u4E0D\u53C2\u4E0E\u7ECF\u8425\u72B6\u6001\u5224\u5B9A\u3002\u53E3\u5F84\uFF1A\u8FD1 ${t.bars} \u4E2A\u4EA4\u6613\u65E5\u6536\u76D8\u4EF7\u3002\u6570\u636E\u6E90\u53EA\u8FD4\u56DE\u5F00\u9AD8\u4F4E\u6536\uFF0C\u4E0D\u542B\u6210\u4EA4\u91CF\uFF0C\u56E0\u6B64\u4E0D\u505A\u91CF\u4EF7\u914D\u5408\u4E0E\u653E\u91CF\u7A81\u7834\u5224\u65AD\uFF1B\u4E5F\u6CA1\u6709\u6307\u6570\u884C\u60C5\uFF0C\u4E0D\u505A\u76F8\u5BF9\u5F3A\u5F31\u4E0E\u8D85\u989D\u6536\u76CA\u3002\u5B9A\u6863\u89C4\u5219\uFF1A\u4E09\u6761\u5224\u636E\u540C\u5411 \u2265${TREND_VOTE} \u6761\u624D\u5B9A\u4E0A\u884C/\u4E0B\u884C\uFF0C\u5426\u5219\u5F52\u4E3A\u9707\u8361\u2014\u2014\u8FD1 20 \u65E5 \xB1${TREND_RET20_PCT}%\u3001\u73B0\u4EF7\u5BF9 MA20 \xB1${TREND_MA20_GAP}%\u3001MA5 \u5BF9 MA20 \xB1${TREND_MA5_MA20_GAP}%\uFF0C\u5355\u6761\u8D8A\u7EBF\u4E0D\u6539\u7ED3\u8BBA\u3002`;
+  }
+  if (flow) {
+    note += "\u8D44\u91D1\u6D41\u4E3A\u5355\u65E5\u4E0E 5 \u65E5\u53E3\u5F84\uFF0C\u566A\u58F0\u8F83\u5927\uFF0C\u53EA\u7528\u4E8E\u5224\u65AD\u65B9\u5411\u662F\u5426\u4E00\u81F4\uFF0C\u4E0D\u5355\u72EC\u4F5C\u4E3A\u4E70\u5356\u4F9D\u636E\u3002";
+  }
+  return {
+    no: "",
+    title: "\u5E02\u573A\u53CD\u5E94\u4E0E\u77ED\u671F\u8D70\u52BF",
+    lead: lead.join(""),
+    bullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note,
+    chart: null,
+    table: null,
+    trend: t
+  };
+}
+function secTrend(s) {
+  const fin = s.fin;
+  if (fin.length < 3) return null;
+  const lt = fin[fin.length - 1];
+  const pv = fin[fin.length - 2];
+  const yoys = fin.map((x) => x.sinRevYoy);
+  let delta = null;
+  if (lt.sinRevYoy !== null && pv.sinRevYoy !== null) delta = lt.sinRevYoy - pv.sinRevYoy;
+  const last = lt.sinRevYoy;
+  const yoySeq = yoys.filter((v) => v !== null);
+  const st = last !== null ? streakDir(yoySeq) : 0;
+  const prevYoy = pv.sinRevYoy;
+  let head;
+  if (last === null) {
+    head = "\u6700\u65B0\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4\u672A\u53D6\u5F97";
+  } else if (last < 0) {
+    head = st >= 3 ? `\u5355\u5B63\u8425\u6536\u5DF2\u8FDE\u7EED ${st} \u4E2A\u5B63\u5EA6\u540C\u6BD4\u8D1F\u589E\u957F\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF09\uFF0C\u589E\u957F\u52A8\u80FD\u4ECD\u5728\u6536\u7F29` : st === 2 ? `\u5355\u5B63\u8425\u6536\u8FDE\u7EED 2 \u4E2A\u5B63\u5EA6\u540C\u6BD4\u8D1F\u589E\u957F\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF09\uFF0C\u589E\u901F\u8F6C\u5F31\u4F46\u4E0B\u884C\u65F6\u95F4\u5C1A\u77ED` : `\u5355\u5B63\u8425\u6536\u6700\u8FD1\u4E00\u671F\u540C\u6BD4\u8F6C\u8D1F\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF09\uFF0C\u4EC5\u4E00\u671F\uFF0C\u5C1A\u4E0D\u8DB3\u4EE5\u786E\u8BA4\u8D8B\u52BF`;
+  } else {
+    if (st >= 3) {
+      head = `\u5355\u5B63\u8425\u6536\u5DF2\u8FDE\u7EED ${st} \u4E2A\u5B63\u5EA6\u540C\u6BD4\u6B63\u589E\u957F\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF09\uFF0C\u6536\u5165\u7AEF\u7EF4\u6301\u5728\u6269\u5F20\u533A\u95F4`;
+    } else if (st === 2) {
+      head = `\u5355\u5B63\u8425\u6536\u8FDE\u7EED 2 \u4E2A\u5B63\u5EA6\u540C\u6BD4\u6B63\u589E\u957F\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF09\uFF0C\u6269\u5F20\u8D8B\u52BF\u521D\u6B65\u5EF6\u7EED`;
+    } else if (prevYoy !== null && prevYoy < 0) {
+      head = `\u5355\u5B63\u8425\u6536\u7531\u8D1F\u8F6C\u6B63\uFF08${periodLabel(lt)} \u4E3A ${sgnPc(last)}\uFF0C\u4E0A\u5B63 ${sgnPc(prevYoy)}\uFF09\uFF0C\u62D0\u70B9\u521D\u73B0\u4F46\u4EC5\u4E00\u671F\uFF0C\u5C1A\u4E0D\u80FD\u786E\u8BA4\u8D8B\u52BF\u53CD\u8F6C`;
+    } else {
+      head = `\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(last)}\uFF08${periodLabel(lt)}\uFF09\uFF0C\u6536\u5165\u7AEF\u4ECD\u5728\u6269\u5F20\u533A\u95F4`;
+    }
+  }
+  if (delta !== null) {
+    if (delta >= 5) head += `\uFF1B\u8F83\u4E0A\u5B63\u56DE\u5347 ${pp(delta)}\uFF0C\u8FB9\u9645\u6539\u5584\u660E\u663E`;
+    else if (delta >= 1) head += `\uFF1B\u8F83\u4E0A\u5B63\u56DE\u5347 ${pp(delta)}\uFF0C\u8FB9\u9645\u7565\u6709\u6539\u5584`;
+    else if (delta <= -5) head += `\uFF1B\u8F83\u4E0A\u5B63\u518D\u964D ${pp(Math.abs(delta))}\uFF0C\u8FB9\u9645\u6076\u5316`;
+    else if (delta <= -1) head += `\uFF1B\u8F83\u4E0A\u5B63\u56DE\u843D ${pp(Math.abs(delta))}\uFF0C\u8FB9\u9645\u8F6C\u5F31`;
+    else head += `\uFF1B\u8F83\u4E0A\u5B63\u57FA\u672C\u6301\u5E73\uFF08${pp(delta)}\uFF09`;
+  }
+  if (lt.sinNpYoy !== null && lt.sinRevYoy !== null && lt.sinNpYoy < 0 !== lt.sinRevYoy < 0) {
+    head += "\u3002\u5229\u6DA6\u4E0E\u6536\u5165\u540C\u6BD4\u65B9\u5411\u76F8\u53CD\uFF0C\u8BF4\u660E\u6210\u672C\u3001\u8D39\u7528\u6216\u975E\u7ECF\u5E38\u6027\u9879\u76EE\u6B63\u5728\u6539\u53D8\u5229\u6DA6\u5F39\u6027\uFF0C\u8FD9\u4E00\u5206\u6B67\u672C\u8EAB\u5C31\u662F\u5F85\u89E3\u91CA\u9879\uFF0C\u4E0D\u80FD\u53EA\u770B\u6536\u5165\u4E00\u4FA7";
+  }
+  const bullets = [];
+  for (let i = Math.max(0, fin.length - 4); i < fin.length; i += 1) {
+    const x = fin[i];
+    bullets.push({
+      k: periodLabel(x),
+      tone: tone(x.sinRevYoy),
+      v: `\u5355\u5B63\u8425\u6536 ${f2(yi2(x.sinRev), 2)} \u4EBF\uFF08${sgnPc(x.sinRevYoy)}\uFF09\xB7 \u5355\u5B63\u5F52\u6BCD ${f2(yi2(x.sinNp), 2)} \u4EBF\uFF08${sgnPc(x.sinNpYoy)}\uFF09`
+    });
+  }
+  const warns = [];
+  const loss = fin.filter((x) => x.sinNp !== null && x.sinNp < 0);
+  if (loss.length > 0) {
+    warns.push(`\u8FD1 8 \u671F\u4E2D\u6709 ${loss.length} \u671F\u5355\u5B63\u5F52\u6BCD\u4E3A\u8D1F\uFF08${loss.map(periodLabel).join("\u3001")}\uFF09\uFF0C\u8BE5\u671F\u95F4\u7684\u5229\u6DA6\u540C\u6BD4\u53D7\u57FA\u6570\u4E0E\u4E00\u6B21\u6027\u9879\u76EE\u5F71\u54CD\uFF0C\u987B\u6838\u5BF9\u975E\u7ECF\u5E38\u6027\u635F\u76CA\u540E\u518D\u7528\u4E8E\u8D8B\u52BF\u5224\u65AD`);
+  }
+  if (lt.sinNp !== null && lt.sinNp < 0) {
+    warns.push(`\u6700\u65B0\u4E00\u671F\u5355\u5B63\u5F52\u6BCD\u4E3A\u8D1F\uFF08${f2(yi2(lt.sinNp), 2)} \u4EBF\u5143\uFF09\uFF0C\u4E8F\u635F\u671F\u7684\u540C\u6BD4\u589E\u901F\u4E0D\u5177\u53EF\u6BD4\u6027`);
+  }
+  if (lt.sinNpYoy !== null && Math.abs(lt.sinNpYoy) > 100) {
+    warns.push(`\u6700\u65B0\u4E00\u671F\u5355\u5B63\u5F52\u6BCD\u540C\u6BD4 ${sgnPc(lt.sinNpYoy)} \u6CE2\u52A8\u8D85\u8FC7 100%\uFF0C\u9700\u6838\u5BF9\u662F\u5426\u542B\u975E\u7ECF\u5E38\u6027\u635F\u76CA\u6216\u57FA\u6570\u5F02\u5E38`);
+  }
+  if (lt.sinRevYoy !== null && Math.abs(lt.sinRevYoy) > 50) {
+    warns.push(`\u6700\u65B0\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(lt.sinRevYoy)} \u6CE2\u52A8\u8D85\u8FC7 50%\uFF0C\u9700\u5148\u786E\u8BA4\u62A5\u544A\u671F\u662F\u5426\u5B8C\u6574\uFF08\u65B0\u5E76\u5165/\u5265\u79BB\u3001\u5B63\u8282\u6027\uFF09`);
+  }
+  const note = "\u53E3\u5F84\uFF1A\u5355\u5B63\u8425\u6536\uFF0F\u5F52\u6BCD\uFF1D\u7D2F\u8BA1\u503C\u5DEE\u5206\u8FD8\u539F\uFF0C\u4E0D\u7528\u63A5\u53E3\u7684\u5355\u5B63\u5B57\u6BB5\uFF08\u8BE5\u5B57\u6BB5\u5728\u90E8\u5206\u62A5\u544A\u671F\u4E0E\u7D2F\u8BA1\u503C\u4E0D\u4E00\u81F4\uFF0C\u89C1\u300C\u6570\u636E\u5E95\u7A3F \u203A \u6570\u636E\u6821\u9A8C\u300D\uFF09\uFF1B\u540C\u6BD4\u5BF9\u7167\u540C\u4E00\u5E74\u5EA6\u540C\u4E00\u5B63\u5EA6\u7684\u5355\u5B63\u503C\u3002";
+  return {
+    no: "",
+    title: "\u6700\u5173\u952E\u7684\u4E00\u5F20\u56FE\uFF1A\u5355\u5B63\u589E\u901F\u8D70\u5230\u4E86\u54EA\u4E00\u6B65",
+    lead: head,
+    bullets,
+    warns,
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note,
+    chart: "trend",
+    table: null
+  };
+}
+function secQuality(s) {
+  const fin = s.fin;
+  if (fin.length < 4) return null;
+  const lt = fin[fin.length - 1];
+  const gms = fin.map((x) => x.gm);
+  const gmNow = lt.gm;
+  const gmD5 = gms.length >= 5 && gms[gms.length - 1] !== null && gms[gms.length - 5] !== null ? gms[gms.length - 1] - gms[gms.length - 5] : null;
+  let gmStreakDown = 0;
+  for (let i = gms.length - 1; i > 0; i -= 1) {
+    if (gms[i] === null || gms[i - 1] === null) break;
+    if (gms[i] < gms[i - 1]) gmStreakDown += 1;
+    else break;
+  }
+  let ocfRatios = [];
+  let ocfAvg = null;
+  let ocfNow = null;
+  if (!ocfBroken(s)) {
+    ocfRatios = fin.map((x) => x.ocfNp).filter((v) => v !== null);
+    ocfAvg = ocfRatios.length > 0 ? round2(ocfRatios.reduce((a, b) => a + b, 0) / ocfRatios.length, 2) : null;
+    ocfNow = lt.ocfNp;
+  }
+  const ctr = lt.cashToRev;
+  const invNow = lt.invDays;
+  const invVals = fin.map((x) => x.invDays).filter((v) => v !== null);
+  const revLatest = lt.sinRevYoy;
+  const parts = [];
+  if (gmD5 !== null && revLatest !== null) {
+    const gmOld = gms[gms.length - 5];
+    if (gmD5 < -1 && revLatest < 0) {
+      parts.push(`\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D ${pp(Math.abs(gmD5))}\uFF08${pc(gmOld)} \u2192 ${pc(gmNow)}\uFF09\uFF0C\u4E0E\u6536\u5165\u540C\u5411\u8D70\u5F31\uFF0C\u5229\u6DA6\u7AEF\u6CA1\u6709\u51FA\u73B0\u72EC\u7ACB\u4E8E\u6536\u5165\u7684\u652F\u6491`);
+    } else if (gmD5 < -1 && revLatest >= 0) {
+      parts.push(`\u6536\u5165\u540C\u6BD4\u4E3A\u6B63\uFF08${sgnPc(revLatest)}\uFF09\uFF0C\u4F46\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D ${pp(Math.abs(gmD5))}\uFF08${pc(gmOld)} \u2192 ${pc(gmNow)}\uFF09\u2014\u2014\u589E\u957F\u7684\u8D28\u91CF\u5728\u4E0B\u964D\uFF0C\u66F4\u50CF\u662F\u91CF\u589E\u4EF7\u51CF\u6216\u6210\u672C\u4E0A\u884C\uFF0C\u800C\u4E0D\u662F\u9700\u6C42\u6269\u5F20\u5E26\u6765\u7684\u826F\u6027\u589E\u957F`);
+    } else if (gmD5 > 1 && revLatest < 0) {
+      parts.push(`\u6536\u5165\u540C\u6BD4\u56DE\u843D\uFF08${sgnPc(revLatest)}\uFF09\uFF0C\u4F46\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u63D0\u5347 ${pp(gmD5)}\uFF08${pc(gmOld)} \u2192 ${pc(gmNow)}\uFF09\uFF0C\u4EA7\u54C1\u7ED3\u6784\u6216\u6210\u672C\u7AEF\u6709\u6539\u5584\uFF0C\u6536\u5165\u7684\u6536\u7F29\u672A\u5FC5\u7B49\u6BD4\u4F8B\u4F20\u5BFC\u5230\u5229\u6DA6`);
+    } else if (gmD5 > 1) {
+      parts.push(`\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u63D0\u5347 ${pp(gmD5)}\uFF08${pc(gmOld)} \u2192 ${pc(gmNow)}\uFF09\uFF0C\u6536\u5165\u4E0E\u76C8\u5229\u80FD\u529B\u540C\u5411\u6539\u5584`);
+    } else {
+      parts.push(`\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF0C\u4E0E 4 \u4E2A\u5B63\u5EA6\u524D\u57FA\u672C\u6301\u5E73\uFF08${pp(gmD5)}\uFF09\uFF0C\u76C8\u5229\u80FD\u529B\u6CA1\u6709\u51FA\u73B0\u65B9\u5411\u6027\u53D8\u5316`);
+    }
+  } else if (gmNow !== null) {
+    parts.push(`\u6700\u65B0\u4E00\u671F\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF0C\u8D8B\u52BF\u6837\u672C\u4E0D\u8DB3`);
+  }
+  if (ocfNow !== null && ocfAvg !== null) {
+    if (ocfNow < 0.8 && ocfAvg < 1) {
+      parts.push(`\u7ECF\u8425\u6027\u73B0\u91D1\u6D41\uFF0F\u5F52\u6BCD\u51C0\u5229\u6700\u65B0\u4E3A ${f2(ocfNow)} \u500D\u30018 \u671F\u5747\u503C ${f2(ocfAvg)} \u500D\uFF0C\u5229\u6DA6\u5C1A\u672A\u5145\u5206\u8F6C\u5316\u4E3A\u73B0\u91D1\uFF0C\u8FD9\u662F\u6BD4\u6536\u5165\u66F4\u503C\u5F97\u8B66\u60D5\u7684\u4E00\u5C42`);
+    } else if (ocfNow < 1) {
+      parts.push(`\u7ECF\u8425\u6027\u73B0\u91D1\u6D41\uFF0F\u5F52\u6BCD\u51C0\u5229\u6700\u65B0 ${f2(ocfNow)} \u500D\uFF08\u5747\u503C ${f2(ocfAvg)} \u500D\uFF09\uFF0C\u73B0\u91D1\u56DE\u6536\u7565\u6162\u4E8E\u5229\u6DA6\u786E\u8BA4`);
+    } else {
+      parts.push(`\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u6700\u65B0 ${f2(ocfNow)} \u500D\uFF08\u5747\u503C ${f2(ocfAvg)} \u500D\uFF09\uFF0C\u5229\u6DA6\u6709\u73B0\u91D1\u652F\u6491`);
+    }
+  }
+  if (ctr !== null) {
+    parts.push(ctr < 0.9 ? `\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1\uFF0F\u8425\u4E1A\u6536\u5165\u4E3A ${f2(ctr)}\uFF0C\u6536\u5165\u542B\u8F83\u591A\u5E94\u6536\u6216\u9884\u6536\u7ED3\u8F6C\u504F\u6162` : `\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1\uFF0F\u8425\u4E1A\u6536\u5165\u4E3A ${f2(ctr)}\uFF0C\u6536\u73B0\u4E0E\u6536\u5165\u57FA\u672C\u5339\u914D`);
+  }
+  const lead = parts.length > 0 ? `${parts.slice(0, 2).join("\uFF1B")}\u3002` : "\u76C8\u5229\u8D28\u91CF\u6570\u636E\u4E0D\u8DB3\u3002";
+  const uncertain = ocfUncertain(s);
+  const bullets = [
+    {
+      k: "\u6BDB\u5229\u7387",
+      v: `${pc(gmNow)}\uFF088 \u671F\u533A\u95F4 ${pc(gms.filter((g) => g !== null).length > 0 ? Math.min(...gms.filter((g) => g !== null)) : null)} ~ ${pc(gms.filter((g) => g !== null).length > 0 ? Math.max(...gms.filter((g) => g !== null)) : null)}\uFF0C\u8FDE\u7EED\u4E0B\u6ED1 ${gmStreakDown} \u671F\uFF09`,
+      tone: gmD5 !== null ? tone(-gmD5) : "neu"
+    },
+    { k: "\u51C0\u5229\u7387", v: pc(lt.netMargin), tone: "neu" },
+    ocfBroken(s) ? { k: "\u73B0\u91D1\u6D41", v: ocfFallbackText(s), tone: "neu" } : {
+      k: "\u73B0\u91D1\u6D41",
+      v: `\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229 ${f2(ocfNow)} \u500D\uFF088 \u671F\u5747\u503C ${f2(ocfAvg)} \u500D\uFF09${uncertain !== null ? `\uFF1B\u8BE5\u503C\u542B\u7EA6 \xB1${uncertain.toFixed(2)} \u7684\u4E0D\u786E\u5B9A\u5EA6` : ""}`,
+      tone: (ocfNow ?? 0) >= 1 ? "pos" : "neg"
+    },
+    {
+      k: "\u5B58\u8D27\u4E0E\u5E94\u6536",
+      v: `\u5B58\u8D27\u5468\u8F6C ${f2(invNow, 0)} \u5929\uFF088 \u671F\u533A\u95F4 ${f2(invVals.length > 0 ? Math.min(...invVals) : null, 0)} ~ ${f2(invVals.length > 0 ? Math.max(...invVals) : null, 0)} \u5929\uFF0C\u5B63\u8282\u6027\u6CE2\u52A8\u5927\uFF09\xB7 \u5E94\u6536 ${f2(lt.artDays)} \u5929`,
+      tone: "neu"
+    }
+  ];
+  let note = "\u53E3\u5F84\uFF1A\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\uFF1D\u7D2F\u8BA1\u7ECF\u8425\u6D3B\u52A8\u73B0\u91D1\u6D41\u51C0\u989D \xF7 \u7D2F\u8BA1\u5F52\u6BCD\u51C0\u5229\uFF1B\u6536\u73B0\u6BD4\u4E3A\u81EA\u7B97\u503C\uFF08\u63A5\u53E3\u539F\u5B57\u6BB5\u91CF\u7EB2\u4E0D\u7A33\u5B9A\uFF0C\u5DF2\u5F03\u7528\uFF09\uFF1B\u5B58\u8D27\u3001\u5E94\u6536\u5929\u6570\u53D6\u63A5\u53E3\u5B57\u6BB5\u539F\u503C\uFF0C\u8DE8\u671F\u6BD4\u8F83\u53EA\u7528\u4E8E\u65B9\u5411\u5224\u65AD\u3002";
+  if (ocfBroken(s)) {
+    note = "\u53E3\u5F84\u8BF4\u660E\uFF1A\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u672A\u901A\u8FC7\u6838\u9A8C\uFF0C\u672C\u9879\u4E0D\u4EE5\u8BE5\u5B57\u6BB5\u652F\u6491\u4EFB\u4F55\u7ED3\u8BBA\uFF1B\u56DE\u6B3E\u8D28\u91CF\u6539\u7528\u300C\u9500\u552E\u6536\u73B0 \xF7 \u7D2F\u8BA1\u8425\u4E1A\u6536\u5165\u300D\u89C2\u5BDF\u3002\u6536\u73B0\u6BD4\u4E3A\u81EA\u7B97\u503C\uFF0C\u5B58\u8D27\u4E0E\u5E94\u6536\u5929\u6570\u53D6\u63A5\u53E3\u539F\u503C\u3002";
+  } else if (uncertain !== null) {
+    note += `\u672C\u671F\u73B0\u91D1\u6D41\u91CF\u8868\u5B58\u5728\u5C0F\u5E45\u53D6\u6570\u5DEE\u989D\uFF0C\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u4E00\u680F\u6309 \xB1${uncertain.toFixed(2)} \u7684\u4E0D\u786E\u5B9A\u5EA6\u6807\u6CE8\u4F7F\u7528\u3002`;
+  }
+  return {
+    no: "",
+    title: "\u76C8\u5229\u8D28\u91CF\uFF1A\u94B1\u6709\u6CA1\u6709\u8DDF\u7740\u5229\u6DA6\u56DE\u6765",
+    lead,
+    bullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note,
+    chart: null,
+    table: null
+  };
+}
+function secScenario(s) {
+  const fin = s.fin;
+  if (fin.length === 0) return null;
+  const lt = fin[fin.length - 1];
+  const { y: ny, q: nq } = nextReportPeriod(lt);
+  const revYoy = lt.sinRevYoy;
+  const gms = fin.map((x) => x.gm);
+  const gmD5 = gms.length >= 5 && gms[gms.length - 1] !== null && gms[gms.length - 5] !== null ? gms[gms.length - 1] - gms[gms.length - 5] : null;
+  const ocf = ocfValue(s);
+  const pe = s.pe;
+  const cases = [];
+  if (revYoy !== null && revYoy < 0) {
+    cases.push({
+      tag: "A \xB7 \u4E0B\u884C\u5EF6\u7EED",
+      cond: `${ny}Q${nq} \u5355\u5B63\u8425\u6536\u540C\u6BD4\u4ECD\u4E3A\u8D1F\u3001\u4E14\u964D\u5E45\u672A\u6536\u7A84`,
+      mean: "\u5F53\u524D\u7684\u4EF7\u683C\u4F4D\u7F6E\u4E0E\u4F30\u503C\u6C34\u5E73\u4F1A\u88AB\u8FDB\u4E00\u6B65\u4E0B\u4FEE\uFF0C\u73B0\u6709\u5224\u65AD\uFF08\u589E\u901F\u8D70\u5F31\uFF09\u5F97\u5230\u5F3A\u5316\uFF0C\u9700\u8981\u91CD\u65B0\u8BC4\u4F30\u4F30\u503C\u951A\u3002",
+      watch: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u964D\u5E45\u3001\u6BDB\u5229\u7387\u662F\u5426\u540C\u6B65\u4E0B\u79FB"
+    });
+  } else {
+    cases.push({
+      tag: "A \xB7 \u589E\u957F\u5931\u901F",
+      cond: `${ny}Q${nq} \u5355\u5B63\u8425\u6536\u540C\u6BD4\u8F6C\u8D1F`,
+      mean: "\u5F53\u524D\u4EE5\u6269\u5F20\u4E3A\u524D\u63D0\u7684\u4F30\u503C\u9700\u8981\u91CD\u4F30\uFF0C\u672C\u62A5\u544A\u7684\u6B63\u9762\u5224\u65AD\u88AB\u63A8\u7FFB\u3002",
+      watch: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u7531\u6B63\u8F6C\u8D1F\u7684\u65F6\u70B9"
+    });
+  }
+  if (revYoy !== null && revYoy < 0) {
+    cases.push({
+      tag: "B \xB7 \u964D\u5E45\u6536\u7A84",
+      cond: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u964D\u5E45\u6536\u7A84 5 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF0C\u6216\u8F6C\u6B63",
+      mean: "\u4E0B\u884C\u6700\u5FEB\u7684\u9636\u6BB5\u53EF\u80FD\u8FC7\u53BB\uFF0C\u5224\u65AD\u7531\u300C\u589E\u901F\u8D70\u5F31\u300D\u8F6C\u4E3A\u300C\u5F31\u4F01\u7A33\u300D\uFF0C\u4F46\u9700\u8981\u8FDE\u7EED\u4E24\u671F\u786E\u8BA4\uFF0C\u5355\u671F\u4E0D\u6539\u7ED3\u8BBA\u3002",
+      watch: "\u8FDE\u7EED\u4E24\u4E2A\u5B63\u5EA6\u540C\u6BD4\u65B9\u5411\u3001\u73AF\u6BD4\u662F\u5426\u540C\u6B65\u56DE\u5347"
+    });
+  } else {
+    cases.push({
+      tag: "B \xB7 \u589E\u957F\u5EF6\u7EED",
+      cond: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u7EF4\u6301\u6B63\u503C\u4E14\u4E0D\u4F4E\u4E8E\u672C\u671F",
+      mean: "\u6536\u5165\u7AEF\u7684\u6269\u5F20\u53EF\u4EE5\u7EF4\u6301\uFF0C\u5224\u65AD\u5F3A\u5316\uFF1B\u82E5\u540C\u65F6\u6BDB\u5229\u7387\u56DE\u5347\uFF0C\u8BF4\u660E\u6539\u5584\u66F4\u5168\u9762\u3002",
+      watch: "\u540C\u6BD4\u589E\u901F\u7684\u7A33\u5B9A\u6027\u3001\u6BDB\u5229\u7387\u65B9\u5411"
+    });
+  }
+  if (ocf === null && ocfBroken(s)) {
+    cases.push({
+      tag: "C \xB7 \u56DE\u6B3E\u8D28\u91CF",
+      cond: "\u9500\u552E\u6536\u73B0\uFF0F\u8425\u4E1A\u6536\u5165\u56DE\u5347\u81F3 1 \u9644\u8FD1\uFF0C\u4E14\u5E94\u6536\u4E0E\u5B58\u8D27\u5929\u6570\u4E0D\u518D\u62C9\u957F",
+      mean: "\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u65E0\u6CD5\u6838\u9A8C\uFF0C\u672C\u60C5\u5F62\u53EA\u7528\u6536\u73B0\u6BD4\u89C2\u5BDF\u3002\u56DE\u6B3E\u6539\u5584\u4E0D\u80FD\u53CD\u63A8\u76C8\u5229\u80FD\u529B\u6539\u5584\uFF0C\u4E24\u8005\u8981\u5206\u5F00\u770B\u3002",
+      watch: "\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1\u3001\u5E94\u6536\u5929\u6570\u3001\u5B58\u8D27\u5929\u6570"
+    });
+  } else if (ocf !== null && ocf < 1) {
+    cases.push({
+      tag: "C \xB7 \u73B0\u91D1\u4FEE\u590D",
+      cond: "\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u56DE\u5347\u81F3 1 \u500D\u4EE5\u4E0A\uFF0C\u4E14\u6BDB\u5229\u7387\u4E0D\u518D\u4E0B\u79FB",
+      mean: "\u5229\u6DA6\u7684\u73B0\u91D1\u542B\u91CF\u6539\u5584\uFF0C\u662F\u6BD4\u6536\u5165\u589E\u901F\u66F4\u53EF\u9760\u7684\u8F6C\u6298\u4FE1\u53F7\uFF1B\u51FA\u73B0\u8BF4\u660E\u627F\u538B\u9879\u5728\u51CF\u5C11\u3002",
+      watch: "\u7ECF\u8425\u6D3B\u52A8\u73B0\u91D1\u6D41\u51C0\u989D\u3001\u9500\u552E\u5546\u54C1\u6536\u5230\u73B0\u91D1\u3001\u5E94\u6536\u4E0E\u5B58\u8D27\u5929\u6570"
+    });
+  } else {
+    cases.push({
+      tag: "C \xB7 \u8D28\u91CF\u6076\u5316",
+      cond: "\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u8DCC\u7834 0.8 \u500D\uFF0C\u6216\u6BDB\u5229\u7387\u5355\u5B63\u4E0B\u6ED1\u8D85\u8FC7 1 \u4E2A\u767E\u5206\u70B9",
+      mean: "\u5229\u6DA6\u7684\u73B0\u91D1\u652F\u6491\u5728\u51CF\u5F31\uFF0C\u5373\u4F7F\u6536\u5165\u4ECD\u589E\u957F\uFF0C\u4E5F\u9700\u8981\u4E0B\u8C03\u5BF9\u76C8\u5229\u8D28\u91CF\u7684\u8BC4\u4EF7\u3002",
+      watch: "\u6BDB\u5229\u7387\u5355\u5B63\u53D8\u52A8\u3001\u6536\u73B0\u6BD4\u3001\u5B58\u8D27\u5929\u6570"
+    });
+  }
+  const extra = [];
+  if (pe !== null) {
+    if (pe < 15 && (revYoy ?? 0) < 0) {
+      extra.push(`\u5F53\u524D PE(TTM) ${f2(pe)} \u500D\u3001\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(revYoy)}\uFF1A\u4EF7\u683C\u5DF2\u8BA1\u5165\u8F83\u591A\u4E0B\u884C\u9884\u671F\uFF0C\u56E0\u6B64\u300C\u7EE7\u7EED\u4E0B\u884C\u300D\u8FD9\u4E00\u60C5\u5F62\u5BF9\u4F30\u503C\u7684\u6740\u4F24\u5C0F\u4E8E\u5BF9\u76C8\u5229\u9884\u6D4B\u7684\u6740\u4F24\u2014\u2014\u5224\u65AD\u7684\u91CD\u70B9\u5E94\u653E\u5728\u76C8\u5229\u80FD\u5426\u6B62\u8DCC\uFF0C\u800C\u4E0D\u662F\u4F30\u503C\u8FD8\u80FD\u538B\u591A\u4F4E\u3002`);
+    } else if (pe >= 30 && (revYoy ?? 0) > 0) {
+      extra.push(`\u5F53\u524D PE(TTM) ${f2(pe)} \u500D\u3001\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(revYoy)}\uFF1A\u4F30\u503C\u5BF9\u589E\u957F\u5DF2\u6709\u8F83\u9AD8\u8981\u6C42\uFF0C\u589E\u901F\u4E00\u65E6\u4F4E\u4E8E\u9884\u671F\uFF0C\u4F30\u503C\u4E0E\u76C8\u5229\u4F1A\u540C\u65F6\u627F\u538B\uFF0C\u5C5E\u4E8E\u5178\u578B\u7684\u53CC\u6740\u98CE\u9669\u533A\u3002`);
+    } else if (pe >= 30) {
+      extra.push(`\u5F53\u524D PE(TTM) ${f2(pe)} \u500D\u800C\u6536\u5165\u540C\u6BD4 ${sgnPc(revYoy)}\uFF1A\u4F30\u503C\u4E0E\u57FA\u672C\u9762\u65B9\u5411\u80CC\u79BB\uFF0C\u9700\u660E\u786E\u76C8\u5229\u9884\u6D4B\u7684\u57FA\u7840\u662F\u5426\u4ECD\u6210\u7ACB\u3002`);
+    }
+  }
+  if (gmD5 !== null && gmD5 < -1 && (revYoy ?? 0) < 0 && extra.length === 0) {
+    extra.push("\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D " + pp(Math.abs(gmD5)) + "\uFF0C\u4E0E\u6536\u5165\u540C\u5411\u8D70\u5F31\uFF0C\u5229\u6DA6\u7AEF\u6CA1\u6709\u51FA\u73B0\u72EC\u7ACB\u4E8E\u6536\u5165\u7684\u652F\u6491\uFF0C\u60C5\u666F\u5224\u65AD\u4EE5\u76C8\u5229\u8D28\u91CF\u4E3A\u4E3B\u7EBF\u3002");
+  }
+  const lead = extra.length > 0 ? extra[0] : "\u4E0D\u7ED9\u76EE\u6807\u4EF7\uFF0C\u53EA\u7ED9\u6761\u4EF6\uFF1A\u628A\u300C\u4EC0\u4E48\u60C5\u51B5\u4E0B\u5224\u65AD\u6210\u7ACB\u3001\u4EC0\u4E48\u60C5\u51B5\u4E0B\u9700\u8981\u64A4\u56DE\u300D\u5199\u6E05\u695A\uFF0C\u6BD4\u7ED9\u4E00\u4E2A\u7CBE\u786E\u4F46\u65E0\u6CD5\u8FFD\u6EAF\u7684\u4EF7\u4F4D\u66F4\u53EF\u7528\u3002";
+  return {
+    no: "",
+    title: "\u60C5\u666F\u63A8\u6F14\uFF1A\u73B0\u4EF7\u5904\u5728\u54EA\u79CD\u9884\u671F\u4E4B\u5185",
+    lead,
+    bullets: [],
+    warns: [],
+    cases,
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u60C5\u666F\u5206\u6790\u53EA\u63CF\u8FF0\u6761\u4EF6\u4E0E\u542B\u4E49\uFF0C\u4E0D\u6784\u6210\u5BF9\u672A\u6765\u7684\u9884\u6D4B\uFF0C\u4E5F\u4E0D\u7ED9\u76EE\u6807\u4EF7\u3002",
+    chart: null,
+    table: null
+  };
+}
+function secEvents(s) {
+  const evs = s.events;
+  if (evs.length === 0) return null;
+  const reports = evs.filter((e) => e.type === "\u7814\u62A5");
+  const anns = evs.filter((e) => e.type === "\u516C\u544A");
+  let lead = `\u63A5\u53E3\u6309\u53D1\u5E03\u65F6\u95F4\u5012\u5E8F\u8FD4\u56DE ${anns.length} \u6761\u516C\u544A\u3001${reports.length} \u7BC7\u7814\u62A5\uFF08\u4E0B\u8868\u53D6\u6700\u8FD1 6 \u6761\uFF09\u3002`;
+  if (reports.length > 0) {
+    const ratings = reports.map((e) => e.rating).filter((r) => r !== "");
+    lead += `\u673A\u6784\u8BC4\u7EA7\u4EE5\u300C${ratings[0] ?? "\u672A\u6807\u6CE8"}\u300D\u4E3A\u4E3B\u2014\u2014\u8FD9\u662F\u7B2C\u4E09\u65B9\u89C2\u70B9\uFF0C\u4E0E\u672C\u62A5\u544A\u57FA\u4E8E\u6570\u636E\u7684\u63A8\u5BFC\u5206\u5F00\u5448\u73B0\uFF0C\u5F15\u7528\u4E0D\u4EE3\u8868\u8BA4\u53EF\u3002`;
+  }
+  const bullets = evs.slice(0, 6).map((e) => ({
+    k: `${e.date} \xB7 ${e.type}`,
+    v: `${e.title}${e.org ? `\u3000\u2014\u2014 ${e.org}` : ""}`,
+    tone: "neu",
+    url: e.url || void 0
+  }));
+  return {
+    no: "",
+    title: "\u4E8B\u4EF6\u4E0E\u6765\u6E90\u89C2\u70B9",
+    lead,
+    bullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u516C\u544A\u4E0E\u7814\u62A5\u53EA\u4F5C\u4E3A\u4E8B\u5B9E\u4E0E\u89C2\u70B9\u6765\u6E90\uFF0C\u4E0D\u4EE3\u8868\u5BF9\u5176\u7ED3\u8BBA\u7684\u8BA4\u53EF\u3002",
+    chart: null,
+    table: null
+  };
+}
+function secDetail(s) {
+  const fin = s.fin;
+  if (fin.length === 0) return null;
+  const lt = fin[fin.length - 1];
+  const lead = `\u6700\u65B0\u4E00\u671F ${periodLabel(lt)}\uFF1A\u5355\u5B63\u8425\u6536 ${f2(yi2(lt.sinRev), 2)} \u4EBF\u5143\u3001\u5355\u5B63\u5F52\u6BCD ${f2(yi2(lt.sinNp), 2)} \u4EBF\u5143\uFF0C\u6BDB\u5229\u7387 ${pc(lt.gm)}\uFF0C\u51C0\u8D44\u4EA7\u6536\u76CA\u7387 ${pc(lt.roe)}\uFF0C\u8D44\u4EA7\u8D1F\u503A\u7387 ${pc(lt.debt)}\u3002\u4E0B\u8868\u4E3A\u8FD1 8 \u4E2A\u62A5\u544A\u671F\u7684\u5355\u5B63\u53E3\u5F84\u660E\u7EC6\uFF0C\u7528\u4E8E\u6838\u5BF9\u672C\u62A5\u544A\u6BCF\u4E00\u6761\u5224\u65AD\u7684\u6570\u636E\u6765\u6E90\u3002`;
+  return {
+    no: "",
+    title: "\u8D22\u52A1\u660E\u7EC6",
+    lead,
+    bullets: [],
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u7A7A\u767D\u8868\u793A\u8BE5\u62A5\u544A\u671F\u8BE5\u5B57\u6BB5\u63A5\u53E3\u672A\u8FD4\u56DE\uFF0C\u4E0D\u4EE5 0 \u4EE3\u66FF\u3002",
+    chart: null,
+    table: "fin"
+  };
+}
+function secRisk(s, strength) {
+  const fin = s.fin;
+  const lt = fin.at(-1);
+  const { y: ny, q: nq } = lt ? nextReportPeriod(lt) : { y: 0, q: 0 };
+  const fails = s.health.filter((h) => h.status === "fail");
+  const gms = fin.map((x) => x.gm);
+  const risks = [];
+  const checks = [];
+  const dh = ny > 0 ? disclosureHint(ny, nq) : "\u6B21\u5B63";
+  const now = /* @__PURE__ */ new Date();
+  const nowYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const stale = dh <= nowYm;
+  if (lt) {
+    if (stale) {
+      risks.push(`\u5728 ${ny}Q${nq} \u6570\u636E\u8865\u62AB\u9732\u540E\uFF0C\u5982\u679C\u5355\u5B63\u8425\u6536\u540C\u6BD4\u7EE7\u7EED\u4E0B\u884C\u3001\u6216\u6BDB\u5229\u7387\u518D\u4E0B\u53F0\u9636\uFF0C\u672C\u62A5\u544A\u5BF9\u6536\u5165\u4E0E\u76C8\u5229\u8D28\u91CF\u7684\u5224\u65AD\u5C06\u88AB\u63A8\u7FFB\uFF0C\u7ED3\u8BBA\u9700\u8981\u6539\u5199\u4E3A\u300C\u4E0B\u884C\u672A\u89C1\u5E95\u300D\u3002\u5F53\u524D\u8BE5\u671F\u6570\u636E\u5C1A\u672A\u8FD4\u56DE\uFF0C\u5224\u65AD\u5B58\u5728\u65F6\u95F4\u4E0A\u7684\u7F3A\u53E3\u3002`);
+    } else {
+      risks.push(`\u5982\u679C ${ny}Q${nq} \u7684\u5355\u5B63\u8425\u6536\u540C\u6BD4\u7EE7\u7EED\u4E0B\u884C\uFF0C\u6216\u6BDB\u5229\u7387\u518D\u4E0B\u53F0\u9636\uFF0C\u672C\u62A5\u544A\u5BF9\u6536\u5165\u4E0E\u76C8\u5229\u8D28\u91CF\u7684\u5224\u65AD\u5C06\u88AB\u63A8\u7FFB\uFF0C\u7ED3\u8BBA\u9700\u8981\u6539\u5199\u4E3A\u300C\u4E0B\u884C\u672A\u89C1\u5E95\u300D\uFF0C\u800C\u4E0D\u662F\u5728\u539F\u6587\u4E0A\u8865\u4E00\u53E5\u8BF4\u660E\u3002`);
+    }
+  }
+  if (ocfBroken(s)) {
+    risks.push("\u73B0\u91D1\u6D41\u6570\u636E\u5C42\u9762\uFF1A\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u672A\u901A\u8FC7\u6838\u9A8C\uFF0C\u672C\u62A5\u544A\u7684\u73B0\u91D1\u6D41\u5224\u65AD\u6574\u4F53\u7F3A\u4F4D\uFF1B\u5728\u4E0B\u4E00\u671F\u62A5\u8868\u62AB\u9732\u5E76\u91CD\u65B0\u6838\u9A8C\u4E4B\u524D\uFF0C\u56DE\u6B3E\u8D28\u91CF\u53EA\u7528\u9500\u552E\u6536\u73B0\u89C2\u5BDF\u3002");
+  } else if (lt?.ocfNp !== null && lt?.ocfNp !== void 0 && lt.ocfNp < 1) {
+    risks.push(`\u5229\u6DA6\u7684\u73B0\u91D1\u542B\u91CF\uFF08\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229 ${f2(lt.ocfNp)} \u500D\uFF09\u82E5\u7EE7\u7EED\u4F4E\u4E8E 1 \u500D\uFF0C\u6536\u5165\u4E0E\u5229\u6DA6\u7684\u6539\u5584\u90FD\u4E0D\u8DB3\u4EE5\u652F\u6491\u76C8\u5229\u8D28\u91CF\u6539\u5584\u7684\u5224\u65AD\u3002`);
+  }
+  for (const f of fails) {
+    if (ocfBroken(s) && f.id === CASH_TIE_ID) continue;
+    risks.push(`\u53E3\u5F84\u5C42\u9762\uFF1A\u300C${f.id}\u300D\u672A\u901A\u8FC7\u6838\u9A8C\u2014\u2014\u8BE5\u9879\u672A\u4FEE\u590D\u524D\uFF0C\u76F8\u5173\u6BD4\u4F8B\u4E00\u5F8B\u6309\u66FF\u4EE3\u53E3\u5F84\u5217\u793A\u3002`);
+  }
+  if (s.ret1y !== null && s.ret1y < -30) {
+    risks.push(`\u80A1\u4EF7\u533A\u95F4 ${sgnPc(s.ret1y)}\u3001\u6700\u5927\u56DE\u64A4 ${pc(s.mdd1y)}\uFF0C\u8D8B\u52BF\u4E0E\u57FA\u672C\u9762\u53EF\u80FD\u5F62\u6210\u8D1F\u53CD\u9988\uFF1B\u5728\u8D8B\u52BF\u672A\u6B62\u8DCC\u524D\uFF0C\u57FA\u672C\u9762\u7684\u8FB9\u9645\u6539\u5584\u5BB9\u6613\u88AB\u5E02\u573A\u5FFD\u7565\u3002`);
+  }
+  if (lt) {
+    if (stale) {
+      checks.push(`\u6CE8\u610F\uFF1A${ny}Q${nq} \u7684\u6CD5\u5B9A\u62AB\u9732\u622A\u6B62\u4E3A ${dh}\uFF0C\u5F53\u524D\u5DF2\u5230 ${nowYm} \u800C\u63A5\u53E3\u4ECD\u672A\u8FD4\u56DE\u8BE5\u671F\u6570\u636E\uFF0C\u672C\u62A5\u544A\u7684\u62A5\u544A\u671F\u53EF\u80FD\u6EDE\u540E\u4E8E\u5B9E\u9645\u62AB\u9732\u8FDB\u5EA6\uFF0C\u4E0B\u6B21\u5237\u65B0\u987B\u4F18\u5148\u786E\u8BA4\u3002`);
+    } else {
+      checks.push(`\u4E0B\u4E00\u62A5\u544A\u671F\uFF1A${ny}Q${nq}\uFF0C\u6CD5\u5B9A\u62AB\u9732\u622A\u6B62\u5728 ${dh}\uFF0C\u91CD\u70B9\u770B\u5355\u5B63\u8425\u6536\u540C\u6BD4\u662F\u5426\u6536\u7A84\u3001\u6BDB\u5229\u7387\u662F\u5426\u6B62\u8DCC\u3002`);
+    }
+  }
+  const gmLast = gms[gms.length - 1];
+  if (gmLast !== null && gmLast !== void 0) {
+    checks.push(`\u6BDB\u5229\u7387\u9608\u503C\uFF1A\u4F4E\u4E8E ${pc(gmLast - 1)} \u89C6\u4E3A\u76C8\u5229\u8D28\u91CF\u7EE7\u7EED\u6076\u5316\uFF1B\u56DE\u5347 1 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\u89C6\u4E3A\u4FEE\u590D\u4FE1\u53F7\u3002`);
+  }
+  if (ocfBroken(s)) {
+    checks.push("\u6570\u636E\u590D\u6838\uFF1A\u4E0B\u4E00\u671F\u73B0\u91D1\u6D41\u91CF\u8868\u62AB\u9732\u540E\uFF0C\u91CD\u65B0\u6821\u9A8C\u300C\u660E\u7EC6\u9879\u4E4B\u548C \u2264 \u6D41\u51FA\u5C0F\u8BA1\u300D\uFF0C\u901A\u8FC7\u540E\u624D\u6062\u590D\u4F7F\u7528\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u3002");
+  } else if (lt?.ocfNp !== null && lt?.ocfNp !== void 0) {
+    checks.push("\u73B0\u91D1\u6D41\u9608\u503C\uFF1A\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u56DE\u5230 1 \u500D\u4EE5\u4E0A\u89C6\u4E3A\u5229\u6DA6\u8F6C\u5B9E\uFF1B\u4F4E\u4E8E 0.8 \u500D\u89C6\u4E3A\u6076\u5316\u3002");
+  }
+  checks.push("\u516C\u544A\u5C42\u9762\uFF1A\u5173\u6CE8\u4E1A\u7EE9\u9884\u544A\u3001\u5E74\u62A5\u95EE\u8BE2\u3001\u80A1\u6743\u6FC0\u52B1\u4E0E\u51CF\u6301\u8BA1\u5212\u7684\u62AB\u9732\u65F6\u70B9\uFF0C\u8FD9\u7C7B\u4E8B\u4EF6\u4F1A\u6539\u53D8\u7ED3\u8BBA\u7684\u9002\u7528\u671F\u3002");
+  return {
+    no: "",
+    title: "\u98CE\u9669\u4E0E\u9A8C\u8BC1\u70B9",
+    lead: "\u4EE5\u4E0B\u5217\u51FA\u53EF\u80FD\u63A8\u7FFB\u5F53\u524D\u5224\u65AD\u7684\u56E0\u7D20\u2014\u2014\u5176\u4E2D\u4EFB\u4E00\u6761\u6210\u7ACB\uFF0C\u7ED3\u8BBA\u5C31\u8981\u91CD\u5199\uFF0C\u800C\u4E0D\u662F\u8865\u4E00\u53E5\u8BF4\u660E\u3002",
+    bullets: [],
+    warns: [],
+    cases: [],
+    risks,
+    checks,
+    lines: [],
+    note: "\u9A8C\u8BC1\u70B9\u5DF2\u5199\u5165\u8DDF\u8E2A\u5361\u7247\uFF0C\u4E0B\u6B21\u5237\u65B0\u65F6\u5148\u505A\u53D8\u66F4\u68C0\u6D4B\u518D\u51B3\u5B9A\u662F\u5426\u91CD\u5199\u7ED3\u8BBA\u3002",
+    chart: null,
+    table: null
+  };
+}
+function secSource(s) {
+  const fin = s.fin;
+  const lt = fin.at(-1);
+  const srcs = ["\u884C\u60C5\u4E0E\u65E5\u7EBF\uFF08lz-market-mcp\uFF09", "\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41\uFF08lz-finance-mcp\uFF09", "\u8D44\u91D1\u6D41\u4E0E\u677F\u5757\uFF08lz-market-mcp\uFF09", "\u516C\u544A\u4E0E\u7814\u62A5\uFF08lz-news-mcp\uFF09"];
+  const lines = [
+    `\u6570\u636E\u6765\u6E90\uFF1A${srcs.join("\uFF1B")}\u3002\u6240\u6709\u6570\u503C\u4E3A\u63A5\u53E3\u539F\u59CB\u8FD4\u56DE\uFF0C\u7ECF\u5355\u4F4D\u6362\u7B97\u4E0E\u53E3\u5F84\u6821\u9A8C\u540E\u4F7F\u7528\uFF0C\u672A\u505A\u4EBA\u5DE5\u8C03\u6574\u3002`,
+    `\u62A5\u544A\u671F\uFF1A${lt ? periodFull(lt) : "\u672A\u53D6\u5F97"}\uFF1B\u884C\u60C5\u4E0E\u8D44\u91D1\u6570\u636E\u622A\u6B62 ${s.tradeDate || "\u89C1\u9875\u9762\u9876\u90E8"}\u3002`,
+    `\u8BA1\u7B97\u53E3\u5F84\uFF1A\u5355\u5B63\u8425\u6536\uFF0F\u5F52\u6BCD\uFF1D\u7D2F\u8BA1\u5DEE\u5206\u8FD8\u539F\uFF1B\u533A\u95F4\u6536\u76CA\u3001\u56DE\u64A4\u3001\u6CE2\u52A8\u6309\u8FD1 ${s.win?.days ?? 0} \u4E2A\u4EA4\u6613\u65E5\uFF08${s.win?.from ?? "\u672A\u53D6\u5F97"} \u81F3 ${s.win?.to ?? "\u672A\u53D6\u5F97"}\uFF09\u4E0D\u590D\u6743\u6536\u76D8\u4EF7\u8BA1\u7B97\uFF1BPE\uFF0FPB \u4E3A\u63A5\u53E3\u5F53\u65E5\u5FEB\u7167\u3002`,
+    "\u66FF\u4EE3\u4E0E\u7F3A\u5931\uFF1A\u63A5\u53E3\u5355\u5B63\u8425\u6536\u5B57\u6BB5\u5728\u90E8\u5206\u62A5\u544A\u671F\u4E0D\u53EF\u91C7\u4FE1\uFF0C\u5DF2\u7528\u7D2F\u8BA1\u5DEE\u5206\u66FF\u4EE3\uFF1B\u6536\u73B0\u6BD4\u4E3A\u81EA\u7B97\u503C\uFF1B\u5386\u53F2 PE \u5E8F\u5217\u4E0E\u884C\u4E1A\u4F30\u503C\u4E2D\u67A2\u672A\u53D6\u5F97\uFF0C\u76F8\u5E94\u6BD4\u8F83\u672A\u505A\u3002",
+    "\u672C\u6750\u6599\u4E3A\u6570\u636E\u6574\u7406\u4E0E\u7814\u7A76\u5206\u6790\uFF0C\u4E0D\u6784\u6210\u6295\u8D44\u5EFA\u8BAE\uFF0C\u4E0D\u627F\u8BFA\u6536\u76CA\uFF0C\u4E0D\u4F5C\u4E3A\u4EFB\u4F55\u4EA4\u6613\u51B3\u7B56\u7684\u4F9D\u636E\u3002"
+  ];
+  return {
+    no: "",
+    title: "\u6570\u636E\u8BF4\u660E\u4E0E\u514D\u8D23",
+    lead: "\u7ED3\u8BBA\u53EF\u8FFD\u6EAF\uFF0C\u662F\u672C\u62A5\u544A\u80FD\u88AB\u590D\u6838\u7684\u524D\u63D0\u3002",
+    bullets: [],
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines,
+    note: null,
+    chart: null,
+    table: null
+  };
+}
+function buildConclusions(s) {
+  const fin = s.fin;
+  const lt = fin.at(-1);
+  const concl = [];
+  const yoys = fin.map((x) => x.sinRevYoy);
+  const last = lt?.sinRevYoy ?? null;
+  const prev = fin.length > 1 ? fin[fin.length - 2]?.sinRevYoy ?? null : null;
+  const n = last !== null ? streakDir(yoys) : 0;
+  if (last !== null && last < 0) {
+    concl.push(n >= 2 ? { tag: "\u589E\u957F", tone: "neg", text: `\u5355\u5B63\u8425\u6536\u5DF2\u8FDE\u7EED ${n} \u5B63\u540C\u6BD4\u8D1F\u589E\u957F\uFF08\u6700\u65B0 ${sgnPc(last)}\uFF09\uFF0C\u589E\u901F\u5C1A\u672A\u51FA\u73B0\u62D0\u70B9\u3002` } : { tag: "\u589E\u957F", tone: "neg", text: `\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(last)}\uFF0C\u589E\u901F\u521A\u8F6C\u8D1F\uFF0C\u9700\u518D\u4E00\u671F\u786E\u8BA4\u3002` });
+  } else if (last !== null) {
+    if (n >= 2) {
+      concl.push({ tag: "\u589E\u957F", tone: "pos", text: `\u5355\u5B63\u8425\u6536\u8FDE\u7EED ${n} \u5B63\u540C\u6BD4\u6B63\u589E\u957F\uFF08\u6700\u65B0 ${sgnPc(last)}\uFF09\uFF0C\u6536\u5165\u7AEF\u7EF4\u6301\u6269\u5F20\u3002` });
+    } else if (prev !== null && prev < 0) {
+      concl.push({ tag: "\u589E\u957F", tone: "neu", text: `\u5355\u5B63\u8425\u6536\u7531\u8D1F\u8F6C\u6B63\uFF08\u6700\u65B0 ${sgnPc(last)}\uFF0C\u4E0A\u5B63 ${sgnPc(prev)}\uFF09\uFF0C\u62D0\u70B9\u4EC5\u4E00\u671F\uFF0C\u5C1A\u4E0D\u8DB3\u4EE5\u786E\u8BA4\u3002` });
+    } else {
+      concl.push({ tag: "\u589E\u957F", tone: "pos", text: `\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(last)}\uFF0C\u6536\u5165\u7AEF\u4ECD\u5728\u6269\u5F20\u3002` });
+    }
+  } else {
+    concl.push({ tag: "\u589E\u957F", tone: "neu", text: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u672A\u53D6\u5F97\uFF0C\u589E\u957F\u5224\u65AD\u7F3A\u4F9D\u636E\u3002" });
+  }
+  const gms = fin.map((x) => x.gm);
+  if (gms.length >= 5 && gms[gms.length - 1] !== null && gms[gms.length - 5] !== null) {
+    const d = gms[gms.length - 1] - gms[gms.length - 5];
+    if (d < -1) {
+      concl.push({ tag: "\u76C8\u5229", tone: "neg", text: `\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D ${pp(Math.abs(d))}\uFF0C\u6700\u65B0 ${pc(gms[gms.length - 1])}\uFF0C\u76C8\u5229\u80FD\u529B\u540C\u6B65\u8D70\u5F31\u3002` });
+    } else if (d > 1) {
+      concl.push({ tag: "\u76C8\u5229", tone: "pos", text: `\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u63D0\u5347 ${pp(d)} \u81F3 ${pc(gms[gms.length - 1])}\uFF0C\u76C8\u5229\u80FD\u529B\u6539\u5584\u3002` });
+    } else {
+      concl.push({ tag: "\u76C8\u5229", tone: "neu", text: `\u6BDB\u5229\u7387 ${pc(gms[gms.length - 1])}\uFF0C\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u53D8\u52A8 ${pp(d)}\uFF0C\u57FA\u672C\u7A33\u5B9A\u3002` });
+    }
+  }
+  if (lt) {
+    if (ocfBroken(s)) {
+      concl.push({ tag: "\u73B0\u91D1", tone: "neu", text: `${ocfFallbackText(s)}\u3002` });
+    } else if (lt.ocfNp !== null) {
+      concl.push(lt.ocfNp < 0.8 ? { tag: "\u73B0\u91D1", tone: "neg", text: `\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229\u4EC5 ${f2(lt.ocfNp)} \u500D\uFF0C\u5229\u6DA6\u7684\u73B0\u91D1\u542B\u91CF\u504F\u4F4E\uFF0C\u76C8\u5229\u8D28\u91CF\u5F31\u4E8E\u6536\u5165\u8868\u73B0\u3002` } : lt.ocfNp < 1 ? { tag: "\u73B0\u91D1", tone: "neu", text: `\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229 ${f2(lt.ocfNp)} \u500D\uFF0C\u73B0\u91D1\u56DE\u6536\u7565\u6162\u4E8E\u5229\u6DA6\u786E\u8BA4\u3002` } : { tag: "\u73B0\u91D1", tone: "pos", text: `\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229 ${f2(lt.ocfNp)} \u500D\uFF0C\u5229\u6DA6\u6709\u73B0\u91D1\u652F\u6491\u3002` });
+    }
+  }
+  if (s.pe !== null) {
+    const ret = s.ret1y;
+    concl.push(ret !== null && ret < -30 ? { tag: "\u4F30\u503C", tone: "neu", text: `PE(TTM) ${f2(s.pe)} \u500D\u3001\u533A\u95F4 ${sgnPc(ret)}\uFF1A\u4F30\u503C\u5DF2\u90E8\u5206\u53CD\u6620\u60B2\u89C2\u9884\u671F\uFF0C\u4F46\u62D0\u70B9\u9700\u57FA\u672C\u9762\u9A8C\u8BC1\u3002` } : ret !== null && ret > 30 ? { tag: "\u4F30\u503C", tone: "neg", text: `PE(TTM) ${f2(s.pe)} \u500D\u3001\u533A\u95F4 ${sgnPc(ret)}\uFF1A\u4F30\u503C\u5BF9\u4E50\u89C2\u9884\u671F\u5DF2\u6709\u900F\u652F\u3002` } : { tag: "\u4F30\u503C", tone: "neu", text: `PE(TTM) ${f2(s.pe)} \u500D\u3001\u533A\u95F4 ${sgnPc(ret)}\uFF0C\u4F30\u503C\u5904\u4E8E\u6E29\u548C\u533A\u95F4\u3002` });
+  }
+  return concl.slice(0, 4);
+}
+function buildReport(s) {
+  if (s.fin.length === 0) return null;
+  const { code: strength, reason } = judgeStrength(s);
+  const lt = s.fin[s.fin.length - 1];
+  const raw = [
+    secValuation(s),
+    secMarket(s),
+    secTrend(s),
+    secQuality(s),
+    secDetail(s),
+    secScenario(s),
+    secEvents(s),
+    secRisk(s, strength),
+    secSource(s)
+  ];
+  const secs = raw.filter((x) => x !== null);
+  const NUMS = ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u4E03", "\u516B", "\u4E5D", "\u5341"];
+  secs.forEach((x, i) => {
+    x.no = NUMS[i] ?? String(i + 1);
+  });
+  const concl = buildConclusions(s);
+  let verdict = concl[0]?.text ?? "";
+  if (concl.length > 1) {
+    verdict = `${verdict.replace(/。$/, "")}\uFF1B${concl[1].text}`;
+  }
+  if (lt.sinRevYoy !== null && Math.abs(lt.sinRevYoy) > 50) {
+    verdict += "\uFF08\u6700\u65B0\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4\u6CE2\u52A8\u8D85\u8FC7 50%\uFF0C\u987B\u5148\u6838\u5B9E\u62A5\u544A\u671F\u5B8C\u6574\u6027\u4E0E\u540C\u6BD4\u57FA\u6570\uFF0C\u518D\u4F7F\u7528\u8BE5\u7ED3\u8BBA\uFF09";
+  }
+  return {
+    strength,
+    strengthReason: reason,
+    verdict,
+    conclusions: concl,
+    sections: secs,
+    period: periodLabel(lt),
+    periodFull: periodFull(lt)
+  };
+}
+function enrichTexts(fin) {
+  if (fin.length === 0) return null;
+  const lt = fin[fin.length - 1];
+  const yoys = fin.map((f) => f.sinRevYoy).filter((v) => v !== null);
+  let streak = 0;
+  for (let i = yoys.length - 1; i >= 0; i -= 1) {
+    if (yoys[i] < 0) streak += 1;
+    else break;
+  }
+  const gmNow = lt.gm;
+  const gmOld = fin.length >= 5 ? fin[fin.length - 5]?.gm ?? null : null;
+  const gmDelta = gmNow !== null && gmOld !== null ? round2(gmNow - gmOld, 2) : null;
+  const dirWord = (lt.sinRevYoy ?? 0) < 0 ? "\u8D1F\u589E\u957F" : "\u6B63\u589E\u957F";
+  const brief2 = streak >= 2 ? `\u5355\u5B63\u8425\u6536\u8FDE\u7EED ${streak} \u5B63\u540C\u6BD4${dirWord}\uFF08\u6700\u65B0 ${sgnPc(lt.sinRevYoy)}\uFF09\uFF0C\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF08\u8F83 4 \u5B63\u524D ${sgnPc(gmDelta, 2)}\uFF09` : `\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${sgnPc(lt.sinRevYoy)}\uFF0C\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF08\u8F83 4 \u5B63\u524D ${sgnPc(gmDelta, 2)}\uFF09`;
+  const ry = lt.sinRevYoy ?? 0;
+  const ny = lt.sinNpYoy ?? 0;
+  let tImp;
+  if (ry >= 0 && ny >= 0) tImp = "\u6536\u5165\u4E0E\u5229\u6DA6\u540C\u6BD4\u5747\u5B9E\u73B0\u589E\u957F\uFF0C\u5F53\u671F\u7ECF\u8425\u4FDD\u6301\u6269\u5F20";
+  else if (ry < 0 && ny < 0) tImp = "\u6536\u5165\u4E0E\u5229\u6DA6\u540C\u6BD4\u540C\u6B65\u56DE\u843D\uFF0C\u663E\u793A\u5F53\u671F\u7ECF\u8425\u5B58\u5728\u538B\u529B";
+  else if (ry < 0 && ny >= 0) tImp = "\u6536\u5165\u540C\u6BD4\u56DE\u843D\u4F46\u5229\u6DA6\u540C\u6BD4\u4ECD\u5728\u589E\u957F\uFF0C\u6210\u672C\u4E0E\u8D39\u7528\u7AEF\u5BF9\u5229\u6DA6\u5F62\u6210\u4E00\u5B9A\u652F\u6491\uFF0C\u9700\u5173\u6CE8\u6536\u5165\u7AEF\u80FD\u5426\u4F01\u7A33";
+  else tImp = "\u6536\u5165\u540C\u6BD4\u4ECD\u5728\u589E\u957F\u4F46\u5229\u6DA6\u540C\u6BD4\u56DE\u843D\uFF0C\u76C8\u5229\u8D28\u91CF\u8F83\u6536\u5165\u8868\u73B0\u504F\u5F31\uFF0C\u9700\u5173\u6CE8\u6BDB\u5229\u7387\u4E0E\u8D39\u7528\u53D8\u5316";
+  let tGm;
+  if (gmDelta === null) tGm = `\u6BDB\u5229\u7387 ${pc(gmNow)}`;
+  else if (gmDelta < -0.5) tGm = `\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D ${pc(Math.abs(gmDelta), 2)} \u4E2A\u767E\u5206\u70B9\uFF0C\u76C8\u5229\u80FD\u529B\u540C\u6B65\u8D70\u5F31`;
+  else if (gmDelta > 0.5) tGm = `\u6BDB\u5229\u7387\u8F83 4 \u4E2A\u5B63\u5EA6\u524D\u4E0A\u5347 ${pc(Math.abs(gmDelta), 2)} \u4E2A\u767E\u5206\u70B9\uFF0C\u76C8\u5229\u80FD\u529B\u6709\u6240\u6539\u5584`;
+  else tGm = `\u6BDB\u5229\u7387\u4E0E 4 \u4E2A\u5B63\u5EA6\u524D\u57FA\u672C\u6301\u5E73\uFF08\u53D8\u52A8 ${pc(gmDelta, 2)} \u4E2A\u767E\u5206\u70B9\uFF09\uFF0C\u76C8\u5229\u80FD\u529B\u76F8\u5BF9\u7A33\u5B9A`;
+  return { brief: brief2, impactText: `${tImp}\uFF1B${tGm}\u3002`, streak, gmDelta };
+}
+function buildCardTexts(s, report) {
+  const fin = s.fin;
+  if (fin.length === 0) {
+    return {
+      thesis: "\u5F53\u524D\u6570\u636E\u6E90\u672A\u8986\u76D6\u8BE5\u54C1\u79CD\u7684\u8D22\u52A1\u4E0E\u4E8B\u4EF6\u6570\u636E\uFF0C\u4E0D\u505A\u57FA\u672C\u9762\u5224\u65AD\uFF0C\u4EC5\u4FDD\u7559\u884C\u60C5\u89C2\u5BDF\u3002",
+      keyEvidence: `\u884C\u60C5\uFF1A${s.price === null ? "\u65E0\u62A5\u4EF7" : `\u6700\u65B0\u4EF7 ${s.price}`}\uFF1B\u8D22\u52A1/\u8D44\u91D1/\u7814\u62A5\uFF1A\u672A\u53D6\u5F97\u3002`,
+      counter: "\u65E0\uFF08\u6570\u636E\u4E0D\u8DB3\uFF0C\u4E0D\u6784\u6210\u5224\u65AD\uFF09",
+      trigger: "\u8BE5\u54C1\u79CD\u88AB\u6570\u636E\u6E90\u8986\u76D6\u540E\u91CD\u5EFA\u5361\u7247",
+      watch: "\u6570\u636E\u8986\u76D6\u8303\u56F4\u53D8\u5316",
+      watchShort: "\u6570\u636E\u8986\u76D6\u8303\u56F4\u53D8\u5316"
+    };
+  }
+  const lt = fin[fin.length - 1];
+  const yoys = fin.map((f) => f.sinRevYoy).filter((v) => v !== null);
+  let streak = 0;
+  for (let i = yoys.length - 1; i >= 0; i -= 1) {
+    if (yoys[i] < 0) streak += 1;
+    else break;
+  }
+  const gmNow = lt.gm;
+  const gmOld = fin.length >= 5 ? fin[fin.length - 5]?.gm ?? null : null;
+  const gmDelta = gmNow !== null && gmOld !== null ? round2(gmNow - gmOld, 2) : null;
+  const ocfOk = !ocfBroken(s);
+  const flow = s.flow;
+  const ret1y = s.ret1y;
+  const mdd = s.mdd1y;
+  let t1;
+  if (streak >= 3) t1 = `\u5355\u5B63\u8425\u6536\u5DF2\u8FDE\u7EED ${streak} \u4E2A\u5B63\u5EA6\u540C\u6BD4\u8D1F\u589E\u957F\uFF08\u6700\u8FD1\u4E00\u671F ${sgnPc(lt.sinRevYoy)}\uFF09\uFF0C\u589E\u957F\u52A8\u80FD\u6301\u7EED\u8D70\u5F31`;
+  else if (streak === 2) t1 = `\u5355\u5B63\u8425\u6536\u8FDE\u7EED 2 \u4E2A\u5B63\u5EA6\u540C\u6BD4\u8D1F\u589E\u957F\uFF08\u6700\u8FD1\u4E00\u671F ${sgnPc(lt.sinRevYoy)}\uFF09\uFF0C\u589E\u901F\u8F6C\u5F31\u4F46\u4E0B\u884C\u65F6\u95F4\u5C1A\u77ED`;
+  else if (streak === 1) t1 = `\u5355\u5B63\u8425\u6536\u6700\u8FD1\u4E00\u671F\u540C\u6BD4 ${sgnPc(lt.sinRevYoy)}\uFF0C\u589E\u901F\u521A\u8F6C\u8D1F\uFF0C\u9700\u518D\u89C2\u5BDF\u4E00\u671F\u786E\u8BA4\u8D8B\u52BF`;
+  else t1 = `\u5355\u5B63\u8425\u6536\u6700\u8FD1\u4E00\u671F\u540C\u6BD4 ${sgnPc(lt.sinRevYoy)}\uFF0C\u6536\u5165\u7AEF\u4ECD\u5728\u6269\u5F20\u533A\u95F4`;
+  let t2;
+  if (gmDelta === null) t2 = `\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF0C\u8D8B\u52BF\u5F85\u8865`;
+  else if (gmDelta < -1) t2 = `\u6BDB\u5229\u7387\u7531 ${pc(gmOld)} \u964D\u81F3 ${pc(gmNow)}\uFF0C\u76C8\u5229\u80FD\u529B\u540C\u6B65\u627F\u538B`;
+  else if (gmDelta > 1) t2 = `\u6BDB\u5229\u7387\u7531 ${pc(gmOld)} \u5347\u81F3 ${pc(gmNow)}\uFF0C\u76C8\u5229\u80FD\u529B\u6539\u5584`;
+  else t2 = `\u6BDB\u5229\u7387\u5728 ${pc(gmNow)} \u9644\u8FD1\u57FA\u672C\u7A33\u5B9A\uFF08\u8F83 4 \u4E2A\u5B63\u5EA6\u524D ${sgnPc(gmDelta, 2)}\uFF09`;
+  let t3;
+  if (ret1y === null) t3 = `\u4F30\u503C\uFF1APE ${f2(s.pe)} \u500D\u3001PB ${f2(s.pb)} \u500D`;
+  else if (ret1y < -30) t3 = `PE ${f2(s.pe)} \u500D\u3001PB ${f2(s.pb)} \u500D\uFF0C\u80A1\u4EF7\u8FD1\u4E00\u5E74 ${sgnPc(ret1y)}\uFF08\u6700\u5927\u56DE\u64A4 ${pc(mdd)}\uFF09\uFF0C\u4F30\u503C\u5DF2\u90E8\u5206\u53CD\u6620\u60B2\u89C2\u9884\u671F\uFF0C\u4F46\u9700\u57FA\u672C\u9762\u62D0\u70B9\u9A8C\u8BC1`;
+  else if (ret1y > 30) t3 = `PE ${f2(s.pe)} \u500D\u3001PB ${f2(s.pb)} \u500D\uFF0C\u80A1\u4EF7\u8FD1\u4E00\u5E74 ${sgnPc(ret1y)}\uFF0C\u4F30\u503C\u5BF9\u4E50\u89C2\u9884\u671F\u5DF2\u6709\u900F\u652F\uFF0C\u9700\u8B66\u60D5\u56DE\u843D`;
+  else t3 = `PE ${f2(s.pe)} \u500D\u3001PB ${f2(s.pb)} \u500D\uFF0C\u80A1\u4EF7\u8FD1\u4E00\u5E74 ${sgnPc(ret1y)}\uFF0C\u4F30\u503C\u5904\u4E8E\u6E29\u548C\u533A\u95F4`;
+  let thesis = `${t1}\uFF1B${t2}\u3002${t3}\u3002`;
+  let keyEvidence = `${lt.period} \u5355\u5B63\u8425\u6536 ${f2(yi2(lt.sinRev), 2)} \u4EBF\uFF08\u540C\u6BD4 ${sgnPc(lt.sinRevYoy)}\uFF09\uFF0C\u5355\u5B63\u5F52\u6BCD ${f2(yi2(lt.sinNp), 2)} \u4EBF\uFF08\u540C\u6BD4 ${sgnPc(lt.sinNpYoy)}\uFF09\uFF1B\u6BDB\u5229\u7387 ${pc(gmNow)}\uFF0C\u51C0\u8D44\u4EA7\u6536\u76CA\u7387 ${pc(lt.roe)}\uFF0C\u8D44\u4EA7\u8D1F\u503A\u7387 ${pc(lt.debt)}\uFF1B\u80A1\u4EF7\u8FD1\u4E00\u5E74 ${sgnPc(ret1y)}\u3001\u6700\u5927\u56DE\u64A4 ${pc(mdd)}\u3001\u5E74\u5316\u6CE2\u52A8 ${pc(s.vol1y)}\u3002`;
+  const ce = [];
+  if (ocfOk) {
+    ce.push(`\u7ECF\u8425\u73B0\u91D1\u6D41/\u5F52\u6BCD\u51C0\u5229 ${f2(lt.ocfNp)} \u500D\uFF0C\u73B0\u91D1\u6D41\u5BF9\u5229\u6DA6\u7684\u8986\u76D6${(lt.ocfNp ?? 0) >= 0.9 ? "\u6210\u7ACB" : "\u504F\u5F31\uFF0C\u9700\u5173\u6CE8\u56DE\u6B3E"}`);
+  } else {
+    ce.push(`\u672C\u671F\u7ECF\u8425\u73B0\u91D1\u6D41\u6570\u636E\u65E0\u6CD5\u6838\u9A8C\uFF0C\u56DE\u6B3E\u8D28\u91CF\u6539\u7528\u9500\u552E\u6536\u73B0/\u8425\u6536 ${lt.cashToRev !== null ? f2(lt.cashToRev) : "\u672A\u53D6\u5F97"} \u8861\u91CF`);
+  }
+  if ((flow?.main5 ?? 0) > 0 && streak >= 1) {
+    ce.push(`5 \u65E5\u4E3B\u529B\u8D44\u91D1\u51C0\u6D41\u5165 ${f2(flow.main5, 0)} \u4E07\uFF0C\u4E0E\u57FA\u672C\u9762\u8D70\u5F31\u65B9\u5411\u76F8\u53CD\uFF0C\u5C5E\u77ED\u671F\u8D44\u91D1\u884C\u4E3A\uFF0C\u4E0D\u8DB3\u4EE5\u6539\u53D8\u4E2D\u671F\u5224\u65AD`);
+  } else if ((flow?.main5 ?? 0) < 0 && streak === 0) {
+    ce.push(`5 \u65E5\u4E3B\u529B\u8D44\u91D1\u51C0\u6D41\u51FA ${f2(Math.abs(flow.main5), 0)} \u4E07\uFF0C\u4E0E\u6536\u5165\u6269\u5F20\u65B9\u5411\u80CC\u79BB\uFF0C\u9700\u7559\u610F\u8D44\u91D1\u9762\u5148\u884C\u8F6C\u5F31`);
+  }
+  if (s.health.some((h) => h.id === "\u53E3\u5F84-\u5355\u5B63\u5B57\u6BB5" && h.status === "fail")) {
+    ce.push("\u63A5\u53E3\u8FD4\u56DE\u7684\u5355\u5B63\u8425\u6536\u5B57\u6BB5\u4E0E\u7D2F\u8BA1\u5DEE\u5206\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u6539\u7528\u7D2F\u8BA1\u5DEE\u5206\u8FD8\u539F\uFF0C\u539F\u5B57\u6BB5\u4E0D\u91C7\u4FE1");
+  }
+  if (ce.length === 0) ce.push("\u672A\u53D1\u73B0\u4E0E\u5F53\u524D\u5224\u65AD\u660E\u663E\u51B2\u7A81\u7684\u8BC1\u636E\uFF0C\u4F46\u9700\u6301\u7EED\u8DDF\u8E2A\u4E0B\u4E00\u671F\u62A5\u544A\u671F\u6570\u636E");
+  let trigger = ocfOk ? "\u5F3A\u5316\uFF1A\u4E0B\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4\u56DE\u5347\u81F3 0% \u4EE5\u4E0A\u4E14\u6BDB\u5229\u7387\u73AF\u6BD4\u56DE\u5347 1 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF1B\u63A8\u7FFB\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4\u8FDE\u7EED 2 \u671F\u6539\u5584\u4E14\u7ECF\u8425\u73B0\u91D1\u6D41/\u51C0\u5229\u56DE\u5347\u81F3 1 \u500D\u4EE5\u4E0A\uFF1B\u6076\u5316\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4\u964D\u5E45\u518D\u6269\u5927 10 \u4E2A\u767E\u5206\u70B9\uFF0C\u6216\u6BDB\u5229\u7387\u73AF\u6BD4\u518D\u964D 2 \u4E2A\u767E\u5206\u70B9" : "\u5F3A\u5316\uFF1A\u4E0B\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4\u56DE\u5347\u81F3 0% \u4EE5\u4E0A\u4E14\u6BDB\u5229\u7387\u73AF\u6BD4\u56DE\u5347 1 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF1B\u63A8\u7FFB\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4\u8FDE\u7EED 2 \u671F\u6539\u5584\u4E14\u9500\u552E\u6536\u73B0/\u8425\u6536\u56DE\u5347\u81F3 1 \u9644\u8FD1\uFF1B\u6076\u5316\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4\u964D\u5E45\u518D\u6269\u5927 10 \u4E2A\u767E\u5206\u70B9\uFF0C\u6216\u6BDB\u5229\u7387\u73AF\u6BD4\u518D\u964D 2 \u4E2A\u767E\u5206\u70B9";
+  const watchList = ["\u4E0B\u4E00\u671F\u5355\u5B63\u8425\u6536\u540C\u6BD4", "\u6BDB\u5229\u7387\u73AF\u6BD4", ocfOk ? "\u7ECF\u8425\u73B0\u91D1\u6D41/\u51C0\u5229" : "\u9500\u552E\u6536\u73B0/\u8425\u6536"];
+  const watch = watchList.join("\u3001");
+  if (report) {
+    thesis = report.verdict;
+    keyEvidence = `${report.conclusions.slice(0, 4).map((c) => c.text.replace(/。$/, "")).join("\uFF1B")}\u3002`;
+    const riskSec = report.sections.find((x) => x.title === "\u98CE\u9669\u4E0E\u9A8C\u8BC1\u70B9");
+    const scenSec = report.sections.find((x) => x.title.startsWith("\u60C5\u666F\u63A8\u6F14"));
+    if (riskSec) {
+      for (const r of riskSec.risks.slice(0, 2)) {
+        if (!ce.includes(r)) ce.push(r);
+      }
+    }
+    if (scenSec && scenSec.cases.length > 0) {
+      trigger = scenSec.cases.map((c) => `${c.tag} \u2192 ${c.cond}`).join("\uFF1B");
+    }
+  }
+  return {
+    thesis,
+    keyEvidence,
+    counter: ce.join("\uFF1B"),
+    trigger,
+    watch,
+    watchShort: watch.replace(/、/g, " \xB7 ")
+  };
+}
+
+// src/portfolio.ts
+var BUCKETS = {
+  "\u767D\u9152\u2161": "\u6D88\u8D39",
+  \u767D\u8272\u5BB6\u7535: "\u6D88\u8D39",
+  \u5E7F\u544A\u8425\u9500: "\u6D88\u8D39",
+  \u5316\u5B66\u5236\u836F: "\u533B\u836F",
+  "\u4E2D\u836F\u2161": "\u533B\u836F",
+  \u88C5\u4FEE\u5EFA\u6750: "\u5730\u4EA7\u94FE"
+};
+function median(values) {
+  if (values.length === 0) return null;
+  const list = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(list.length / 2);
+  return list.length % 2 === 0 ? (list[middle - 1] + list[middle]) / 2 : list[middle];
+}
+function pstdev(values) {
+  if (values.length === 0) return 0;
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
+  return Math.sqrt(variance);
+}
+function corr(a, b) {
+  const n = Math.min(a.length, b.length);
+  if (n < 2) return 0;
+  const x = a.slice(-n);
+  const y = b.slice(-n);
+  const mx = x.reduce((s, v) => s + v, 0) / n;
+  const my = y.reduce((s, v) => s + v, 0) / n;
+  let va = 0;
+  let vb = 0;
+  let cov = 0;
+  for (let i = 0; i < n; i += 1) {
+    va += (x[i] - mx) ** 2;
+    vb += (y[i] - my) ** 2;
+    cov += (x[i] - mx) * (y[i] - my);
+  }
+  if (va <= 0 || vb <= 0) return 0;
+  return cov / Math.sqrt(va * vb);
+}
+var round3 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+function buildPortfolio(stocks, poolSize, uncovered, tradeDate) {
+  const cov = stocks.filter((s) => s.bars.length > 0);
+  if (cov.length < 3) return null;
+  let common = null;
+  for (const s of cov) {
+    const ds = new Set(s.bars.filter((b) => b.c > 0).map((b) => b.d));
+    if (common === null) {
+      common = ds;
+    } else {
+      const kept = /* @__PURE__ */ new Set();
+      for (const d of common) {
+        if (ds.has(d)) kept.add(d);
+      }
+      common = kept;
+    }
+  }
+  const dates = [...common ?? []].sort();
+  if (dates.length < 60) return null;
+  const priceMap = /* @__PURE__ */ new Map();
+  for (const s of cov) {
+    const m = /* @__PURE__ */ new Map();
+    for (const b of s.bars) {
+      if (b.c > 0) m.set(b.d, b.c);
+    }
+    priceMap.set(s.code, m);
+  }
+  const codes = cov.map((s) => s.code);
+  const info = new Map(cov.map((s) => [s.code, s]));
+  const n = codes.length;
+  const rets = /* @__PURE__ */ new Map();
+  for (const code of codes) {
+    const m = priceMap.get(code);
+    const series = [];
+    for (let i = 1; i < dates.length; i += 1) {
+      const prev = m.get(dates[i - 1]);
+      const cur = m.get(dates[i]);
+      if (prev !== void 0 && cur !== void 0 && prev > 0) series.push(cur / prev - 1);
+      else series.push(0);
+    }
+    rets.set(code, series);
+  }
+  const port = [];
+  for (let k = 0; k < dates.length - 1; k += 1) {
+    let sum = 0;
+    for (const code of codes) sum += rets.get(code)[k];
+    port.push(sum / n);
+  }
+  const nav = [1];
+  for (const r of port) nav.push(nav[nav.length - 1] * (1 + r));
+  let peak = 1;
+  let mdd = 0;
+  for (const v of nav) {
+    peak = Math.max(peak, v);
+    mdd = Math.min(mdd, v / peak - 1);
+  }
+  const portRet = (nav[nav.length - 1] - 1) * 100;
+  const portVol = pstdev(port) * Math.sqrt(250) * 100;
+  const single = [];
+  for (const s of cov) {
+    const m = priceMap.get(s.code);
+    const px = dates.map((d) => m.get(d)).filter((v) => v !== void 0);
+    if (px.length < 2) continue;
+    const sr = px[px.length - 1] / px[0] - 1;
+    let pk = px[0];
+    let dd = 0;
+    for (const v of px) {
+      pk = Math.max(pk, v);
+      dd = Math.min(dd, v / pk - 1);
+    }
+    const vv = pstdev(rets.get(s.code)) * Math.sqrt(250);
+    single.push({
+      code: s.code,
+      name: s.name,
+      industry: s.industry || "\u2014",
+      ret: round3(sr * 100),
+      mdd: round3(dd * 100),
+      vol: round3(vv * 100),
+      price: s.price,
+      pe: s.pe,
+      mv: s.mv,
+      weight: round3(100 / n)
+    });
+  }
+  single.sort((a, b) => (a.ret ?? 0) - (b.ret ?? 0));
+  const stockRets = single.map((x) => x.ret).filter((v) => v !== null);
+  const avgStock = stockRets.length > 0 ? stockRets.reduce((a, b) => a + b, 0) / stockRets.length : 0;
+  const medStock = median(stockRets) ?? 0;
+  const vols = single.map((x) => x.vol).filter((v) => v !== null && v > 0);
+  const avgVol = vols.length > 0 ? vols.reduce((a, b) => a + b, 0) / vols.length : 0;
+  const volCut = avgVol > 0 ? (1 - portVol / avgVol) * 100 : null;
+  const mdds = single.map((x) => x.mdd).filter((v) => v !== null).map(Math.abs);
+  const medMdd = median(mdds);
+  const mddCut = medMdd !== null && medMdd > 0 ? (1 - Math.abs(mdd * 100) / medMdd) * 100 : null;
+  const mat = codes.map((a) => codes.map((b) => round3(corr(rets.get(a), rets.get(b)))));
+  const pairs = [];
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i + 1; j < n; j += 1) {
+      pairs.push({ v: mat[i][j], a: codes[i], b: codes[j] });
+    }
+  }
+  pairs.sort((x, y) => x.v - y.v);
+  const off = pairs.map((p) => p.v);
+  const avgCorr = off.length > 0 ? off.reduce((a, b) => a + b, 0) / off.length : null;
+  const denom = avgCorr !== null ? 1 + (n - 1) * avgCorr : 1;
+  const nEff = avgCorr !== null && denom > 0.05 ? n / denom : n;
+  const loPair = pairs[0] ?? null;
+  const hiPair = pairs[pairs.length - 1] ?? null;
+  const same = [];
+  const cross = [];
+  for (const p of pairs) {
+    if (info.get(p.a)?.industry === info.get(p.b)?.industry) same.push(p.v);
+    else cross.push(p.v);
+  }
+  const sameAvg = same.length > 0 ? same.reduce((a, b) => a + b, 0) / same.length : null;
+  const crossAvg = cross.length > 0 ? cross.reduce((a, b) => a + b, 0) / cross.length : null;
+  const byInd = /* @__PURE__ */ new Map();
+  for (const s of cov) {
+    const ind = s.industry || "\u2014";
+    if (!byInd.has(ind)) byInd.set(ind, []);
+    byInd.get(ind).push(s);
+  }
+  const indRows = [...byInd.entries()].map(([industry, arr]) => {
+    const rs = arr.map((x) => x.ret1y).filter((v) => v !== null);
+    return {
+      industry,
+      n: arr.length,
+      share: round3(100 * arr.length / n, 1),
+      avgRet: rs.length > 0 ? round3(rs.reduce((a, b) => a + b, 0) / rs.length) : null,
+      names: arr.map((x) => x.name)
+    };
+  });
+  indRows.sort((a, b) => b.share - a.share);
+  const hhiInd = indRows.reduce((sum, r) => sum + (r.share / 100) ** 2, 0);
+  const top2 = indRows.slice(0, 2).reduce((sum, r) => sum + r.share, 0);
+  const byBucket = /* @__PURE__ */ new Map();
+  for (const s of cov) {
+    const b = BUCKETS[s.industry ?? ""] ?? "\u5176\u4ED6";
+    if (!byBucket.has(b)) byBucket.set(b, []);
+    byBucket.get(b).push(s);
+  }
+  const bktRows = [...byBucket.entries()].map(([bucket, arr]) => {
+    const rs = arr.map((x) => x.ret1y).filter((v) => v !== null);
+    return {
+      bucket,
+      n: arr.length,
+      share: round3(100 * arr.length / n, 1),
+      avgRet: rs.length > 0 ? round3(rs.reduce((a, b) => a + b, 0) / rs.length) : null,
+      names: arr.map((x) => x.name)
+    };
+  });
+  bktRows.sort((a, b) => b.share - a.share);
+  const topBkt = bktRows[0] ?? null;
+  const flags = [];
+  const stNames = cov.filter((s) => /ST/i.test(s.name)).map((s) => s.name);
+  if (stNames.length > 0) {
+    flags.push(`\u6C60\u5185\u542B ST\uFF0F\u98CE\u9669\u8B66\u793A\u6807\u7684\uFF1A${stNames.join("\u3001")}\u3002\u7EC4\u5408\u89C6\u89D2\u5FC5\u987B\u5355\u5217\u2014\u2014\u5B83\u7684\u4EF7\u683C\u884C\u4E3A\uFF08\u505C\u677F\u3001\u6D41\u52A8\u6027\uFF09\u4E0E\u6B63\u5E38\u6807\u7684\u4E0D\u540C\uFF0C\u7B49\u6743\u8BA1\u7B97\u4F1A\u4F4E\u4F30\u5B83\u5BF9\u7EC4\u5408\u7684\u5B9E\u9645\u51B2\u51FB\u3002`);
+  }
+  const dead = uncovered.filter((u) => u.status.includes("\u5931\u6548") || u.status.includes("\u65E0\u6570\u636E"));
+  if (dead.length > 0) {
+    flags.push(`\u6C60\u5185\u542B\u65E0\u7814\u5224\u6570\u636E\u6807\u7684\uFF1A${dead.map((x) => x.name).join("\u3001")}\u3002\u5B83\u4EEC\u672A\u8BA1\u5165\u7EC4\u5408\u8BA1\u7B97\uFF0C\u4F46\u4FDD\u7559\u5728\u6C60\u5185\u4EE5\u514D\u300C\u81EA\u9009\u80A1\u6E05\u5355\u300D\u4E0E\u300C\u5B9E\u9645\u53EF\u7814\u5224\u96C6\u5408\u300D\u88AB\u6DF7\u4E3A\u4E00\u8C08\u3002`);
+  }
+  const hidden = uncovered.filter((u) => u.market.includes("\u6E2F") || u.market.includes("\u57FA\u91D1") || u.market.includes("ETF"));
+  if (hidden.length > 0) {
+    flags.push(`\u6709 ${hidden.length} \u53EA\u54C1\u79CD\u6709\u884C\u60C5\u4F46\u65E0\u8D22\u52A1\uFF1A${hidden.map((x) => `${x.name}\uFF08${x.market}\uFF09`).join("\u3001")}\u3002\u5B83\u4EEC\u4E0D\u8BA1\u5165\u7EC4\u5408\u6307\u6807\uFF0C\u5374\u53EF\u80FD\u627F\u8F7D\u771F\u5B9E\u66B4\u9732\uFF08\u4F8B\u5982\u533B\u7597 ETF \u4E0E\u533B\u836F\u540C\u5411\uFF09\uFF0C\u56E0\u6B64\u7EC4\u5408\u7684\u884C\u4E1A\u6743\u91CD\u662F\u300C\u5DF2\u77E5\u4E0B\u754C\u300D\uFF0C\u4E0D\u662F\u5168\u8C8C\u3002`);
+  }
+  const worst = single[0];
+  const best = single[single.length - 1];
+  const medVsPort = portRet - medStock;
+  const concl = [];
+  if (avgCorr !== null) {
+    const toneC = avgCorr >= 0.55 ? "neg" : avgCorr >= 0.35 ? "neu" : "pos";
+    const t = avgCorr >= 0.55 ? `${n} \u53EA\u6807\u7684\u5E73\u5747\u4E24\u4E24\u76F8\u5173\u7CFB\u6570 ${f2(avgCorr)}\uFF0C\u5206\u6563\u51E0\u4E4E\u662F\u540D\u4E49\u4E0A\u7684\uFF1A\u8868\u9762\u8986\u76D6 ${byInd.size} \u4E2A\u884C\u4E1A\uFF0C\u5B9E\u9645\u53EA\u76F8\u5F53\u4E8E ${nEff.toFixed(1)} \u53EA\u72EC\u7ACB\u6807\u7684\u3002` : avgCorr >= 0.35 ? `${n} \u53EA\u6807\u7684\u5E73\u5747\u4E24\u4E24\u76F8\u5173\u7CFB\u6570 ${f2(avgCorr)}\uFF0C\u5206\u6563\u6709\u6548\u4F46\u4E0D\u5145\u5206\uFF1A\u7B49\u6548\u72EC\u7ACB\u6807\u7684\u7EA6 ${nEff.toFixed(1)} \u53EA\uFF0C\u6BD4\u6807\u7684\u6570\u91CF\u5C11\u4E00\u534A\u4EE5\u4E0A\u3002` : `${n} \u53EA\u6807\u7684\u5E73\u5747\u4E24\u4E24\u76F8\u5173\u7CFB\u6570 ${f2(avgCorr)}\uFF0C\u7B49\u6548\u72EC\u7ACB\u6807\u7684\u7EA6 ${nEff.toFixed(1)} \u53EA\uFF0C\u5206\u6563\u5EA6\u5728\u81EA\u9009\u80A1\u6C60\u91CC\u7B97\u5065\u5EB7\u3002`;
+    concl.push({ tag: "\u5206\u6563\u5EA6", tone: toneC, text: t });
+  }
+  if (hiPair) {
+    const hiA = info.get(hiPair.a)?.name ?? hiPair.a;
+    const hiB = info.get(hiPair.b)?.name ?? hiPair.b;
+    const sameInd = info.get(hiPair.a)?.industry === info.get(hiPair.b)?.industry;
+    concl.push({
+      tag: "\u6700\u9AD8\u76F8\u5173",
+      tone: "neg",
+      text: `${hiA} \u4E0E ${hiB} \u76F8\u5173\u7CFB\u6570 ${f2(hiPair.v)}${sameInd ? `\uFF08\u540C\u5C5E${info.get(hiPair.a)?.industry}\uFF09` : ""}\uFF0C\u662F\u7EC4\u5408\u5185\u6700\u63A5\u8FD1\u300C\u540C\u4E00\u7B14\u62BC\u6CE8\u300D\u7684\u4E00\u5BF9\u3002`
+    });
+  }
+  if (sameAvg !== null && crossAvg !== null) {
+    if (sameAvg > crossAvg + 0.08) {
+      concl.push({
+        tag: "\u96C6\u4E2D\u6765\u6E90",
+        tone: "neg",
+        text: `\u540C\u884C\u4E1A\u4E24\u4E24\u76F8\u5173 ${f2(sameAvg)} \u660E\u663E\u9AD8\u4E8E\u8DE8\u884C\u4E1A ${f2(crossAvg)}\uFF0C\u96C6\u4E2D\u5EA6\u4E3B\u8981\u6765\u81EA\u884C\u4E1A\u672C\u8EAB\uFF0C\u884C\u4E1A\u6743\u91CD\u662F\u7EC4\u5408\u98CE\u9669\u7684\u7B2C\u4E00\u89E3\u91CA\u53D8\u91CF\u3002`
+      });
+    } else if (crossAvg >= sameAvg) {
+      concl.push({
+        tag: "\u96C6\u4E2D\u6765\u6E90",
+        tone: "neu",
+        text: `\u540C\u884C\u4E1A\u4E24\u4E24\u76F8\u5173 ${f2(sameAvg)} \u5E76\u4E0D\u9AD8\u4E8E\u8DE8\u884C\u4E1A ${f2(crossAvg)}\u2014\u2014\u884C\u4E1A\u6807\u7B7E\u4E0A\u7684\u96C6\u4E2D\u6CA1\u6709\u8F6C\u5316\u6210\u4EF7\u683C\u4E0A\u7684\u540C\u6DA8\u540C\u8DCC\uFF0C\u4E2A\u80A1\u9A71\u52A8\u56E0\u7D20\u6BD4\u884C\u4E1A\u5C5E\u6027\u66F4\u5F3A\u3002`
+      });
+    }
+  }
+  let gapWord;
+  let gapRead;
+  if (medVsPort > 0) {
+    gapWord = portRet < 0 ? `\u5C11\u8DCC ${Math.abs(medVsPort).toFixed(1)} \u4E2A\u767E\u5206\u70B9` : `\u591A\u8D5A ${Math.abs(medVsPort).toFixed(1)} \u4E2A\u767E\u5206\u70B9`;
+    gapRead = "\u5206\u6563\u5728\u8FD9\u6BB5\u7A97\u53E3\u91CC\u786E\u5B9E\u63D0\u4F9B\u4E86\u6536\u76CA\u7F13\u51B2";
+  } else {
+    gapWord = portRet < 0 ? `\u591A\u8DCC ${Math.abs(medVsPort).toFixed(1)} \u4E2A\u767E\u5206\u70B9` : `\u5C11\u8D5A ${Math.abs(medVsPort).toFixed(1)} \u4E2A\u767E\u5206\u70B9`;
+    gapRead = "\u5206\u6563\u5728\u8FD9\u6BB5\u7A97\u53E3\u91CC\u6CA1\u6709\u6539\u5584\u6536\u76CA\u2014\u2014\u7B49\u6743\u53EA\u80FD\u538B\u4F4E\u6CE2\u52A8\uFF0C\u6539\u53D8\u4E0D\u4E86\u65B9\u5411\uFF1B\u628A\u300C\u5206\u6563\u300D\u5F53\u6210\u4E0B\u8DCC\u4FDD\u62A4\u662F\u5E38\u89C1\u8BEF\u8BFB";
+  }
+  concl.push({
+    tag: "\u7EC4\u5408\u7ED3\u679C",
+    tone: portRet < 0 ? "neg" : "pos",
+    text: `\u7B49\u6743\u7EC4\u5408\u533A\u95F4 ${sgnPc(portRet)}\uFF0C\u5355\u53EA\u4E2D\u4F4D\u6570 ${sgnPc(medStock)}\uFF1A\u7EC4\u5408\u6BD4\u4E2D\u4F4D\u6570${gapWord}\uFF0C${gapRead}\u3002`
+  });
+  if (volCut !== null && mddCut !== null) {
+    const cmpTxt = mddCut > volCut + 5 ? `\u56DE\u64A4\u538B\u7F29\uFF08${pc(mddCut)}\uFF09\u5F3A\u4E8E\u6CE2\u52A8\u538B\u7F29\uFF08${pc(volCut)}\uFF09\uFF1A\u5404\u6807\u7684\u4E0B\u8DCC\u65F6\u70B9\u4E0D\u540C\u6B65\uFF0C\u8FD9\u6BD4\u6CE2\u52A8\u7387\u4E0A\u7684\u5206\u6563\u66F4\u503C\u94B1\uFF0C\u4F46\u524D\u63D0\u662F\u300C\u4E0D\u540C\u6B65\u300D\u672C\u8EAB\u6210\u7ACB` : volCut > mddCut + 5 ? `\u6CE2\u52A8\u538B\u7F29\uFF08${pc(volCut)}\uFF09\u5F3A\u4E8E\u56DE\u64A4\u538B\u7F29\uFF08${pc(mddCut)}\uFF09\uFF1A\u65E5\u5E38\u6CE2\u52A8\u88AB\u5206\u6563\u6389\u4E86\uFF0C\u4F46\u4E0B\u8DCC\u4E00\u65E6\u540C\u6B65\uFF0C\u7EC4\u5408\u56DE\u64A4\u4ECD\u4F1A\u63A5\u8FD1\u5355\u53EA\u6C34\u5E73` : `\u6CE2\u52A8\u4E0E\u56DE\u64A4\u7684\u538B\u7F29\u5E45\u5EA6\u63A5\u8FD1\uFF08${pc(volCut)} / ${pc(mddCut)}\uFF09\uFF0C\u5206\u6563\u5728\u4E24\u7C7B\u98CE\u9669\u4E0A\u7684\u6548\u679C\u4E00\u81F4`;
+    concl.push({
+      tag: "\u6CE2\u52A8",
+      tone: "neu",
+      text: `\u7EC4\u5408\u5E74\u5316\u6CE2\u52A8 ${pc(portVol)}\u3001\u5355\u53EA\u5E73\u5747 ${pc(avgVol)}\uFF0C\u6CE2\u52A8\u538B\u7F29 ${pc(volCut)}\uFF1B\u6700\u5927\u56DE\u64A4 ${pc(mdd * 100)} \u5BF9\u5355\u53EA\u4E2D\u4F4D\u6570 ${pc(-medMdd)} \u538B\u7F29 ${pc(mddCut)}\u3002${cmpTxt}\u3002`
+    });
+  }
+  let verdict = concl[0]?.text ?? "";
+  if (concl.length > 1) verdict = `${verdict.replace(/。$/, "")}\uFF1B${concl[1].text}`;
+  verdict = `${verdict.replace(/。$/, "")}\u3002`;
+  const strengthLabel2 = "\u503E\u5411\u6027\u5224\u65AD";
+  const reason = `\u6837\u672C\u4E3A ${dates.length} \u4E2A\u4EA4\u6613\u65E5\u7684\u65E5\u9891\u4EF7\u683C\uFF0C\u76F8\u5173\u6027\u6807\u51C6\u8BEF\u7EA6 \xB1${(100 / Math.sqrt(dates.length - 1)).toFixed(0)}%\uFF1B\u65E0\u6307\u6570\u57FA\u51C6\u3001\u65E0\u6301\u4ED3\u6743\u91CD\uFF0C\u6545\u7EC4\u5408\u7ED3\u8BBA\u53EA\u80FD\u5230\u300C\u503E\u5411\u6027\u5224\u65AD\u300D\uFF0C\u4E0D\u80FD\u7528\u4E8E\u98CE\u9669\u9884\u7B97\u6216\u4ED3\u4F4D\u51B3\u7B56\u3002`;
+  const sections = [];
+  sections.push({
+    no: "\u4E00",
+    title: "\u8FD9\u4E2A\u7EC4\u5408\u662F\u4EC0\u4E48\uFF0C\u4E0D\u662F\u4EC0\u4E48",
+    lead: `\u6C60\u5185\u5171 ${poolSize} \u53EA\u81EA\u9009\u80A1\uFF0C\u5176\u4E2D ${n} \u53EA\u6709\u5B8C\u6574\u6570\u636E\u53EF\u7EB3\u5165\u8BA1\u7B97\uFF0C${uncovered.length} \u53EA\u65E0\u7814\u5224\u6570\u636E\u3002\u672C\u8282\u5148\u628A\u53E3\u5F84\u9489\u6B7B\uFF1A\u4E0B\u9762\u7684\u6240\u6709\u7EC4\u5408\u6307\u6807\u53EA\u8986\u76D6\u8FD9 ${n} \u53EA\uFF0C\u4E14\u6309\u7B49\u6743\u5904\u7406\u3002`,
+    bullets: [
+      { k: "\u6743\u91CD\u5047\u8BBE", v: `\u7B49\u6743\uFF08\u6BCF\u53EA ${(100 / n).toFixed(1)}%\uFF09\uFF0C\u56E0\u4E3A\u81EA\u9009\u80A1\u6E05\u5355\u4E0D\u643A\u5E26\u6301\u4ED3\u6BD4\u4F8B\uFF1B\u8FD9\u4E0D\u662F\u4F60\u7684\u771F\u5B9E\u4ED3\u4F4D\uFF0C\u53EA\u662F\u300C\u8FD9\u4E00\u7BEE\u5B50\u6807\u7684\u7684\u5408\u529B\u300D`, tone: "neu" },
+      { k: "\u8BA1\u7B97\u7A97\u53E3", v: `${dates[0]} \u81F3 ${dates[dates.length - 1]}\uFF0C\u5171 ${dates.length} \u4E2A\u4EA4\u6613\u65E5\uFF08\u65E5\u7EBF\u8BF7\u6C42 250 \u65E5\uFF0C\u5B9E\u9645\u8FD4\u56DE\u957F\u5EA6\u4EE5\u63A5\u53E3\u4E3A\u51C6\uFF0C\u6309\u8FD4\u56DE\u503C\u53D6\u4EA4\u96C6\uFF09`, tone: "neu" },
+      { k: "\u672A\u7EB3\u5165", v: uncovered.map((u) => `${u.name}\uFF08${u.status}\uFF09`).join("\u3001") || "\u65E0", tone: "neg" },
+      { k: "\u4E0D\u505A\u7684\u4E8B", v: "\u4E0D\u505A\u76F8\u5BF9\u6307\u6570\u8D85\u989D\uFF08\u65E0\u6307\u6570\u65E5\u7EBF\uFF09\u3001\u4E0D\u505A\u98CE\u9669\u9884\u7B97\uFF08\u65E0\u6743\u91CD\u4E0E\u534F\u65B9\u5DEE\u7A33\u5B9A\u6027\uFF09\u3001\u4E0D\u628A\u7B49\u6743\u56DE\u6D4B\u5F53\u6210\u5B9E\u76D8\u6536\u76CA\uFF08\u65E0\u4EA4\u6613\u6210\u672C\u4E0E\u8C03\u4ED3\u6469\u64E6\uFF09", tone: "neu" }
+    ],
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u53E3\u5F84\uFF1A\u7B49\u6743\u3001\u65E5\u5EA6\u518D\u5E73\u8861\u3001\u4E0D\u590D\u6743\u6536\u76D8\u4EF7\u3001\u4E0D\u542B\u4EA4\u6613\u6210\u672C\u3002\u590D\u6743\u6807\u8BC6\u63A5\u53E3\u672A\u8FD4\u56DE\uFF0C\u9664\u6743\u65E5\u9644\u8FD1\u5B58\u5728\u504F\u5DEE\u3002",
+    chart: null,
+    table: null
+  });
+  sections.push({
+    no: "\u4E8C",
+    title: "\u7EC4\u5408\u7ED3\u679C\uFF1A\u5206\u6563\u8D77\u4E86\u591A\u5927\u4F5C\u7528",
+    lead: `\u7B49\u6743\u7EC4\u5408\u533A\u95F4 ${sgnPc(portRet)}\u3001\u6700\u5927\u56DE\u64A4 ${pc(mdd * 100)}\u3001\u5E74\u5316\u6CE2\u52A8 ${pc(portVol)}\uFF1B\u540C\u671F ${n} \u53EA\u6807\u7684\u7684\u6536\u76CA\u4E2D\u4F4D\u6570\u662F ${sgnPc(medStock)}\uFF0C\u7EC4\u5408${gapWord}\u3002${medVsPort > 0 ? `\u8FD9 ${Math.abs(medVsPort).toFixed(1)} \u4E2A\u767E\u5206\u70B9\u5C31\u662F\u300C\u5206\u6563\u300D\u5728\u8FD9\u6BB5\u7A97\u53E3\u91CC\u8D21\u732E\u7684\u5168\u90E8\u6536\u76CA\u6548\u679C\u3002` : "\u4E5F\u5C31\u662F\u8BF4\uFF0C\u5206\u6563\u5728\u8FD9\u6BB5\u7A97\u53E3\u91CC\u6CA1\u5E26\u6765\u6536\u76CA\u7F13\u51B2\uFF0C\u4F5C\u7528\u53EA\u4F53\u73B0\u5728\u6CE2\u52A8\u4E0E\u56DE\u64A4\u4E0A\u3002"}`,
+    bullets: [
+      { k: "\u6700\u5DEE\uFF0F\u6700\u597D", v: `${worst?.name ?? "\u2014"} ${sgnPc(worst?.ret ?? null)} \uFF5C ${best?.name ?? "\u2014"} ${sgnPc(best?.ret ?? null)}`, tone: "neu" },
+      {
+        k: "\u6536\u76CA\u79BB\u6563\u5EA6",
+        v: `\u6700\u597D\u4E0E\u6700\u5DEE\u76F8\u5DEE ${Math.abs((best?.ret ?? 0) - (worst?.ret ?? 0)).toFixed(1)} \u4E2A\u767E\u5206\u70B9\uFF0C\u8BF4\u660E\u8FD9\u4E00\u7BEE\u5B50\u91CC\u7684\u6807\u7684\u5E76\u4E0D\u540C\u8D28\uFF0C\u9009\u80A1\uFF08\u800C\u4E0D\u662F\u62E9\u65F6\uFF09\u5BF9\u7ED3\u679C\u7684\u5F71\u54CD\u5F88\u5927`,
+        tone: "neu"
+      },
+      {
+        k: "\u6CE2\u52A8\u538B\u7F29",
+        v: `\u5355\u53EA\u5E73\u5747\u6CE2\u52A8 ${pc(avgVol)} \u2192 \u7EC4\u5408 ${pc(portVol)}\uFF0C\u538B\u7F29 ${pc(volCut)}\uFF1B\u5355\u53EA\u6CE2\u52A8\u4E2D\u4F4D\u6570 ${pc(median(vols))}\uFF0C\u4E0E\u5747\u503C\u63A5\u8FD1\uFF0C\u8BF4\u660E\u538B\u7F29\u4E0D\u662F\u88AB\u4E2A\u522B\u4F4E\u6CE2\u52A8\u6807\u7684\u62C9\u51FA\u6765\u7684`,
+        tone: (volCut ?? 0) > 20 ? "pos" : "neu"
+      },
+      {
+        k: "\u56DE\u64A4\u538B\u7F29",
+        v: `\u5355\u53EA\u56DE\u64A4\u4E2D\u4F4D\u6570 ${pc(-medMdd)} \u2192 \u7EC4\u5408\u6700\u5927\u56DE\u64A4 ${pc(mdd * 100)}\uFF0C\u538B\u7F29 ${pc(mddCut)}\uFF08\u6CE2\u52A8\u538B\u7F29\u4E3A ${pc(volCut)}\uFF09`,
+        tone: (mddCut ?? 0) > 0 ? "pos" : "neg"
+      },
+      { k: "\u4FDD\u62A4\u7684\u524D\u63D0", v: `\u8FD9\u70B9\u538B\u7F29\u5EFA\u7ACB\u5728\u300C\u4E0B\u8DCC\u4E0D\u540C\u6B65\u300D\u4E4B\u4E0A\uFF1B\u4E00\u65E6\u51FA\u73B0\u540C\u6B65\u6740\u8DCC\uFF0C\u7EC4\u5408\u56DE\u64A4\u4F1A\u5411\u5355\u53EA\u4E2D\u4F4D\u6570 ${pc(-medMdd)} \u9760\u62E2\uFF0C\u538B\u7F29\u4F1A\u8FC5\u901F\u6D88\u5931`, tone: "neg" }
+    ],
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: `\u53E3\u5F84\uFF1A\u7EC4\u5408\u6309\u65E5\u7B49\u6743\u518D\u5E73\u8861\uFF1B\u5355\u53EA\u7684\u533A\u95F4\u6536\u76CA\u3001\u56DE\u64A4\u3001\u6CE2\u52A8\u5747\u5728\u540C\u4E00\u4E2A ${dates.length} \u4EA4\u6613\u65E5\u7A97\u53E3\u5185\u590D\u7B97\uFF0C\u4E0E\u7EC4\u5408\u51C0\u503C\u540C\u53E3\u5F84\uFF08\u4E0D\u590D\u7528\u4E2A\u80A1\u62A5\u544A\u4E2D\u53E6\u4E00\u7A97\u53E3\u7684\u5B57\u6BB5\uFF09\u3002`,
+    chart: null,
+    table: null
+  });
+  const corrBullets = [];
+  if (hiPair) {
+    corrBullets.push({
+      k: "\u6700\u9AD8",
+      tone: "neg",
+      v: `${info.get(hiPair.a)?.name ?? hiPair.a} \u2194 ${info.get(hiPair.b)?.name ?? hiPair.b}\uFF1A${f2(hiPair.v)}`
+    });
+  }
+  if (loPair) {
+    corrBullets.push({
+      k: "\u6700\u4F4E",
+      tone: "pos",
+      v: `${info.get(loPair.a)?.name ?? loPair.a} \u2194 ${info.get(loPair.b)?.name ?? loPair.b}\uFF1A${f2(loPair.v)}\uFF08\u7EC4\u5408\u5185\u6700\u4F4E\uFF0C\u662F\u6700\u63A5\u8FD1\u5BF9\u51B2\u7684\u4E00\u5BF9\uFF09`
+    });
+  }
+  if (sameAvg !== null) {
+    corrBullets.push({ k: "\u540C\u884C\u4E1A\u5747\u503C", v: `${f2(sameAvg)}\uFF08\u4EC5 ${same.length} \u5BF9\uFF0C\u6837\u672C\u6781\u5C0F\uFF0C\u53EA\u4F5C\u65B9\u5411\u6027\u53C2\u8003\uFF09`, tone: "neu" });
+  }
+  if (crossAvg !== null) {
+    corrBullets.push({ k: "\u8DE8\u884C\u4E1A\u5747\u503C", v: `${f2(crossAvg)}\uFF08${cross.length} \u5BF9\uFF09`, tone: "neu" });
+  }
+  corrBullets.push({
+    k: "\u7B49\u6548\u72EC\u7ACB\u6807\u7684",
+    v: `${nEff.toFixed(1)} \u53EA \uFF1D ${n} / (1 + (${n}\u22121) \xD7 \u5E73\u5747\u76F8\u5173 ${f2(avgCorr)})\uFF1B\u8FD9\u662F\u5224\u65AD\u300C\u4F60\u4EE5\u4E3A\u4E70\u4E86\u51E0\u53EA\u300D\u7684\u552F\u4E00\u786C\u6307\u6807`,
+    tone: nEff < n * 0.5 ? "neg" : "neu"
+  });
+  sections.push({
+    no: "\u4E09",
+    title: "\u76F8\u5173\u6027\uFF1A\u4F60\u4EE5\u4E3A\u4E70\u4E86\u51E0\u53EA",
+    lead: `${n} \u53EA\u6807\u7684\u5E73\u5747\u4E24\u4E24\u76F8\u5173 ${f2(avgCorr)}\uFF0C\u7B49\u6548\u72EC\u7ACB\u6807\u7684 ${nEff.toFixed(1)} \u53EA\u3002\u76F8\u5173\u6027\u77E9\u9635\u662F\u7EC4\u5408\u5C42\u552F\u4E00\u65E0\u6CD5\u4ECE\u4E2A\u80A1\u62A5\u544A\u91CC\u8BFB\u51FA\u6765\u7684\u4FE1\u606F\u2014\u2014\u6BCF\u53EA\u80A1\u7968\u5355\u72EC\u770B\u90FD\u6CA1\u95EE\u9898\uFF0C\u5408\u8D77\u6765\u53EF\u80FD\u53EA\u662F\u540C\u4E00\u7B14\u62BC\u6CE8\u7684 ${n} \u4E2A\u526F\u672C\u3002`,
+    bullets: corrBullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: `\u53E3\u5F84\uFF1A\u6309\u65E5\u6536\u76CA\u7387\u8BA1\u7B97\u76F8\u5173\u7CFB\u6570\uFF0C\u6837\u672C ${dates.length} \u4E2A\u4EA4\u6613\u65E5\uFF1B\u6807\u51C6\u8BEF\u7EA6 \xB1${(100 / Math.sqrt(dates.length - 1)).toFixed(0)}%\uFF0C\u56E0\u6B64\u53EA\u7528\u4E8E\u5224\u65AD\u300C\u662F\u5426\u540C\u6DA8\u540C\u8DCC\u300D\uFF0C\u4E0D\u7528\u4E8E\u7CBE\u786E\u98CE\u9669\u9884\u7B97\u3002`,
+    chart: null,
+    table: null
+  });
+  const indBullets = indRows.map((r) => ({
+    k: r.industry,
+    v: `${r.n} \u53EA \xB7 \u6743\u91CD ${pc(r.share)} \xB7 \u533A\u95F4\u5747\u503C ${sgnPc(r.avgRet)}\uFF08${r.names.join("\u3001")}\uFF09`,
+    tone: r.share >= 30 ? "neg" : "neu"
+  }));
+  indBullets.push({ k: "\u884C\u4E1A\u96C6\u4E2D\u5EA6", v: `${f2(hhiInd, 3)}\uFF08\u7B49\u6743\u3001\u6309\u53EA\u6570\uFF09\uFF1B\u524D\u4E24\u5927\u884C\u4E1A\u5408\u8BA1 ${pc(top2)}`, tone: "neu" });
+  sections.push({
+    no: "\u56DB",
+    title: "\u884C\u4E1A\u4E0E\u4E3B\u9898\u66B4\u9732",
+    lead: `\u8868\u9762\u8986\u76D6 ${indRows.length} \u4E2A\u884C\u4E1A\uFF0C\u4F46\u524D\u4E24\u5927\u884C\u4E1A\u5360 ${pc(top2)}\u3002\u884C\u4E1A\u6743\u91CD\u662F\u300C\u5DF2\u77E5\u4E0B\u754C\u300D\u2014\u2014\u6C60\u5185\u8FD8\u6709\u4E0D\u542B\u8D22\u52A1\u6570\u636E\u7684\u54C1\u79CD\uFF0C\u82E5\u5B83\u4EEC\u4E0E\u67D0\u884C\u4E1A\u540C\u5411\uFF0C\u771F\u5B9E\u66B4\u9732\u66F4\u9AD8\u3002`,
+    bullets: indBullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u53E3\u5F84\uFF1A\u884C\u4E1A\u53D6\u81EA\u884C\u60C5\u63A5\u53E3\u7684\u884C\u4E1A\u5206\u7C7B\u5B57\u6BB5\uFF0C\u6309\u6807\u7684\u53EA\u6570\u7B49\u6743\u6298\u7B97\uFF1B\u4E0D\u542B\u6E2F\u80A1\u4E0E ETF \u7684\u5E95\u5C42\u6301\u4ED3\u3002",
+    chart: null,
+    table: null
+  });
+  const bktBullets = bktRows.map((r) => ({
+    k: r.bucket,
+    v: `${r.n} \u53EA \xB7 ${pc(r.share)} \xB7 \u533A\u95F4\u5747\u503C ${sgnPc(r.avgRet)}\uFF08${r.names.join("\u3001")}\uFF09`,
+    tone: r.share >= 40 ? "neg" : "neu"
+  }));
+  if (bktRows.length >= 2) {
+    const b0 = bktRows[0];
+    const b1 = bktRows[1];
+    const gap = (b0.avgRet ?? 0) - (b1.avgRet ?? 0);
+    bktBullets.push({
+      k: "\u4E3B\u9898\u5DEE",
+      v: `${b0.bucket} \u533A\u95F4\u5747\u503C ${sgnPc(b0.avgRet)}\uFF0C${b1.bucket} ${sgnPc(b1.avgRet)}\uFF0C\u4E24\u8005\u76F8\u5DEE ${Math.abs(gap).toFixed(1)} \u4E2A\u767E\u5206\u70B9\u2014\u2014\u7EC4\u5408\u7684\u300C\u6297\u8DCC\u300D\u51E0\u4E4E\u5168\u90E8\u7531\u5F31\u7684\u90A3\u4E00\u8FB9\u662F\u5426\u8865\u8DCC\u51B3\u5B9A`,
+      tone: Math.abs(gap) > 20 ? "neg" : "neu"
+    });
+  }
+  const bktInner = {};
+  for (const [k, arr] of byBucket) {
+    const codesK = arr.map((x) => x.code);
+    const vs = [];
+    for (let i = 0; i < codesK.length; i += 1) {
+      for (let j = i + 1; j < codesK.length; j += 1) {
+        const ii = codes.indexOf(codesK[i]);
+        const jj = codes.indexOf(codesK[j]);
+        if (ii >= 0 && jj >= 0) vs.push(mat[ii][jj]);
+      }
+    }
+    if (vs.length > 0) bktInner[k] = round3(vs.reduce((a, b) => a + b, 0) / vs.length);
+  }
+  const innerPairs = Object.entries(bktInner).sort((a, b) => b[1] - a[1]);
+  const innerTxt = innerPairs.map(([k, v]) => `${k}\u5185\u90E8 ${f2(v)}`).join("\uFF1B");
+  sections.push({
+    no: "\u4E94",
+    title: "\u4E3B\u9898\u4E0E\u5171\u540C\u9A71\u52A8",
+    lead: `\u6309\u9A71\u52A8\u56E0\u7D20\u800C\u975E\u884C\u4E1A\u6807\u7B7E\u5F52\u5806\uFF1A${topBkt?.bucket ?? "\u2014"} \u5360 ${pc(topBkt?.share ?? null)}\uFF0C\u662F\u7EC4\u5408\u7684\u4E3B\u8981\u98CE\u9669\u6765\u6E90\uFF1B${topBkt ? `\u8FD9\u4E00\u5806\u7684\u5E73\u5747\u533A\u95F4\u6536\u76CA\u662F ${sgnPc(topBkt.avgRet)}` : ""}\u3002\u6807\u7B7E\u5206\u6563\u4E0D\u4EE3\u8868\u9A71\u52A8\u5206\u6563\u2014\u2014\u5404\u5806\u5185\u90E8\u76F8\u5173\u6027\u5BF9\u6BD4\u89C1\u4E0B\uFF08${innerTxt || "\u6837\u672C\u4E0D\u8DB3"}\uFF09\u3002`,
+    bullets: bktBullets,
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [],
+    lines: [],
+    note: "\u53E3\u5F84\uFF1A\u5F52\u5806\u89C4\u5219\u4E3A\u4EBA\u5DE5\u6620\u5C04\uFF08\u767D\u9152\uFF0F\u5BB6\u7535\uFF0F\u5E7F\u544A\u2192\u6D88\u8D39\uFF0C\u5316\u5B66\u5236\u836F\uFF0F\u4E2D\u836F\u2192\u533B\u836F\uFF0C\u5EFA\u6750\u2192\u5730\u4EA7\u94FE\uFF09\uFF0C\u5C5E\u4E8E\u7814\u7A76\u5224\u65AD\u800C\u975E\u63A5\u53E3\u5B57\u6BB5\uFF0C\u6620\u5C04\u8868\u968F\u884C\u4E1A\u5206\u7C7B\u8C03\u6574\u800C\u66F4\u65B0\u3002",
+    chart: null,
+    table: null
+  });
+  if (flags.length > 0) {
+    sections.push({
+      no: "\u516D",
+      title: "\u6C60\u5185\u7684\u5F02\u7C7B\u4E0E\u6697\u4ED3",
+      lead: "\u4EE5\u4E0B\u662F\u7EC4\u5408\u5C42\u72EC\u6709\u3001\u4E2A\u80A1\u62A5\u544A\u91CC\u4E0D\u4F1A\u88AB\u63D0\u51FA\u7684\u95EE\u9898\u3002\u5B83\u4EEC\u4E0D\u5F71\u54CD\u4E0A\u9762\u7684\u6570\u5B57\uFF0C\u4F46\u5F71\u54CD\u8FD9\u4E9B\u6570\u5B57\u80FD\u4E0D\u80FD\u4EE3\u8868\u4F60\u7684\u771F\u5B9E\u66B4\u9732\u3002",
+      bullets: [],
+      warns: [],
+      cases: [],
+      risks: [],
+      checks: [],
+      lines: flags,
+      note: "\u53E3\u5F84\uFF1A\u6697\u4ED3\u6307\u6709\u884C\u60C5\u4F46\u65E0\u8D22\u52A1\u6570\u636E\u7684\u54C1\u79CD\uFF0C\u5176\u884C\u4E1A\u5F52\u5C5E\u4E0E\u76F8\u5173\u6027\u65E0\u6CD5\u8BA1\u7B97\uFF0C\u6545\u4EC5\u4F5C\u62AB\u9732\u3001\u4E0D\u8BA1\u5165\u6307\u6807\u3002",
+      chart: null,
+      table: null
+    });
+  }
+  const risks = [
+    `\u5360\u7EC4\u5408 ${pc(topBkt?.share ?? null)} \u7684\u300C${topBkt?.bucket ?? "\u2014"}\u300D\u82E5\u8865\u8DCC\uFF0C\u7EC4\u5408\u6700\u5927\u56DE\u64A4\u4F1A\u660E\u663E\u8D85\u8FC7\u5F53\u524D\u7684 ${pc(mdd * 100)}\u2014\u2014\u7B49\u6743\u53EA\u80FD\u5206\u6563\u4E2A\u80A1\uFF0C\u4E0D\u80FD\u5BF9\u51B2\u4E3B\u9898\u6574\u4F53\u6DA8\u8DCC\uFF0C\u800C\u8FD9\u4E00\u5806\u51B3\u5B9A\u4E86\u7EC4\u5408\u7684\u65B9\u5411\u3002`,
+    `\u76F8\u5173\u6027\u5728 ${dates.length} \u4E2A\u4EA4\u6613\u65E5\u4E0A\u4F30\u8BA1\uFF0C\u6807\u51C6\u8BEF\u7EA6 \xB1${(100 / Math.sqrt(dates.length - 1)).toFixed(0)}%\uFF1B\u62C9\u957F\u5230\u5B8C\u6574\u5468\u671F\uFF0C\u5E73\u5747\u76F8\u5173\u53EF\u80FD\u663E\u8457\u9AD8\u4E8E\u5F53\u524D ${f2(avgCorr)}\uFF0C\u5206\u6563\u5EA6\u4F1A\u88AB\u9AD8\u4F30\u3002`,
+    `\u7B49\u6743\u5047\u8BBE\u63A9\u76D6\u6743\u91CD\u98CE\u9669\uFF1A\u82E5\u771F\u5B9E\u6301\u4ED3\u96C6\u4E2D\u5728\u76F8\u5173\u6700\u9AD8\u7684\u90A3\u4E00\u5BF9\uFF08${hiPair ? `${info.get(hiPair.a)?.name ?? hiPair.a} \u2194 ${info.get(hiPair.b)?.name ?? hiPair.b}` : "\u2014"}\uFF09\uFF0C\u5B9E\u9645\u7EC4\u5408\u98CE\u9669\u8FDC\u9AD8\u4E8E\u7B49\u6743\u6D4B\u7B97\u3002`
+  ];
+  if (hidden.length > 0) {
+    risks.push(`${hidden.length} \u53EA\u65E0\u8D22\u52A1\u6570\u636E\u7684\u54C1\u79CD\uFF08${hidden.map((x) => x.name).join("\u3001")}\uFF09\u672A\u8BA1\u5165\u66B4\u9732\uFF1B\u82E5\u5176\u4E2D\u5305\u542B\u533B\u836F\u6216\u6D88\u8D39\u4E3B\u9898\uFF0C\u7EC4\u5408\u7684\u771F\u5B9E\u884C\u4E1A\u96C6\u4E2D\u5EA6\u9AD8\u4E8E\u672C\u9875\u6570\u503C\u3002`);
+  }
+  if (stNames.length > 0) {
+    risks.push(`ST \u6807\u7684\uFF08${stNames.join("\u3001")}\uFF09\u7684\u6DA8\u8DCC\u505C\u4E0E\u6D41\u52A8\u6027\u7EA6\u675F\u4F1A\u4F7F\u7B49\u6743\u518D\u5E73\u8861\u5728\u5B9E\u76D8\u4E2D\u65E0\u6CD5\u6267\u884C\uFF0C\u7EC4\u5408\u6307\u6807\u5BF9\u5B83\u662F\u7406\u8BBA\u503C\u3002`);
+  }
+  const checks = [
+    "\u8865\u57FA\u51C6\uFF1A\u63A5\u5165\u6CAA\u6DF1 300 \u6216\u4E2D\u8BC1 500 \u65E5\u7EBF\u540E\uFF0C\u53EF\u52A0\u76F8\u5BF9\u5927\u76D8\u7684\u8D85\u989D\u6536\u76CA\u4E0E\u654F\u611F\u5EA6\u62C6\u5206\uFF0C\u672C\u9875\u5F53\u524D\u660E\u786E\u7559\u7A7A\u3002",
+    "\u8865\u6743\u91CD\uFF1A\u82E5\u62FF\u5230\u771F\u5B9E\u6301\u4ED3\u6BD4\u4F8B\uFF0C\u628A\u7B49\u6743\u6362\u6210\u5E02\u503C\uFF0F\u6301\u4ED3\u6743\u91CD\uFF0C\u7ED3\u8BBA\u65B9\u5411\u53EF\u80FD\u53CD\u8F6C\u3002",
+    "\u8865\u5468\u671F\uFF1A\u65E5\u7EBF\u6269\u5C55\u5230 3 \u5E74\u4EE5\u4E0A\uFF0C\u91CD\u4F30\u76F8\u5173\u6027\u7A33\u5B9A\u6027\uFF0C\u518D\u51B3\u5B9A\u662F\u5426\u505A\u98CE\u9669\u9884\u7B97\u3002",
+    "\u8865\u6697\u4ED3\uFF1A\u63A8\u52A8\u6E2F\u80A1\u4E0E ETF \u7684\u5E95\u5C42\u6301\u4ED3\u6570\u636E\u63A5\u5165\uFF0C\u628A\u300C\u5DF2\u77E5\u4E0B\u754C\u300D\u8865\u6210\u5B8C\u6574\u66B4\u9732\u3002",
+    "\u4E0B\u4E00\u671F\u6838\u5BF9\uFF1A\u524D\u4E24\u5927\u884C\u4E1A\u7684\u533A\u95F4\u5747\u503C\u662F\u5426\u6536\u655B\u3001\u6700\u9AD8\u76F8\u5173\u90A3\u4E00\u5BF9\u7684\u76F8\u5173\u7CFB\u6570\u662F\u5426\u7EE7\u7EED\u4E0A\u884C\u3002"
+  ];
+  sections.push({
+    no: flags.length > 0 ? "\u4E03" : "\u516D",
+    title: "\u7EC4\u5408\u7EA7\u98CE\u9669\u4E0E\u9A8C\u8BC1\u70B9",
+    lead: "\u4EE5\u4E0B\u6BCF\u4E00\u6761\u90FD\u80FD\u63A8\u7FFB\u4E0A\u9762\u67D0\u4E00\u6BB5\u7ED3\u8BBA\uFF0C\u4E0D\u662F\u8865\u5145\u8BF4\u660E\u3002",
+    bullets: [],
+    warns: [],
+    cases: [],
+    risks,
+    checks,
+    lines: [],
+    note: null,
+    chart: null,
+    table: null
+  });
+  sections.push({
+    no: flags.length > 0 ? "\u516B" : "\u4E03",
+    title: "\u6570\u636E\u8BF4\u660E",
+    lead: `\u4EF7\u683C\u4E0E\u533A\u95F4\u6307\u6807\u6765\u81EA lz-market-mcp \u65E5\u7EBF\uFF08${dates[0]} \u81F3 ${dates[dates.length - 1]}\uFF0C${dates.length} \u4E2A\u4EA4\u6613\u65E5\uFF0C\u4E0D\u590D\u6743\uFF09\uFF1B\u884C\u4E1A\u5206\u7C7B\u6765\u81EA\u540C\u4E00\u63A5\u53E3\u7684\u9759\u6001\u8D44\u6599\uFF1B\u7EC4\u5408\u6743\u91CD\u4E3A\u7B49\u6743\u5047\u8BBE\u3002`,
+    bullets: [],
+    warns: [],
+    cases: [],
+    risks: [],
+    checks: [
+      "\u5355\u53EA\u533A\u95F4\u6536\u76CA\u3001\u56DE\u64A4\u3001\u6CE2\u52A8\u4E0E\u4E2A\u80A1\u62A5\u544A\u4E2D\u7684\u6570\u503C\u540C\u6E90\uFF0C\u82E5\u4E24\u5904\u4E0D\u4E00\u81F4\u5373\u4E3A\u7F3A\u9677\u3002",
+      "\u76F8\u5173\u6027\u3001\u884C\u4E1A\u96C6\u4E2D\u5EA6\u3001\u7B49\u6548\u72EC\u7ACB\u6807\u7684\u6570\u7531\u672C\u9875\u8BA1\u7B97\uFF0C\u672A\u843D\u5916\u90E8\u5E93\uFF1B\u53E3\u5F84\u89C1\u5404\u7AE0\u8BF4\u660E\u3002",
+      `\u6240\u6709 ${n} \u53EA\u6807\u7684\u7684\u65E5\u7EBF\u65E5\u671F\u5DF2\u53D6\u4EA4\u96C6\uFF0C\u7F3A\u65E5\u4E0D\u8865\u9F50\uFF08\u4E0D\u63D2\u503C\u3001\u4E0D\u524D\u503C\u586B\u5145\uFF09\u3002`
+    ],
+    lines: [],
+    note: null,
+    chart: null,
+    table: null
+  });
+  const curve = [];
+  const step = Math.max(1, Math.floor(dates.length / 60));
+  for (let i = 0; i < nav.length; i += step) {
+    curve.push({ d: dates[Math.min(i, dates.length - 1)], v: round3(nav[i], 4) });
+  }
+  if (curve.length > 0 && curve[curve.length - 1].d !== dates[dates.length - 1]) {
+    curve.push({ d: dates[dates.length - 1], v: round3(nav[nav.length - 1], 4) });
+  }
+  return {
+    asof: tradeDate,
+    n,
+    pool: poolSize,
+    unc: uncovered.length,
+    win: { from: dates[0], to: dates[dates.length - 1], days: dates.length },
+    perf: {
+      ret: round3(portRet),
+      mdd: round3(mdd * 100),
+      vol: round3(portVol),
+      avgStock: round3(avgStock),
+      medStock: round3(medStock),
+      avgVol: round3(avgVol),
+      volCut: volCut !== null ? round3(volCut) : null,
+      medMdd: medMdd !== null ? round3(-medMdd) : null,
+      mddCut: mddCut !== null ? round3(mddCut) : null
+    },
+    bktInner,
+    curve,
+    single,
+    corr: {
+      codes,
+      names: codes.map((c) => info.get(c)?.name ?? c),
+      mat,
+      avg: avgCorr !== null ? round3(avgCorr) : null,
+      nEff: round3(nEff),
+      sameAvg: sameAvg !== null ? round3(sameAvg) : null,
+      crossAvg: crossAvg !== null ? round3(crossAvg) : null,
+      hi: hiPair ? { a: info.get(hiPair.a)?.name ?? hiPair.a, b: info.get(hiPair.b)?.name ?? hiPair.b, v: hiPair.v } : null,
+      lo: loPair ? { a: info.get(loPair.a)?.name ?? loPair.a, b: info.get(loPair.b)?.name ?? loPair.b, v: loPair.v } : null
+    },
+    industries: indRows,
+    hhi: round3(hhiInd, 3),
+    top2: round3(top2, 1),
+    buckets: bktRows,
+    flags,
+    verdict,
+    conclusions: concl,
+    strengthLabel: strengthLabel2,
+    strengthReason: reason,
+    sections
+  };
+}
+
+// src/morning.ts
+var RE_RATING = /(维持|上调|下调|首次覆盖|给予|调高|调低)[^，。；]{0,8}?["“”]?(买入|增持|推荐|强烈推荐|优于大市|跑赢行业|增持评级|中性|谨慎|持有|减持|卖出)/g;
+var RE_BLOCK = /【([^】]{2,24})】([^【]{0,500})/g;
+var RE_NEWS_HINT = /(工业企业利润|财政|FOMC|美债|美元指数|央行|降息|加息|CPI|PPI|出口|关税)/;
+var RE_NOISE = /(风险提示|风险分析|不构成任何投资建议|相关标的.{0,6}仅为|免责声明|请阅读.{0,10}报告)/;
+var INNER = /【[^】]{0,20}】/g;
+var RE_FRAG = /^[（(]?\s*[0-9一二三四五六七八九十]{1,2}[）)、.]/;
+var RE_LABEL = /^(核心观点|市场回顾|重要新闻|投资要点|主要观点|摘要)\s*/;
+function oneLine(t, n = 120) {
+  return t.replace(/\s+/g, " ").trim().slice(0, n);
+}
+function coreOf(txt) {
+  const sents = txt.split(/[。；\n]/).map((s) => s.trim()).filter((s) => s.length >= 12 && s.length <= 130 && !RE_NOISE.test(s));
+  const keys = ["\u6211\u4EEC\u8BA4\u4E3A", "\u6211\u4EEC\u9884\u8BA1", "\u6295\u8D44\u5EFA\u8BAE", "\u6838\u5FC3\u89C2\u70B9", "\u770B\u597D", "\u5EFA\u8BAE\u5173\u6CE8", "\u7EF4\u6301", "\u4E0A\u8C03", "\u9884\u8BA1", "\u5224\u65AD"];
+  for (const k of keys) {
+    for (const s of sents) {
+      if (s.includes(k)) return oneLine(s);
+    }
+  }
+  return null;
+}
+function parseItem(it, pool2) {
+  const c = it.content.replace(/[　\xa0]/g, " ");
+  const blocks = [];
+  RE_BLOCK.lastIndex = 0;
+  let m;
+  while ((m = RE_BLOCK.exec(c)) !== null) {
+    const head = oneLine(m[2] ?? "", 90);
+    if (head) blocks.push({ tag: (m[1] ?? "").trim(), text: head });
+    if (blocks.length >= 8) break;
+  }
+  const ratings = [];
+  RE_RATING.lastIndex = 0;
+  let r;
+  while ((r = RE_RATING.exec(c)) !== null) {
+    ratings.push(`${r[1] ?? ""}${r[2] ?? ""}`);
+  }
+  return {
+    broker: (it.media ?? "").trim(),
+    date: it.date,
+    time: it.time ?? "",
+    title: oneLine(it.title ?? "", 40),
+    url: it.url ?? "",
+    chars: it.chars ?? c.length,
+    core: coreOf(c),
+    ratings,
+    blocks,
+    poolHit: pool2.filter((name2) => name2 !== "" && c.includes(name2)),
+    content: c
+  };
+}
+function marketOf(items) {
+  let best = null;
+  let bestSrc = null;
+  let score = -99;
+  for (const it of items) {
+    for (const raw of it.content.split(/[。；\n]/)) {
+      const s = raw.replace(/\s+/g, " ").trim();
+      if (s.length < 12 || s.length > 160 || RE_NOISE.test(s)) continue;
+      if (!/(沪指|上证指数|上证综指)/.test(s) || !s.includes("%")) continue;
+      let sc = 0;
+      if (/(收盘|报收|截止|截至)/.test(s)) sc += 3;
+      if (/(收跌|收涨|下跌|上涨)\s*[\d.]+\s*%/.test(s)) sc += 3;
+      if (/(深成指|创业板)/.test(s)) sc += 2;
+      if (/(报告|点评|日报|周报|深度|研究$)/.test(s)) sc -= 4;
+      if (sc > score) {
+        const s2 = s.replace(RE_LABEL, "").replace(INNER, " ").trim();
+        best = oneLine(s2, 160);
+        bestSrc = it.broker;
+        score = sc;
+      }
+    }
+  }
+  return { text: best, src: bestSrc };
+}
+function buildMorningBrief(sources, poolNames, today, stamp) {
+  const byDay = /* @__PURE__ */ new Map();
+  for (const it of sources) {
+    if (!it.date || !it.content) continue;
+    if (!byDay.has(it.date)) byDay.set(it.date, []);
+    byDay.get(it.date).push(it);
+  }
+  let day = null;
+  let sameDay = false;
+  if (byDay.has(today)) {
+    day = today;
+    sameDay = true;
+  } else {
+    const [ty, tm, td] = today.split("-").map(Number);
+    const baseMs = Date.UTC(ty ?? 1970, (tm ?? 1) - 1, td ?? 1);
+    for (let i = 1; i <= 15; i += 1) {
+      const cand = new Date(baseMs - i * 864e5).toISOString().slice(0, 10);
+      if (byDay.has(cand)) {
+        day = cand;
+        break;
+      }
+    }
+  }
+  if (day === null) return null;
+  const picked = byDay.get(day) ?? [];
+  const items = picked.map((it) => parseItem(it, poolNames));
+  items.sort((a, b) => b.ratings.length - a.ratings.length || b.chars - a.chars);
+  const { text: market, src: marketSrc } = marketOf(items);
+  const macro = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const it of items) {
+    let got = 0;
+    for (const raw of it.content.split(/[。\n]/)) {
+      const s = raw.replace(/\s+/g, " ").trim();
+      if (s.length < 15 || s.length > 110 || !RE_NEWS_HINT.test(s)) continue;
+      if (RE_NOISE.test(s) || RE_FRAG.test(s)) continue;
+      const k = s.replace(/\d/g, "").slice(0, 18);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      macro.push({ t: oneLine(s.replace(RE_LABEL, "")), b: it.broker, hasNum: /\d/.test(s) });
+      got += 1;
+      if (got >= 2) break;
+    }
+  }
+  macro.sort((a, b) => Number(b.hasNum) - Number(a.hasNum));
+  const blockMap = /* @__PURE__ */ new Map();
+  for (const it of items) {
+    for (const b of it.blocks) {
+      const key = b.tag.slice(0, 12);
+      const existing = blockMap.get(key);
+      if (existing) {
+        existing.n += 1;
+        if (b.text.length < existing.text.length) {
+          existing.text = b.text;
+          existing.broker = it.broker;
+          existing.rating = it.ratings[0] ?? "";
+        }
+      } else {
+        blockMap.set(key, { tag: b.tag, text: b.text, broker: it.broker, rating: it.ratings[0] ?? "", n: 1 });
+      }
+    }
+  }
+  const themes = [...blockMap.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag)).slice(0, 6).map(({ tag, text: text2, broker, rating: rating2 }) => ({ tag, text: text2, broker, rating: rating2 }));
+  const ratingStat = /* @__PURE__ */ new Map();
+  for (const it of items) {
+    for (const r of it.ratings) ratingStat.set(r, (ratingStat.get(r) ?? 0) + 1);
+  }
+  const ratingTop = [...ratingStat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const rating = ratingTop.length > 0 ? `\u5171 ${items.length} \u6761\u7EAA\u8981\u3001${new Set(items.map((i) => i.broker).filter(Boolean)).size} \u5BB6\u5238\u5546\uFF1B\u8BC4\u7EA7\u52A8\u5411\uFF1A${ratingTop.map(([r, n]) => `${r} ${n} \u6B21`).join("\u3001")}` : `\u5171 ${items.length} \u6761\u7EAA\u8981\u3001${new Set(items.map((i) => i.broker).filter(Boolean)).size} \u5BB6\u5238\u5546\uFF0C\u672C\u671F\u672A\u62BD\u53D6\u5230\u8BC4\u7EA7\u53D8\u52A8\u8868\u8FF0`;
+  const poolNews = items.filter((it) => it.poolHit.length > 0).map((it) => ({ broker: it.broker, names: it.poolHit }));
+  const brokers = [...new Set(items.map((i) => i.broker).filter((b) => b !== ""))];
+  const thin = brokers.length < MORNING_MIN_BROKERS;
+  const partialKind = thin ? sameDay ? "publishing" : "truncated" : "";
+  return {
+    day,
+    sameDay,
+    partial: thin,
+    partialKind,
+    count: items.length,
+    brokersN: brokers.length,
+    chars: items.reduce((sum, it) => sum + it.chars, 0),
+    market,
+    marketSrc,
+    macro: macro.slice(0, 6).map(({ t, b }) => ({ t, b })),
+    themes,
+    rating,
+    mine: poolNews.length > 0 ? poolNews : null,
+    brokers,
+    polish: null,
+    polishReason: null,
+    stamp
+  };
+}
+
+// src/polish.ts
 var TAG = "[research-workbench]";
+function localStamp() {
+  const d = /* @__PURE__ */ new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+var POLISH_SYS = "\u4F60\u662F\u5238\u5546\u6668\u4F1A\u6458\u8981\u7F16\u8F91\u3002\u628A\u7528\u6237\u7ED9\u51FA\u7684\u4E8B\u5B9E\u6309\u300C\u5927\u52BF\u2192\u4E3B\u7EBF\u2192\u7EC4\u5408\u2192\u98CE\u9669\u300D\u5206\u6790\u6846\u67B6\u5F52\u7EB3\u6210\u6C47\u603B\u8981\u70B9\u3002\u53EA\u5141\u8BB8\u4F7F\u7528\u7528\u6237\u7ED9\u51FA\u7684\u4E8B\u5B9E\uFF0C\u7981\u6B62\u65B0\u589E\u4EFB\u4F55\u6570\u5B57\u3001\u516C\u53F8\u540D\u3001\u884C\u4E1A\u540D\u6216\u4E8B\u5B9E\u4E4B\u5916\u7684\u7ED3\u8BBA\u3002\u7981\u6B62\u5199\u300C\u5747\u672A\u63D0\u53CA\u300D\u8FD9\u7C7B\u8BF4\u660E\u6027\u7A7A\u8BDD\u3002\u53EA\u8F93\u51FA JSON\uFF0C\u4E0D\u8981\u89E3\u91CA\u3001\u4E0D\u8981 markdown \u4EE3\u7801\u5757\u3002";
+var POLISH_TMPL = `\u6839\u636E\u4E0B\u9762\u7684\u4E8B\u5B9E\uFF0C\u6309\u5206\u6790\u6846\u67B6\u5F52\u7EB3\u6668\u4F1A\u5BFC\u8BFB\uFF0C\u8F93\u51FA\u4E25\u683C JSON\uFF1A
+{"summary":"\u603B\u8FF0 80 \u5B57\u5185\uFF1A\u5F53\u65E5\u76D8\u9762 + \u6838\u5FC3\u4E3B\u7EBF\u4E00\u53E5\u8BDD\u4E32\u8D77\u6765\uFF0C\u6570\u5B57\u6CBF\u7528\u4E8B\u5B9E",
+"points":[
+{"dim":"\u5927\u52BF","text":"\u76D8\u9762\u4E0E\u5B8F\u89C2\u8981\u70B9\uFF08\u53EF\u5408\u5E76\u591A\u6761\u4E8B\u5B9E\u6210\u4E00\u6761\uFF09","src":"\u5238\u5546\u540D\uFF0C\u591A\u5BB6\u987F\u53F7\u5206\u9694"},
+{"dim":"\u4E3B\u7EBF","text":"\u884C\u4E1A\u4E3B\u7EBF\u8981\u70B9","src":"\u5238\u5546\u540D\uFF0C\u591A\u5BB6\u987F\u53F7\u5206\u9694"},
+{"dim":"\u7EC4\u5408","text":"\u63D0\u53CA\u81EA\u9009\u80A1\u7684\u8981\u70B9\uFF1B\u4E8B\u5B9E\u6CA1\u63D0\u5C31\u4E0D\u5199\u8FD9\u6761","src":"\u5238\u5546\u540D"},
+{"dim":"\u98CE\u9669","text":"\u5206\u6B67/\u98CE\u9669\u8981\u70B9\uFF1B\u4E8B\u5B9E\u6CA1\u6709\u5C31\u4E0D\u5199\u8FD9\u6761","src":"\u5238\u5546\u540D"}
+],
+"rating":"\u8986\u76D6\u7EDF\u8BA1\u4E00\u53E5\u8BDD\uFF1A\u591A\u5C11\u5BB6\u5238\u5546\u3001\u591A\u5C11\u6761\u7EAA\u8981\u3001\u8BC4\u7EA7\u5206\u5E03"}
+
+\u5206\u6790\u6846\u67B6\uFF08points \u6309\u6B64\u987A\u5E8F\u7EC4\u7EC7\uFF0C\u5199\u4E0D\u51FA\u7684\u7EF4\u5EA6\u76F4\u63A5\u7701\u7565\uFF0C\u4E0D\u8981\u51D1\uFF09\uFF1A
+- \u5927\u52BF\uFF1A\u76D8\u9762\u8868\u73B0\u4E0E\u5B8F\u89C2/\u4E8B\u4EF6\uFF0C\u5408\u5E76\u6210 1-2 \u6761
+- \u4E3B\u7EBF\uFF1A\u884C\u4E1A\u4E3B\u7EBF\u89C2\u70B9\uFF0C\u6BCF\u6761\u4E00\u4E2A\u4E3B\u9898\u65B9\u5411
+- \u7EC4\u5408\uFF1A\u4E0E\u81EA\u9009\u80A1\u76F8\u5173\u7684\u4E8B\u5B9E\uFF1B\u6CA1\u6709\u5C31\u6574\u6761\u7701\u7565
+- \u98CE\u9669\uFF1A\u4E8B\u5B9E\u4E2D\u7684\u5206\u6B67\u3001\u98CE\u9669\u3001\u8C28\u614E\u8868\u8FF0\uFF1B\u6CA1\u6709\u5C31\u6574\u6761\u7701\u7565
+
+\u786C\u7EA6\u675F\uFF1A
+- summary \u7684\u6570\u5B57\u5FC5\u987B\u6CBF\u7528\u4E8B\u5B9E\uFF0C\u4E00\u4E2A\u90FD\u4E0D\u8BB8\u6539\u3001\u4E0D\u8BB8\u52A0
+- points \u5408\u8BA1 3-6 \u6761\uFF0C\u6BCF\u6761 text 80 \u5B57\u5185\uFF1B\u540C\u7EF4\u5EA6\u53EF\u5408\u5E76\u591A\u5BB6\u4E8B\u5B9E\u5F52\u7EB3\u6210\u4E00\u6761
+- src \u5FC5\u987B\u662F\u7ED9\u5B9A\u5238\u5546\u4E4B\u4E00\uFF0C\u7EFC\u5408\u591A\u5BB6\u65F6\u7528\u987F\u53F7\u5206\u9694\uFF0C\u4E0D\u8BB8\u51FA\u73B0\u6E05\u5355\u5916\u5238\u5546
+- \u4E8B\u5B9E\u91CC\u6CA1\u6709\u7684\u4E00\u5F8B\u4E0D\u5199\uFF1B\u5199\u4E0D\u51FA\u5C31\u5C11\u5199\uFF0C\u4E0D\u8981\u51D1
+
+=== \u4E8B\u5B9E ===
+{facts}
+`;
+function polishFactsText(b) {
+  const L = [];
+  if (b.market) L.push(`\u3010\u76D8\u9762\u3011${b.market} \u2014\u2014 \u6765\u6E90 ${b.marketSrc ?? ""}`);
+  L.push(`\u3010\u5238\u5546\u6570\u3011${b.brokersN} \u5BB6\uFF08${b.brokers.join("\u3001")}\uFF09`);
+  L.push(`\u3010\u8BC4\u7EA7\u7EDF\u8BA1\u3011${b.rating}`);
+  L.push("\u3010\u5B8F\u89C2\u4E0E\u4E8B\u4EF6\u3011");
+  for (const m of b.macro) L.push(`  - ${m.t}\uFF08${m.b}\uFF09`);
+  L.push("\u3010\u884C\u4E1A\u4E3B\u7EBF\u3011");
+  for (const t of b.themes) {
+    L.push(`  - [${t.tag}] ${t.text}\uFF08${t.broker}${t.rating ? " " + t.rating : ""}\uFF09`);
+  }
+  if (b.mine && b.mine.length > 0) {
+    L.push("\u3010\u63D0\u53CA\u81EA\u9009\u80A1\u3011");
+    for (const p of b.mine) L.push(`  - ${p.broker} \u63D0\u5230 ${p.names.join("\u3001")}`);
+  } else {
+    L.push("\uFF08\u672C\u6B21\u6668\u4F1A\u6CA1\u6709\u63D0\u5230\u6301\u4ED3\u6807\u7684\uFF0C\u4E0D\u8981\u4E3A\u6B64\u5355\u72EC\u5199\u4E00\u6BB5\uFF09");
+  }
+  return L.join("\n");
+}
+var RE_NUM = /\d+(?:\.\d+)?/g;
+function numsOf(t) {
+  return new Set(t.match(RE_NUM) ?? []);
+}
+function verifyPol(pol, factText, brokers, hasMine) {
+  const known = numsOf(factText);
+  const txt = JSON.stringify(pol);
+  const bad = [...numsOf(txt)].filter((n) => !known.has(n));
+  if (bad.length > 2) return `\u51FA\u73B0\u4E8B\u5B9E\u4E2D\u6CA1\u6709\u7684\u6570\u5B57\uFF1A${bad.slice(0, 5).join("\u3001")}`;
+  const allowed = new Set(brokers);
+  for (const p of pol.points ?? []) {
+    for (const b of String(p?.src ?? "").split(/[、,，]/).map((s) => s.trim()).filter(Boolean)) {
+      if (!allowed.has(b)) return `\u51FA\u73B0\u4E8B\u5B9E\u4E2D\u6CA1\u6709\u7684\u5238\u5546\uFF1A${b}`;
+    }
+  }
+  if (!hasMine && txt.includes("\u81EA\u9009\u80A1")) return "\u81EA\u9009\u80A1\u7A7A\u6001\u88AB\u5199\u8FDB\u6458\u8981";
+  if (!String(pol.summary ?? "").trim()) return "\u6DA6\u8272\u7ED3\u679C\u7F3A\u603B\u8FF0\u53E5";
+  return null;
+}
+var DIMS = ["\u5927\u52BF", "\u4E3B\u7EBF", "\u7EC4\u5408", "\u98CE\u9669"];
+function normalizeSections(raw) {
+  const points = (Array.isArray(raw.points) ? raw.points : []).slice(0, 6).map((p) => ({
+    dim: DIMS.includes(String(p?.dim)) ? String(p.dim) : "\u5927\u52BF",
+    text: String(p?.text ?? "").slice(0, 80),
+    src: String(p?.src ?? "").slice(0, 40)
+  })).filter((p) => p.text.trim() !== "");
+  return {
+    summary: String(raw.summary ?? "").slice(0, 120),
+    points,
+    rating: String(raw.rating ?? "")
+  };
+}
+var LLM_TIMEOUT_MS = 6e4;
+var LLM_MAX_TOKENS = 8e3;
+function pickModel(ids) {
+  return ids.find((id) => /flash|lite|fast|mini|chat/i.test(id)) ?? ids[0] ?? "";
+}
+function idsOf(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((x) => typeof x === "string" ? x : String(x?.id ?? "")).filter((x) => x.trim() !== "");
+}
+function getDefaultPick(ctx) {
+  const holder = ctx;
+  if (!holder) return null;
+  let svc;
+  try {
+    svc = holder.get?.("agentDefaultModel");
+  } catch {
+  }
+  if (!svc || typeof svc.currentSelection !== "function") {
+    try {
+      svc = holder.agentDefaultModel;
+    } catch {
+    }
+  }
+  if (!svc || typeof svc.currentSelection !== "function") return null;
+  try {
+    const sel = svc.currentSelection?.();
+    if (sel && typeof sel.provider === "string" && typeof sel.model === "string" && sel.provider && sel.model) {
+      return {
+        provider: sel.provider,
+        model: sel.model,
+        reasoningEffort: typeof sel.reasoningEffort === "string" && sel.reasoningEffort ? sel.reasoningEffort : void 0
+      };
+    }
+  } catch {
+  }
+  return null;
+}
+async function streamText(llm, pick, system, user) {
+  const opts = {
+    provider: pick.provider,
+    model: pick.model,
+    system,
+    messages: [{ role: "user", content: [{ type: "text", text: user }] }],
+    temperature: 0.2,
+    maxTokens: LLM_MAX_TOKENS,
+    ...pick.reasoningEffort ? { reasoningEffort: pick.reasoningEffort } : {}
+  };
+  try {
+    opts.signal = AbortSignal.timeout(LLM_TIMEOUT_MS);
+  } catch {
+  }
+  let delta = "";
+  let blocked = "";
+  let sawReasoning = false;
+  let finishKind = "";
+  try {
+    for await (const chunk of llm.stream(opts)) {
+      if (chunk.type === "text-delta" && typeof chunk.text === "string") delta += chunk.text;
+      else if (chunk.type === "reasoning-delta") sawReasoning = true;
+      else if (chunk.type === "block-end" && chunk.block?.type === "text" && typeof chunk.block.text === "string") {
+        blocked += chunk.block.text;
+      } else if (chunk.type === "finish") {
+        const kind = chunk.reason?.kind;
+        finishKind = kind ?? "";
+        if (kind === "error" || kind === "aborted") {
+          const f = chunk.reason?.failure;
+          const detail = f?.message || f?.code || kind;
+          return { ok: false, error: `\u6A21\u578B\u6D41\u5F0F\u4E2D\u65AD\uFF08${detail}\uFF09` };
+        }
+      }
+    }
+  } catch (error) {
+    return { ok: false, error: `\u6A21\u578B\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09` };
+  }
+  const text2 = (delta.trim() !== "" ? delta : blocked).trim();
+  if (text2 !== "") return { ok: true, text: text2 };
+  if (sawReasoning) return { ok: false, error: "\u6A21\u578B\u53EA\u8F93\u51FA\u4E86\u601D\u8003\u5185\u5BB9\uFF0C\u6B63\u6587\u4E3A\u7A7A\uFF08\u53EF\u6362\u8F7B\u91CF\u6A21\u578B\uFF09" };
+  if (finishKind === "max-tokens") return { ok: false, error: "\u8F93\u51FA\u88AB maxTokens \u622A\u65AD\uFF0C\u6B63\u6587\u4E3A\u7A7A" };
+  return { ok: false, error: "\u6A21\u578B\u8FD4\u56DE\u7A7A\u6587\u672C" };
+}
+function getHostLlm(ctx) {
+  const holder = ctx;
+  if (!holder) return void 0;
+  try {
+    const got = holder.get?.("llm");
+    if (got && typeof got.stream === "function") return got;
+  } catch {
+  }
+  try {
+    const direct = holder.llm;
+    if (direct && typeof direct.stream === "function") return direct;
+  } catch {
+  }
+  return void 0;
+}
+async function chatViaHost(ctx, system, user) {
+  const llm = getHostLlm(ctx);
+  if (!llm) return { ok: false, reason: "\u5BBF\u4E3B\u5185\u7F6E\u5927\u6A21\u578B\u4E0D\u53EF\u7528" };
+  const candidates = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (p) => {
+    const key = `${p.provider}/${p.model}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      candidates.push(p);
+    }
+  };
+  const def = getDefaultPick(ctx);
+  if (def) push(def);
+  let providers;
+  try {
+    providers = await llm.listProviders?.() ?? [];
+  } catch (error) {
+    return { ok: false, reason: `\u5BBF\u4E3B\u5927\u6A21\u578B\u670D\u52A1\u5546\u5217\u8868\u83B7\u53D6\u5931\u8D25\uFF08${error instanceof Error ? error.message : String(error)}\uFF09` };
+  }
+  const providerIds = idsOf(providers);
+  if (providerIds.length === 0 && candidates.length === 0) return { ok: false, reason: "\u5BBF\u4E3B\u5927\u6A21\u578B\u65E0\u53EF\u7528\u670D\u52A1\u5546" };
+  const ordered = [
+    ...providerIds.filter((id) => /deepseek/i.test(id)),
+    ...providerIds.filter((id) => !/deepseek/i.test(id))
+  ];
+  for (const pid of ordered) {
+    try {
+      const ids = idsOf(await llm.listModels?.(pid) ?? []);
+      if (ids.length > 0) push({ provider: pid, model: pickModel(ids) });
+    } catch {
+    }
+  }
+  const failures = [];
+  for (const pick of candidates) {
+    const got = await streamText(llm, pick, system, user);
+    if (got.ok) return { ok: true, text: got.text, model: `${pick.provider}/${pick.model}` };
+    failures.push(`${pick.provider}/${pick.model}\uFF1A${got.error}`);
+  }
+  return { ok: false, reason: `\u5BBF\u4E3B\u5927\u6A21\u578B\u8C03\u7528\u672A\u8FD4\u56DE\u6587\u672C\uFF08${failures.join("\uFF1B") || "\u65E0\u53EF\u7528\u6A21\u578B"}\uFF09` };
+}
+function envLlmCfg() {
+  const base = String(process.env.MORNING_LLM_BASE ?? "").trim();
+  const key = String(process.env.MORNING_LLM_KEY ?? "").trim();
+  const model = String(process.env.MORNING_LLM_MODEL ?? "").trim();
+  if (base && key && model) return { base: base.replace(/\/+$/, ""), key, model };
+  return null;
+}
+async function chatViaHttp(system, user) {
+  const cfg = envLlmCfg();
+  if (!cfg) return { ok: false, reason: "\u672A\u914D\u7F6E MORNING_LLM_BASE/KEY/MODEL \u515C\u5E95\u7AEF\u70B9" };
+  let signal;
+  try {
+    signal = AbortSignal.timeout(LLM_TIMEOUT_MS);
+  } catch {
+  }
+  try {
+    const res = await fetch(`${cfg.base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` },
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user }
+        ]
+      }),
+      signal
+    });
+    if (!res.ok) return { ok: false, reason: `MORNING_LLM \u7AEF\u70B9\u8FD4\u56DE ${res.status}` };
+    const data = await res.json();
+    const text2 = data.choices?.[0]?.message?.content?.trim();
+    return text2 ? { ok: true, text: text2, model: cfg.model } : { ok: false, reason: "MORNING_LLM \u7AEF\u70B9\u8FD4\u56DE\u7A7A\u5185\u5BB9" };
+  } catch (error) {
+    console.error(TAG, "MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25", error);
+    return { ok: false, reason: `MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25\uFF08${error instanceof Error ? error.message : String(error)}\uFF09` };
+  }
+}
+async function llmPolish(ctx, brief2) {
+  try {
+    const factText = polishFactsText(brief2);
+    const prompt = POLISH_TMPL.replace("{facts}", factText);
+    const host = await chatViaHost(ctx, POLISH_SYS, prompt);
+    const got = host.ok ? host : await chatViaHttp(POLISH_SYS, prompt);
+    if (!got.ok) {
+      const reason = host.ok ? got.reason : `${host.reason}\uFF1B${got.reason}`;
+      console.error(TAG, `\u6668\u4F1A AI \u5BFC\u8BFB\u672A\u4EA7\u51FA\uFF1A${reason}`);
+      return { result: null, reason };
+    }
+    const m = got.text.match(/\{[\s\S]*\}/);
+    if (!m) {
+      console.error(TAG, "LLM \u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F");
+      return { result: null, reason: "\u6A21\u578B\u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
+    }
+    let raw;
+    try {
+      raw = JSON.parse(m[0]);
+    } catch (error) {
+      console.error(TAG, "LLM \u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+      return { result: null, reason: "\u6A21\u578B\u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
+    }
+    const sections = normalizeSections(raw);
+    const err = verifyPol(sections, factText, brief2.brokers, (brief2.mine ?? []).length > 0);
+    if (err) {
+      console.error(TAG, `AI \u5BFC\u8BFB\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F`);
+      return { result: null, reason: `\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F` };
+    }
+    return {
+      result: {
+        by: "llm",
+        model: got.model,
+        sections,
+        polishedAt: localStamp()
+      },
+      reason: null
+    };
+  } catch (error) {
+    console.error(TAG, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+    return { result: null, reason: `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F` };
+  }
+}
+
+// src/workbench.ts
+var TAG2 = "[research-workbench]";
 var CALLS = [
   { tail: "market", tool: "get_stock_realtime", args: {}, label: "\u884C\u60C5" },
   { tail: "market", tool: "get_stock_detail_info", args: {}, label: "\u8D44\u6599" },
@@ -1463,7 +3549,7 @@ function num2(value) {
   }
   return null;
 }
-var round2 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+var round4 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 function dateOf(ms) {
   const value = ms < 1e11 ? ms * 1e3 : ms;
   return new Date(value + 8 * 3600 * 1e3).toISOString().slice(0, 10);
@@ -1477,6 +3563,13 @@ function dateText(raw) {
     if (/^\d{8}$/.test(text2)) return `${text2.slice(0, 4)}-${text2.slice(4, 6)}-${text2.slice(6, 8)}`;
   }
   return "";
+}
+function timeText(raw) {
+  const value = num2(raw);
+  if (value === null) return "";
+  const ms = value > 1e11 ? value : value * 1e3;
+  const d = new Date(ms + 8 * 3600 * 1e3);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
 var MARKET_LABEL = {
   "4609": "\u6DF1\u5E02",
@@ -1600,81 +3693,33 @@ function buildFin(indicators) {
     const sinRevLy = single("rev", y - 1, q);
     const ocf = num2(row.netOperateCashFlow);
     const cumNpValue = cumNp.get(period) ?? null;
+    const cumRevValue = cumRev.get(period) ?? null;
     const cash = num2(row.goodsSaleServiceRenderCash);
-    const cashToRev = cash !== null && sinRev !== null && sinRev > 0 ? round2(cash / sinRev, 2) : null;
+    const cashToRev = cash !== null && sinRev !== null && sinRev > 0 ? round4(cash / sinRev, 2) : null;
     out.push({
       period,
       quarter: q,
       sinRev,
       sinNp,
-      sinRevYoy: sinRev !== null && sinRevLy !== null && sinRevLy > 0 ? round2(sinRev / sinRevLy * 100 - 100, 1) : null,
-      sinNpYoy: sinNp !== null && sinNpLy !== null && sinNpLy > 0 ? round2(sinNp / sinNpLy * 100 - 100, 1) : null,
+      sinRevYoy: sinRev !== null && sinRevLy !== null && sinRevLy > 0 ? round4(sinRev / sinRevLy * 100 - 100, 1) : null,
+      sinNpYoy: sinNp !== null && sinNpLy !== null && sinNpLy > 0 ? round4(sinNp / sinNpLy * 100 - 100, 1) : null,
       gm: num2(row.grossIncomeRatio),
       roe: num2(row.roeWeightedRate),
       debt: num2(row.debtAssetsRatio),
-      ocfNp: ocf !== null && cumNpValue !== null && cumNpValue !== 0 ? round2(ocf / cumNpValue, 2) : null,
+      ocfNp: ocf !== null && cumNpValue !== null && cumNpValue !== 0 ? round4(ocf / cumNpValue, 2) : null,
       cashToRev,
       artDays: num2(row.artDays),
       invDays: num2(row.inventoryTDays),
-      cumRev: cumRev.get(period) ?? null,
-      cumNp: cumNpValue
+      cumRev: cumRevValue,
+      cumNp: cumNpValue,
+      netMargin: cumRevValue !== null && cumRevValue !== 0 && cumNpValue !== null ? round4(cumNpValue / cumRevValue * 100, 2) : null,
+      ocf
     });
   }
   return out;
 }
-function strengthOf(fin) {
-  const window = fin.slice(-FIN_WIN);
-  const last = window.at(-1);
-  if (!last) {
-    return { code: "S0", label: "\u6570\u636E\u4E0D\u8DB3", hint: "\u6CA1\u6709\u53EF\u7528\u62A5\u544A\u671F", reason: "\u8D22\u52A1\u63A5\u53E3\u672A\u8FD4\u56DE\u53EF\u89E3\u6790\u7684\u62A5\u544A\u671F" };
-  }
-  const diffOf = (key, index) => {
-    const current = window.at(-1 - index)?.[key] ?? null;
-    const before = window.at(-2 - index)?.[key] ?? null;
-    if (current === null || before === null) return null;
-    return current - before;
-  };
-  const growth = (key) => {
-    const lastValue = last[key];
-    if (lastValue === null) return "good";
-    if (lastValue < 0) return "weak";
-    const diff = diffOf(key, 0);
-    if (diff === null || diff >= 0) return "good";
-    const before = lastValue - diff;
-    if (before > 0 && lastValue < before * STRENGTH_DECEL_RATIO && Math.abs(diff) >= STRENGTH_DECEL_MIN_PP) {
-      return "slow";
-    }
-    return "good";
-  };
-  const gmSignal = () => {
-    const gmNow = last.gm;
-    const gmBefore = window.at(-5)?.gm ?? null;
-    if (gmNow === null || gmBefore === null) return "good";
-    const delta = gmNow - gmBefore;
-    if (delta <= -0.5) return "weak";
-    return "good";
-  };
-  const cashSignal = () => {
-    const ratio = last.ocfNp;
-    if (ratio === null) return "good";
-    if (ratio < 0.5) return "weak";
-    return "good";
-  };
-  const signals = [growth("sinRevYoy"), growth("sinNpYoy"), gmSignal(), cashSignal()];
-  const good = signals.filter((item) => item === "good").length;
-  const slow = signals.filter((item) => item === "slow").length;
-  const weak = signals.filter((item) => item === "weak").length;
-  const parts = [];
-  parts.push(`\u8425\u6536 ${last.sinRevYoy === null ? "\u2014" : `${last.sinRevYoy}%`}`);
-  parts.push(`\u51C0\u5229 ${last.sinNpYoy === null ? "\u2014" : `${last.sinNpYoy}%`}`);
-  parts.push(`\u6BDB\u5229\u7387 ${last.gm === null ? "\u2014" : `${round2(last.gm, 1)}%`}`);
-  parts.push(`\u73B0\u91D1\u542B\u91CF ${last.ocfNp === null ? "\u2014" : last.ocfNp}`);
-  const reason = `${last.period}\uFF5C\u5355\u5B63 ${parts.join("\u3001")} \xB7 \u5411\u597D ${good} / \u653E\u7F13 ${slow} / \u8F6C\u5F31 ${weak}`;
-  if (weak >= 4) return { code: "S5", label: "\u5168\u9762\u627F\u538B", hint: "\u56DB\u9879\u4FE1\u53F7\u5168\u90E8\u8F6C\u5F31\uFF0C\u7ECF\u8425\u4E0E\u76C8\u5229\u540C\u6B65\u8D70\u5F31", reason };
-  if (weak >= 2 && good <= 1) return { code: "S4", label: "\u627F\u538B", hint: "\u8F6C\u5F31\u9879\u5360\u591A\u6570\uFF0C\u9700\u5173\u6CE8\u76C8\u5229\u8D28\u91CF", reason };
-  if (good === 4) return { code: "S1", label: "\u5168\u9762\u5411\u597D", hint: "\u56DB\u9879\u4FE1\u53F7\u5168\u90E8\u5411\u597D", reason };
-  if (good === 3) return { code: "S2", label: "\u591A\u6570\u5411\u597D", hint: "\u591A\u6570\u4FE1\u53F7\u5411\u597D\uFF0C\u4E2A\u522B\u9879\u8D70\u5F31", reason };
-  return { code: "S3", label: "\u597D\u574F\u53C2\u534A", hint: "\u4FE1\u53F7\u65B9\u5411\u4E0D\u4E00\u81F4\uFF0C\u4E0D\u505A\u5355\u8FB9\u5224\u65AD", reason };
+function strengthFallback() {
+  return { code: "S0", label: strengthLabel("S0"), hint: strengthHint("S0"), reason: "\u8D22\u52A1\u63A5\u53E3\u672A\u8FD4\u56DE\u53EF\u89E3\u6790\u7684\u62A5\u544A\u671F" };
 }
 function metricsOf(input) {
   const fin = input.fin;
@@ -1683,11 +3728,11 @@ function metricsOf(input) {
   const price = input.price;
   const ratio = (numerator, denominator, scale = 1) => {
     if (numerator === null || denominator === null || denominator === 0) return null;
-    return round2(numerator / denominator * scale, 2);
+    return round4(numerator / denominator * scale, 2);
   };
   const change = (value, base) => {
     if (value === null || base === null || base <= 0) return null;
-    return round2(value / base * 100 - 100, 2);
+    return round4(value / base * 100 - 100, 2);
   };
   let negStreak = null;
   if (last) {
@@ -1698,16 +3743,16 @@ function metricsOf(input) {
       else break;
     }
   }
-  const gmChg4 = last?.gm !== null && last?.gm !== void 0 && fin.at(-5)?.gm !== null && fin.at(-5)?.gm !== void 0 ? round2(last.gm - fin.at(-5).gm, 2) : null;
+  const gmChg4 = last?.gm !== null && last?.gm !== void 0 && fin.at(-5)?.gm !== null && fin.at(-5)?.gm !== void 0 ? round4(last.gm - fin.at(-5).gm, 2) : null;
   const cashSeries = fin.slice(-4).map((row) => row.cashToRev).filter((value) => value !== null);
-  const cashAvg4 = cashSeries.length === 0 ? null : round2(cashSeries.reduce((sum, value) => sum + value, 0) / cashSeries.length, 2);
+  const cashAvg4 = cashSeries.length === 0 ? null : round4(cashSeries.reduce((sum, value) => sum + value, 0) / cashSeries.length, 2);
   const cashLast = last?.cashToRev ?? null;
-  const invChg4 = last?.invDays !== null && last?.invDays !== void 0 && fin.at(-5)?.invDays !== null && fin.at(-5)?.invDays !== void 0 && fin.at(-5).invDays > 0 ? round2(last.invDays / fin.at(-5).invDays * 100 - 100, 1) : null;
+  const invChg4 = last?.invDays !== null && last?.invDays !== void 0 && fin.at(-5)?.invDays !== null && fin.at(-5)?.invDays !== void 0 && fin.at(-5).invDays > 0 ? round4(last.invDays / fin.at(-5).invDays * 100 - 100, 1) : null;
   const window60 = closes.slice(-60);
   const ma = (days) => {
     if (closes.length < days) return null;
     const slice = closes.slice(-days);
-    return round2(slice.reduce((sum, value) => sum + value, 0) / slice.length, 2);
+    return round4(slice.reduce((sum, value) => sum + value, 0) / slice.length, 2);
   };
   const ret = (days) => {
     if (closes.length <= days) return null;
@@ -1721,13 +3766,13 @@ function metricsOf(input) {
   const peak = closes.length > 0 ? Math.max(...closes) : null;
   const ma20 = ma(20);
   const ma60 = ma(60);
-  const mainRatio = input.flow?.main !== null && input.flow?.main !== void 0 && input.amount !== null ? round2(input.flow.main / (input.amount * 100), 2) : null;
-  const main5Mv = input.flow?.main5 !== null && input.flow?.main5 !== void 0 && input.mv !== null ? round2(input.flow.main5 / (input.mv * 100), 3) : null;
+  const mainRatio = input.flow?.main !== null && input.flow?.main !== void 0 && input.amount !== null ? round4(input.flow.main / (input.amount * 100), 2) : null;
+  const main5Mv = input.flow?.main5 !== null && input.flow?.main5 !== void 0 && input.mv !== null ? round4(input.flow.main5 / (input.mv * 100), 3) : null;
   return {
     sinRevYoy: last?.sinRevYoy ?? null,
     sinNpYoy: last?.sinNpYoy ?? null,
     negStreak,
-    revNpGap: last?.sinRevYoy !== null && last?.sinRevYoy !== void 0 && last?.sinNpYoy !== null && last?.sinNpYoy !== void 0 ? round2(last.sinRevYoy - last.sinNpYoy, 1) : null,
+    revNpGap: last?.sinRevYoy !== null && last?.sinRevYoy !== void 0 && last?.sinNpYoy !== null && last?.sinNpYoy !== void 0 ? round4(last.sinRevYoy - last.sinNpYoy, 1) : null,
     gm: last?.gm ?? null,
     gmChg4,
     ocfNp: last?.ocfNp ?? null,
@@ -1740,14 +3785,14 @@ function metricsOf(input) {
     main5Mv,
     ret5: ret(5),
     ret20: ret(20),
-    ma60Gap: price !== null && ma60 !== null ? round2((price / ma60 - 1) * 100, 2) : null,
-    hi60Gap: price !== null && window60.length > 0 ? round2((price / Math.max(...window60) - 1) * 100, 2) : null,
-    lo60Gap: price !== null && window60.length > 0 ? round2((price / Math.min(...window60) - 1) * 100, 2) : null,
-    ddHigh: price !== null && peak !== null && peak > 0 ? round2((price / peak - 1) * 100, 2) : null,
+    ma60Gap: price !== null && ma60 !== null ? round4((price / ma60 - 1) * 100, 2) : null,
+    hi60Gap: price !== null && window60.length > 0 ? round4((price / Math.max(...window60) - 1) * 100, 2) : null,
+    lo60Gap: price !== null && window60.length > 0 ? round4((price / Math.min(...window60) - 1) * 100, 2) : null,
+    ddHigh: price !== null && peak !== null && peak > 0 ? round4((price / peak - 1) * 100, 2) : null,
     downStreak,
     pe: input.pe,
     pb: input.pb,
-    ma20Gap: price !== null && ma20 !== null ? round2((price / ma20 - 1) * 100, 2) : null,
+    ma20Gap: price !== null && ma20 !== null ? round4((price / ma20 - 1) * 100, 2) : null,
     ret1y: closes.length > 0 && price !== null ? change(closes[closes.length - 1], closes[0]) : null,
     mv: input.mv
   };
@@ -1772,8 +3817,12 @@ async function callOne(ctx, config, tail, tool, args, signal) {
     });
     const first = batch.results[0];
     if (!first) return { ok: false, reason: "\u8C03\u7528\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C" };
-    if (first.result.isError) return { ok: false, reason: brief(first.result.value) ?? "\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF" };
-    return { ok: true, value: first.result.value };
+    if (first.result.isError) {
+      const detail = brief(first.result.value) ?? brief(first.result.content);
+      console.warn(`${TAG2} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
+      return { ok: false, reason: detail ? `${tool}\uFF1A${detail}` : `${tool}\uFF1A\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF` };
+    }
+    return { ok: true, value: first.result.value ?? first.result.content };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
@@ -1783,7 +3832,18 @@ function brief(value) {
   if (typeof value === "object" && value !== null) {
     const record = value;
     const text2 = record.message ?? record.error ?? record.msg;
-    if (typeof text2 === "string") return text2.slice(0, 120);
+    if (typeof text2 === "string" && text2.trim() !== "") return text2.slice(0, 120);
+    if (Array.isArray(record.content)) {
+      for (const block of record.content) {
+        const t = block?.text;
+        if (typeof t === "string" && t.trim() !== "") return t.trim().slice(0, 120);
+      }
+    }
+    try {
+      const json3 = JSON.stringify(value);
+      if (typeof json3 === "string" && json3 !== "{}" && json3 !== "null") return json3.slice(0, 120);
+    } catch {
+    }
   }
   return null;
 }
@@ -1883,15 +3943,33 @@ async function buildSnapshot(ctx, config, options) {
   const morningResult = await callOne(ctx, config, "news", "get_market_research", { queryName: "\u6668\u4F1A" }, options.signal);
   done += 1;
   report("\u6C47\u603B\u5238\u5546\u6668\u4F1A", expected);
-  const morning = morningResult.ok ? rows(morningResult.value).slice(0, 12).map((item) => ({
-    date: dateText(item.infoPubDate),
-    media: String(item.media ?? ""),
-    title: String(item.title ?? "\u6668\u4F1A\u7EAA\u8981"),
-    content: String(item.content ?? "").replace(/\s+/g, " ").trim().slice(0, 260),
-    url: String(item.h5JumpUrl ?? "")
-  })).filter((item) => item.title !== "") : [];
+  const morning = morningResult.ok ? rows(morningResult.value).slice(0, 20).map((item) => {
+    const content = String(item.content ?? "").replace(/[\u3000\xa0]/g, " ").trim();
+    return {
+      date: dateText(item.infoPubDate),
+      time: timeText(item.infoPubDate),
+      media: String(item.media ?? ""),
+      title: String(item.title ?? "\u6668\u4F1A\u7EAA\u8981"),
+      // 汇总块的盘面/宏观/行业主线都要从正文里抽，截太短会抽不出句子；
+      // 1600 字符覆盖实测最短纪要，超长部分对抽取无增量。
+      content: content.slice(0, 1600),
+      chars: content.length,
+      url: String(item.h5JumpUrl ?? item.jumpUrl ?? "")
+    };
+  }).filter((item) => item.title !== "" && item.date !== "") : [];
   if (!morningResult.ok) errors.push(`\u6668\u4F1A\uFF1A${morningResult.reason}`);
+  const prev = readSnapshot();
+  const prevMap = /* @__PURE__ */ new Map();
+  if (prev && prev.generatedAt) {
+    const asof = prev.generatedAt.slice(5, 10);
+    for (const s of prev.stocks) {
+      prevMap.set(s.code, { label: s.strength.label, yoy: s.metrics.sinRevYoy ?? null, asof });
+    }
+  }
   const stocks = raws.map(toStockRow);
+  for (const stock of stocks) {
+    stock.same = changeText(prevMap.get(stock.code), stock.strength.label, stock.metrics.sinRevYoy ?? null);
+  }
   const hits = stocks.reduce((sum, stock) => sum + stock.cards.length, 0);
   const coreHits = stocks.reduce((sum, stock) => sum + stock.cards.filter((card) => card.core).length, 0);
   const covered = stocks.filter((stock) => stock.status === "full").length;
@@ -1901,8 +3979,40 @@ async function buildSnapshot(ctx, config, options) {
   const tradeDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const weekday = now.getDay();
   const intraday = weekday >= 1 && weekday <= 5 && now.getHours() < 15;
+  const morningBrief = buildMorningBrief(
+    morning.map((item) => ({ date: item.date, time: item.time, media: item.media, title: item.title, content: item.content, chars: item.chars, url: item.url })),
+    stocks.map((stock) => stock.name),
+    tradeDate,
+    now.toISOString().slice(0, 16).replace("T", " ")
+  );
+  if (morningBrief) {
+    try {
+      const outcome = await llmPolish(ctx, morningBrief);
+      morningBrief.polish = outcome.result;
+      morningBrief.polishReason = outcome.reason;
+    } catch (error) {
+      console.error(TAG2, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+      morningBrief.polish = null;
+      morningBrief.polishReason = `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F`;
+    }
+  }
+  const portfolio = buildPortfolio(
+    stocks.filter((stock) => stock.status === "full").map((stock) => ({
+      code: stock.code,
+      name: stock.name,
+      industry: stock.industry,
+      price: stock.price,
+      pe: stock.pe,
+      mv: stock.mv,
+      ret1y: stock.ret1y,
+      bars: stock.bars
+    })),
+    stocks.length,
+    stocks.filter((stock) => stock.status !== "full").map((stock) => ({ name: stock.name, market: stock.marketLabel, status: stock.status === "quote" ? "\u4EC5\u884C\u60C5\u8986\u76D6" : "\u65E0\u6570\u636E" })),
+    tradeDate
+  );
   const snapshot = {
-    version: 1,
+    version: 2,
     generatedAt: now.toISOString(),
     tradeDate,
     session: intraday ? "intraday" : "close",
@@ -1922,6 +4032,8 @@ async function buildSnapshot(ctx, config, options) {
     },
     stocks,
     morning,
+    morningBrief,
+    portfolio,
     errors: [...errors, ...raws.flatMap((raw) => raw.errors.map((message) => `${raw.code} ${message}`))].slice(0, 20)
   };
   if (truncated) {
@@ -1938,9 +4050,9 @@ function toStockRow(raw) {
   const marketLabel = MARKET_LABEL[raw.market] ?? (raw.market === "" ? "\u672A\u77E5" : `\u5E02\u573A ${raw.market}`);
   const rawPrice = num2(realtime.currentPrice) ?? num2(detail.currentPrice);
   const zeroQuote = rawPrice !== null && rawPrice <= 0;
-  const price = rawPrice !== null && rawPrice > 0 ? round2(rawPrice, 2) : null;
-  const pct = price === null ? null : round2((num2(realtime.changePriceRate) ?? 0) * 100, 2);
-  const amount = round2((num2(realtime.totalAmount) ?? 0) / 1e8, 2);
+  const price = rawPrice !== null && rawPrice > 0 ? round4(rawPrice, 2) : null;
+  const pct = price === null ? null : round4((num2(realtime.changePriceRate) ?? 0) * 100, 2);
+  const amount = round4((num2(realtime.totalAmount) ?? 0) / 1e8, 2);
   const fin = buildFin(raw.indicators);
   const hasFin = fin.length > 0;
   const hasQuote = price !== null;
@@ -1961,7 +4073,7 @@ function toStockRow(raw) {
     const date = dateText(item.tradingDate);
     const close = num2(item.closePrice);
     if (date === "" || close === null) continue;
-    const rounded = round2(close, 2);
+    const rounded = round4(close, 2);
     if (rounded > 0) bars.push({ date, close: rounded });
   }
   bars.sort((a, b) => a.date.localeCompare(b.date));
@@ -1988,16 +4100,16 @@ function toStockRow(raw) {
     }
     const mean = returns.reduce((sum, value) => sum + value, 0) / returns.length;
     const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
-    ret1y = round2((lastClose / first - 1) * 100, 1);
-    mdd1y = round2(drawdown * 100, 1);
-    vol1y = round2(Math.sqrt(variance) * Math.sqrt(250) * 100, 1);
+    ret1y = round4((lastClose / first - 1) * 100, 1);
+    mdd1y = round4(drawdown * 100, 1);
+    vol1y = round4(Math.sqrt(variance) * Math.sqrt(250) * 100, 1);
     high1y = Math.max(...closes);
     low1y = Math.min(...closes);
   }
   const ma = (days) => {
     if (closes.length < days) return null;
     const window = closes.slice(-days);
-    return round2(window.reduce((sum, value) => sum + value, 0) / window.length, 2);
+    return round4(window.reduce((sum, value) => sum + value, 0) / window.length, 2);
   };
   const flowRaw = raw.flow;
   const group = (key) => {
@@ -2008,10 +4120,11 @@ function toStockRow(raw) {
   };
   const flow = Object.keys(flowRaw).length === 0 ? null : {
     date: String(flowRaw.date ?? ""),
-    main: round2((group("super_grp") + group("large_grp")) / 1e4, 0),
-    super: round2(group("super_grp") / 1e4, 0),
-    large: round2(group("large_grp") / 1e4, 0),
-    main5: round2((group("super5_grp") + group("large5_grp")) / 1e4, 0)
+    main: round4((group("super_grp") + group("large_grp")) / 1e4, 0),
+    super: round4(group("super_grp") / 1e4, 0),
+    large: round4(group("large_grp") / 1e4, 0),
+    main5: round4((group("super5_grp") + group("large5_grp")) / 1e4, 0),
+    super5: round4(group("super5_grp") / 1e4, 0)
   };
   const events = [];
   for (const item of raw.research) {
@@ -2041,8 +4154,35 @@ function toStockRow(raw) {
   events.sort((a, b) => b.date.localeCompare(a.date));
   const pe = num2(detail.pe);
   const pb = num2(detail.pb);
-  const mv = round2((num2(detail.totalMV) ?? 0) / 1e4, 0) || null;
+  const mv = round4((num2(detail.totalMV) ?? 0) / 1e4, 0) || null;
   const metrics = metricsOf({ fin, closes, price, pe, pb, amount: amount > 0 ? amount : null, mv, flow });
+  const auditResult = audit(raw.indicators, raw.cashflow);
+  const health = auditResult.checks;
+  const barsOut = bars.slice(-TREND_POINTS).map((bar) => ({ d: bar.date, c: bar.close }));
+  const reportInput = {
+    fin,
+    price,
+    pe,
+    pb,
+    mv,
+    ret1y,
+    mdd1y,
+    vol1y,
+    high1y,
+    low1y,
+    win,
+    flow,
+    blocks: raw.blocks.map((item) => Array.isArray(item) ? String(item[1] ?? "") : "").filter((item) => item !== "").slice(0, 8),
+    events,
+    closes,
+    health,
+    audit: auditResult,
+    tradeDate: ""
+  };
+  const report = hasFin ? buildReport(reportInput) : null;
+  const strength = report ? { code: report.strength, label: strengthLabel(report.strength), hint: strengthHint(report.strength), reason: report.strengthReason } : strengthFallback();
+  const enrich = enrichTexts(fin);
+  const card = buildCardTexts(reportInput, report);
   const row = {
     code: raw.code,
     name: raw.name,
@@ -2064,9 +4204,9 @@ function toStockRow(raw) {
     note,
     quoteState: zeroQuote ? "zero" : price !== null ? "ok" : "empty",
     flow,
-    blocks: raw.blocks.map((item) => Array.isArray(item) ? String(item[1] ?? "") : "").filter((item) => item !== "").slice(0, 8),
+    blocks: reportInput.blocks,
     fin: fin.slice(-8),
-    trend: closes.slice(-TREND_POINTS),
+    bars: barsOut,
     win,
     ret1y,
     mdd1y,
@@ -2077,11 +4217,34 @@ function toStockRow(raw) {
     ma5: ma(5),
     ma60: ma(60),
     metrics,
-    strength: strengthOf(fin),
+    strength,
     events: events.slice(0, 6),
-    cards: evaluate(metrics)
+    cards: evaluate(metrics),
+    health,
+    brief: enrich?.brief ?? "\u6570\u636E\u4E0D\u8DB3\uFF0C\u6682\u65E0\u4E00\u53E5\u8BDD\u7ED3\u8BBA",
+    impactText: enrich?.impactText ?? "",
+    streak: enrich?.streak ?? 0,
+    gmDelta: enrich?.gmDelta ?? null,
+    report,
+    trendState: shortTrend(reportInput),
+    same: "\u9996\u6B21\u5EFA\u6863",
+    card,
+    watchShort: card.watchShort
   };
   return row;
+}
+function changeText(old, curLabel, curYoy) {
+  if (!old) return "\u9996\u6B21\u5EFA\u6863";
+  const base = old.asof || "\u4E0A\u6B21";
+  if (old.label !== curLabel) {
+    return `\u5BF9\u6BD4 ${base}\uFF1A\u7ECF\u8425\u72B6\u6001 ${old.label} \u2192 ${curLabel}`;
+  }
+  const oldYoy = old.yoy ?? 0;
+  const nowYoy = curYoy ?? 0;
+  if (Math.abs(oldYoy - nowYoy) > 1) {
+    return `\u5BF9\u6BD4 ${base}\uFF1A\u5355\u5B63\u8425\u6536\u540C\u6BD4 ${old.yoy === null ? "\u2014" : `${old.yoy}%`} \u2192 ${curYoy === null ? "\u2014" : `${curYoy}%`}`;
+  }
+  return `\u5BF9\u6BD4 ${base} \u65E0\u5B9E\u8D28\u53D8\u5316`;
 }
 function dataDir() {
   const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
@@ -2092,7 +4255,7 @@ function readSnapshot() {
   try {
     const text2 = readFileSync(join(dataDir(), SNAPSHOT_FILE), "utf8");
     const value = JSON.parse(text2);
-    return value.version === 1 && Array.isArray(value.stocks) ? value : null;
+    return value.version === 2 && Array.isArray(value.stocks) ? value : null;
   } catch {
     return null;
   }
@@ -2106,7 +4269,7 @@ function writeSnapshot(snapshot) {
     writeFileSync(temp, JSON.stringify(snapshot), { mode: 384 });
     renameSync(temp, target);
   } catch (error) {
-    console.warn(`${TAG} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`${TAG2} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
     try {
       unlinkSync(join(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
     } catch {
@@ -2125,6 +4288,9 @@ var progress = {
 var running = null;
 function buildProgress() {
   return progress;
+}
+function isBuilding() {
+  return running !== null;
 }
 function startBuild(ctx, config) {
   if (running) return progress;
@@ -2147,11 +4313,11 @@ function startBuild(ctx, config) {
         finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         error: null
       };
-      console.info(`${TAG} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
+      console.info(`${TAG2} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       progress = { ...progress, state: "error", stage: "\u751F\u6210\u5931\u8D25", finishedAt: (/* @__PURE__ */ new Date()).toISOString(), error: message };
-      console.warn(`${TAG} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
+      console.warn(`${TAG2} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
     } finally {
       running = null;
     }
@@ -2163,14 +4329,15 @@ function startBuild(ctx, config) {
 var STATUS_PATH = "/api/dsh-research-workbench/status";
 var SNAPSHOT_PATH = "/api/dsh-research-workbench/snapshot";
 var BUILD_PATH = "/api/dsh-research-workbench/build";
-var TAG2 = "[research-workbench]";
+var RECONNECT_PATH = "/api/dsh-research-workbench/reconnect";
+var TAG3 = "[research-workbench]";
 var NO_STORE = { "cache-control": "no-store" };
-function mountPanel(ctx, config, mount) {
+function mountPanel(ctx, config, mount, healer, scheduler) {
   ctx.inject(["connection"], (inner) => {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG2} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+      console.warn(`${TAG3} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
       return;
     }
     const routes = [
@@ -2180,7 +4347,12 @@ function mountPanel(ctx, config, mount) {
         requestBody: "buffered",
         fetch: async () => {
           try {
-            const value = await collectStatus(inner, config, mount);
+            const value = await collectStatus(inner, config, mount, scheduler);
+            try {
+              healer.tick();
+            } catch (error) {
+              console.warn(`${TAG3} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+            }
             return Response.json({ ok: true, value }, { headers: NO_STORE });
           } catch (error) {
             return fail(error);
@@ -2213,13 +4385,41 @@ function mountPanel(ctx, config, mount) {
             return fail(error);
           }
         }
+      },
+      {
+        // 手动重连：mcp-client 放弃重试之后（reason='gave-up'），只有 restart 能救。
+        // 串行重启未连接的网关，已连接的不动，几秒内页面就能看到它们逐个变绿。
+        path: RECONNECT_PATH,
+        methods: ["POST"],
+        requestBody: "buffered",
+        fetch: async (request) => {
+          try {
+            const body = await readJson(request);
+            const only = typeof body.name === "string" && body.name !== "" ? body.name : void 0;
+            const outcome = only === void 0 ? await healer.reconnect() : await healer.reconnectOne(only);
+            console.info(`${TAG3} \u624B\u52A8\u91CD\u8FDE\uFF1A${outcome.restarted.join("\u3001") || "\u65E0\u9700\u91CD\u8FDE"}`);
+            return Response.json({ ok: true, value: outcome }, { headers: NO_STORE });
+          } catch (error) {
+            return fail(error);
+          }
+        }
       }
     ];
     for (const route of routes) {
       inner.effect(() => register(route), `research-workbench: panel route ${route.path}`);
     }
-    console.info(`${TAG2} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}`);
+    console.info(`${TAG3} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}\u3001POST ${RECONNECT_PATH}`);
   });
+}
+async function readJson(request) {
+  try {
+    const text2 = await request.text();
+    if (text2.trim() === "") return {};
+    const parsed = JSON.parse(text2);
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 function fail(error) {
   const message = error instanceof Error ? error.message : String(error);
@@ -2228,7 +4428,7 @@ function fail(error) {
 
 // src/settings.ts
 var KEY_PATH = "/api/dsh-research-workbench/key";
-var TAG3 = "[research-workbench]";
+var TAG4 = "[research-workbench]";
 var MIN_KEY_LENGTH = 8;
 var MAX_KEY_LENGTH = 512;
 var EXPECTED_PREFIX = "CXZQ_";
@@ -2237,7 +4437,7 @@ function mountKeyRoute(ctx, config) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG3} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
+      console.warn(`${TAG4} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
       return;
     }
     inner.effect(
@@ -2250,7 +4450,7 @@ function mountKeyRoute(ctx, config) {
       }),
       "research-workbench: panel key route"
     );
-    console.info(`${TAG3} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
+    console.info(`${TAG4} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
   });
 }
 async function handleKey(request, ctx, config) {
@@ -2294,7 +4494,7 @@ async function handleKey(request, ctx, config) {
     warnings.push(`\u8FD9\u4E2A key \u4E0D\u4EE5 ${EXPECTED_PREFIX} \u5F00\u5934\uFF0C\u82E5\u7F51\u5173\u62A5 401 \u8BF7\u786E\u8BA4\u662F\u4E0D\u662F cxzq \u7684 key\u3002`);
   }
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG3} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG4} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: {
@@ -2317,7 +4517,7 @@ async function clearKey(ctx, config, credentials) {
   }
   const warnings = ["\u5DF2\u6E05\u9664\u51ED\u8BC1\u5E93\u91CC\u7684 key\u3002\u5982\u679C shell \u73AF\u5883\u53D8\u91CF\u6216 ~/.dsh/.env \u91CC\u8FD8\u6709\u540C\u540D key\uFF0C\u5B83\u4F1A\u7EE7\u7EED\u751F\u6548\u3002"];
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG3} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG4} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: { ref: config.apiKeyRef, saved: false, cleared: true, restart, warnings }
@@ -2334,10 +4534,10 @@ function scheduleRestart(ctx, config, warnings) {
       try {
         await manager.restart?.(server.name);
       } catch (error) {
-        console.warn(`${TAG3} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
+        console.warn(`${TAG4} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
       }
     }
-    console.info(`${TAG3} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
+    console.info(`${TAG4} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
   })();
   return "scheduled";
 }
@@ -2351,37 +4551,405 @@ function messageOf3(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+// src/heal.ts
+var STUCK_MS = 2e4;
+var THROTTLE_MS = 3e4;
+var MAX_ROUNDS = 3;
+var RESET_MS = 5 * 6e4;
+var WATCH_MS = 2e4;
+function isUp(status) {
+  return status?.state === "ready" || status?.state === "connected";
+}
+function isHopeless(status) {
+  return status?.state === "waiting-credentials" || status?.state === "waiting-credential" || status?.state === "disabled";
+}
+var TAG5 = "[research-workbench]";
+function createHealer(ctx, config, options = {}) {
+  const stuckMs = options.stuckMs ?? STUCK_MS;
+  const throttleMs = options.throttleMs ?? THROTTLE_MS;
+  const maxRounds = options.maxRounds ?? MAX_ROUNDS;
+  const resetMs = options.resetMs ?? RESET_MS;
+  const watchMs = options.watchMs ?? WATCH_MS;
+  const since = /* @__PURE__ */ new Map();
+  let lastRound = 0;
+  let rounds = 0;
+  let busy = false;
+  let active = true;
+  let timer;
+  const manager = () => ctx.get("mcpManager");
+  const statusOf = (name2) => readStatus(ctx, name2);
+  async function restartNames(names) {
+    const target = manager();
+    if (!target || typeof target.restart !== "function") {
+      return { restarted: [], skipped: [], unavailable: true };
+    }
+    const restarted = [];
+    const skipped = [];
+    for (const name2 of names) {
+      try {
+        await target.restart(name2);
+        restarted.push(name2);
+        since.set(name2, Date.now());
+      } catch (error) {
+        skipped.push(name2);
+        console.warn(`${TAG5} \u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return { restarted, skipped, unavailable: false };
+  }
+  function pick() {
+    const now = Date.now();
+    const broken = [];
+    for (const server of config.servers) {
+      const status = statusOf(server.name);
+      if (isUp(status) || isHopeless(status)) {
+        since.delete(server.name);
+        continue;
+      }
+      const startedAt = since.get(server.name);
+      if (startedAt === void 0) {
+        since.set(server.name, now);
+        continue;
+      }
+      if (status?.state === "failed" || now - startedAt >= stuckMs) broken.push(server.name);
+    }
+    return broken;
+  }
+  function tick() {
+    if (!active || busy) return;
+    const target = manager();
+    if (!target) return;
+    const broken = pick();
+    if (config.servers.some((server) => isUp(statusOf(server.name)))) rounds = 0;
+    if (rounds >= maxRounds && Date.now() - lastRound >= resetMs) {
+      rounds = 0;
+      console.info(`${TAG5} \u81EA\u6108\u914D\u989D\u5DF2\u6062\u590D\uFF08\u8DDD\u4E0A\u8F6E ${Math.round((Date.now() - lastRound) / 6e4)} \u5206\u949F\uFF09`);
+    }
+    if (broken.length === 0 || rounds >= maxRounds) return;
+    if (Date.now() - lastRound < throttleMs) return;
+    rounds += 1;
+    lastRound = Date.now();
+    busy = true;
+    console.info(`${TAG5} \u81EA\u6108\uFF1A\u91CD\u542F ${broken.join("\u3001")}\uFF08\u7B2C ${rounds}/${maxRounds} \u8F6E\uFF09`);
+    void restartNames(broken).finally(() => {
+      busy = false;
+    });
+  }
+  async function reconnect() {
+    const names = config.servers.filter((server) => !isUp(statusOf(server.name)) && !isHopeless(statusOf(server.name))).map((server) => server.name);
+    if (names.length === 0) return { restarted: [], skipped: [], unavailable: false };
+    rounds = 0;
+    lastRound = Date.now();
+    const outcome = await restartNames(names);
+    if (!outcome.unavailable) rounds = 1;
+    return outcome;
+  }
+  async function reconnectOne(name2) {
+    const status = statusOf(name2);
+    if (isUp(status) || isHopeless(status)) {
+      return { restarted: [], skipped: [name2], unavailable: false };
+    }
+    rounds = 0;
+    lastRound = Date.now();
+    const outcome = await restartNames([name2]);
+    if (!outcome.unavailable) rounds = 1;
+    return outcome;
+  }
+  if (typeof setInterval === "function") {
+    timer = setInterval(() => {
+      try {
+        tick();
+      } catch (error) {
+        console.warn(`${TAG5} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+      }
+    }, watchMs);
+    timer.unref?.();
+  }
+  return {
+    get active() {
+      return active;
+    },
+    reconnect,
+    reconnectOne,
+    tick,
+    stop() {
+      active = false;
+      if (timer !== void 0) clearInterval(timer);
+      timer = void 0;
+    }
+  };
+}
+
+// src/scheduler.ts
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join2 } from "node:path";
+var TAG6 = "[research-workbench]";
+var WATCH_MS2 = 6e4;
+var SCHEDULE_FILE = "schedule.json";
+function isWorkday(date) {
+  const day = date.getDay();
+  return day >= 1 && day <= 5;
+}
+function dateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+function slotMinutes(hm) {
+  const [h, m] = hm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+function pickDueSlots(times, now, doneToday) {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return times.filter((t) => slotMinutes(t) <= nowMin && !doneToday.has(t));
+}
+function nextRunAt(times, weekdaysOnly, now) {
+  if (times.length === 0) return null;
+  for (let day = 0; day <= 7; day++) {
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day);
+    if (weekdaysOnly && !isWorkday(base)) continue;
+    for (const t of times) {
+      const at = new Date(
+        base.getFullYear(),
+        base.getMonth(),
+        base.getDate(),
+        Math.floor(slotMinutes(t) / 60),
+        slotMinutes(t) % 60,
+        0,
+        0
+      );
+      if (at.getTime() > now.getTime()) return at.toISOString();
+    }
+  }
+  return null;
+}
+function readSettingsFile() {
+  try {
+    const text2 = readFileSync2(join2(dataDir(), SCHEDULE_FILE), "utf8");
+    const value = JSON.parse(text2);
+    const normalized = normalizeTimes(value?.times);
+    if (!normalized.ok) return null;
+    return {
+      times: normalized.times,
+      weekdaysOnly: typeof value?.weekdaysOnly === "boolean" ? value.weekdaysOnly : true
+    };
+  } catch {
+    return null;
+  }
+}
+function writeSettingsFile(settings) {
+  try {
+    const dir = dataDir();
+    mkdirSync2(dir, { recursive: true });
+    const target = join2(dir, SCHEDULE_FILE);
+    const temp = `${target}.${process.pid}.tmp`;
+    writeFileSync2(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
+    renameSync2(temp, target);
+  } catch (error) {
+    console.warn(`${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf4(error)}`);
+    try {
+      unlinkSync2(join2(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
+    } catch {
+    }
+  }
+}
+function createScheduler(ctx, config, options = {}) {
+  const watchMs = options.watchMs ?? WATCH_MS2;
+  const persisted = readSettingsFile();
+  let settings = persisted ? { ...persisted, source: "user" } : {
+    times: config.refresh.times,
+    weekdaysOnly: config.refresh.weekdaysOnly,
+    source: config.refresh.provided ? "config" : "default"
+  };
+  let todayKey = dateKey(/* @__PURE__ */ new Date());
+  let doneToday = /* @__PURE__ */ new Set();
+  let lastRunAt = null;
+  let lastRunSlot = null;
+  let lastRunResult = null;
+  let active = true;
+  let timer;
+  function markPassed(now) {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    for (const t of settings.times) {
+      if (slotMinutes(t) <= nowMin) doneToday.add(t);
+    }
+  }
+  markPassed(/* @__PURE__ */ new Date());
+  function state() {
+    return {
+      enabled: settings.times.length > 0,
+      times: [...settings.times],
+      weekdaysOnly: settings.weekdaysOnly,
+      source: settings.source,
+      lastRunAt,
+      lastRunSlot,
+      lastRunResult,
+      nextRunAt: nextRunAt(settings.times, settings.weekdaysOnly, /* @__PURE__ */ new Date())
+    };
+  }
+  function tick() {
+    if (!active) return;
+    const now = /* @__PURE__ */ new Date();
+    const key = dateKey(now);
+    if (key !== todayKey) {
+      todayKey = key;
+      doneToday = /* @__PURE__ */ new Set();
+    }
+    if (settings.times.length === 0) return;
+    if (settings.weekdaysOnly && !isWorkday(now)) return;
+    const due = pickDueSlots(settings.times, now, doneToday);
+    if (due.length === 0) return;
+    for (const slot2 of due) doneToday.add(slot2);
+    const slot = due[due.length - 1] ?? "";
+    if (isBuilding()) {
+      lastRunAt = now.toISOString();
+      lastRunSlot = slot;
+      lastRunResult = "\u8DF3\u8FC7\uFF1A\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D";
+      console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
+      return;
+    }
+    lastRunAt = now.toISOString();
+    lastRunSlot = slot;
+    lastRunResult = "\u5DF2\u89E6\u53D1";
+    console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\uFF08${due.join("\u3001")}\uFF09`);
+    try {
+      startBuild(ctx, config);
+    } catch (error) {
+      lastRunResult = `\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf4(error)}`;
+      console.warn(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf4(error)}`);
+    }
+  }
+  function setSettings(input) {
+    settings = { times: [...input.times], weekdaysOnly: input.weekdaysOnly, source: "user" };
+    writeSettingsFile({ times: input.times, weekdaysOnly: input.weekdaysOnly });
+    markPassed(/* @__PURE__ */ new Date());
+    console.info(
+      `${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u5DF2\u66F4\u65B0\uFF1A${settings.times.length > 0 ? settings.times.join("\u3001") : "\u5DF2\u5173\u95ED"}${settings.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\uFF0C\u7ACB\u5373\u751F\u6548`
+    );
+    return state();
+  }
+  if (typeof setInterval === "function") {
+    timer = setInterval(() => {
+      try {
+        tick();
+      } catch (error) {
+        console.warn(`${TAG6} \u5B9A\u65F6\u5224\u5B9A\u51FA\u9519`, error);
+      }
+    }, watchMs);
+    timer.unref?.();
+  }
+  return {
+    get active() {
+      return active;
+    },
+    state,
+    setSettings,
+    tick,
+    stop() {
+      active = false;
+      if (timer !== void 0) clearInterval(timer);
+      timer = void 0;
+    }
+  };
+}
+var SCHEDULE_PATH = "/api/dsh-research-workbench/schedule";
+function mountScheduleRoute(ctx, scheduler) {
+  ctx.inject(["connection"], (inner) => {
+    const connection = inner.get("connection");
+    const register = connection?.fetch?.register?.bind(connection.fetch);
+    if (typeof register !== "function") {
+      console.warn(`${TAG6} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u6539\u5B9A\u65F6\u65F6\u6BB5\uFF08\u53EF\u7528 cordis.patch.yml \u7684 refresh \u914D\u7F6E\uFF09`);
+      return;
+    }
+    inner.effect(
+      () => register({
+        path: SCHEDULE_PATH,
+        methods: ["POST"],
+        requestBody: "buffered",
+        fetch: (request) => handleSchedule(request, scheduler)
+      }),
+      "research-workbench: schedule route"
+    );
+    console.info(`${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${SCHEDULE_PATH}`);
+  });
+}
+async function handleSchedule(request, scheduler) {
+  if (request.method !== "POST") {
+    return json2({ ok: false, error: "\u53EA\u63A5\u53D7 POST" }, 405, { allow: "POST" });
+  }
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return json2({ ok: false, error: "\u8BF7\u6C42\u4F53\u5FC5\u987B\u662F JSON" }, 400);
+  }
+  const body = typeof payload === "object" && payload !== null ? payload : {};
+  if (body.times === void 0) {
+    return json2({ ok: false, error: '\u8BF7\u6C42\u4F53\u7F3A\u5C11 times \u5B57\u6BB5\uFF08\u6570\u7EC4\uFF0C\u4F8B\u5982 ["09:30", "12:00"]\uFF1B\u4F20 [] \u8868\u793A\u5173\u95ED\u81EA\u52A8\u66F4\u65B0\uFF09' }, 400);
+  }
+  const normalized = normalizeTimes(body.times);
+  if (!normalized.ok) return json2({ ok: false, error: normalized.error }, 400);
+  let weekdaysOnly = scheduler.state().weekdaysOnly;
+  if (body.weekdaysOnly !== void 0) {
+    if (typeof body.weekdaysOnly !== "boolean") {
+      return json2({ ok: false, error: "weekdaysOnly \u5FC5\u987B\u662F\u5E03\u5C14\u503C" }, 400);
+    }
+    weekdaysOnly = body.weekdaysOnly;
+  }
+  const value = scheduler.setSettings({ times: normalized.times, weekdaysOnly });
+  return json2({ ok: true, value });
+}
+function json2(body, status = 200, headers = {}) {
+  return Response.json(body, {
+    status,
+    headers: { "cache-control": "no-store", ...headers }
+  });
+}
+function messageOf4(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // src/index.ts
 var name = "research-workbench";
 var inject = ["tools"];
-var TAG4 = "[research-workbench]";
+var TAG7 = "[research-workbench]";
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
-  console.info(`${TAG4} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
+  console.info(`${TAG7} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
   mountGate(ctx, resolved);
   const state = attach(ctx, resolved, reportMount);
+  const healer = createHealer(ctx, resolved);
+  ctx.effect(() => () => healer.stop(), "research-workbench: healer");
+  const scheduler = createScheduler(ctx, resolved);
+  ctx.effect(() => () => scheduler.stop(), "research-workbench: scheduler");
   if (!resolved.disablePromptSection) mountPrompt(ctx, resolved);
-  registerStatusTool(ctx, resolved, state);
+  registerStatusTool(ctx, resolved, state, scheduler);
   registerAuditTool(ctx, resolved);
-  mountPanel(ctx, resolved, state);
+  mountPanel(ctx, resolved, state, healer, scheduler);
   mountKeyRoute(ctx, resolved);
+  mountScheduleRoute(ctx, scheduler);
   console.info(
-    `${TAG4} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
+    `${TAG7} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
   );
-  console.info(`${TAG4} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
-  console.info(`${TAG4} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
+  console.info(`${TAG7} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
+  const sched = scheduler.state();
+  console.info(
+    `${TAG7} \u5B9A\u65F6\u53D6\u6570\uFF1A${sched.enabled ? `${sched.times.join("\u3001")}${sched.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : ""}` : "\u5DF2\u5173\u95ED"}\uFF0C\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539`
+  );
+  console.info(`${TAG7} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
 }
 function reportMount(state) {
   if (!state.managerAvailable) {
-    console.info(`${TAG4} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
+    console.info(`${TAG7} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
     return;
   }
   const registered = state.outcomes.filter((item) => item.registered);
   const failed = state.outcomes.filter((item) => !item.registered);
   console.info(
-    `${TAG4} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
+    `${TAG7} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
   );
-  for (const item of failed) console.warn(`${TAG4} ${item.message}`);
+  for (const item of failed) console.warn(`${TAG7} ${item.message}`);
 }
 export {
   apply,

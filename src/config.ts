@@ -36,6 +36,40 @@ export const PATH_LABEL: Record<string, string> = {
 
 export const DEFAULT_GUARDED_TOOLS = ['research_publish', 'research_push', 'research_send']
 
+/** 定时自动取数的默认时段（本地时间，24 小时制）。对应盘前 / 午间 / 收盘后三个节点。 */
+export const DEFAULT_REFRESH_TIMES = ['09:30', '12:00', '16:00'] as const
+
+/** HH:MM（24 小时制），小时允许 1 位（'9:30' 会归一成 '09:30'）。 */
+const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/
+
+/**
+ * 归一化时段列表：校验、补零、去重、排序。
+ *
+ * 严格模式：任何一项不合法就整体拒绝并指出哪项错了——配置错了要让人知道错在哪，
+ * 而不是悄悄丢掉一项。空数组合法，表示关闭定时自动取数。
+ */
+export function normalizeTimes(input: unknown): { ok: true; times: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(input)) return { ok: false, error: '时段必须是数组，例如 ["09:30", "12:00"]' }
+  const out: string[] = []
+  const bad: string[] = []
+  for (const raw of input) {
+    if (typeof raw !== 'string') {
+      bad.push(String(raw))
+      continue
+    }
+    const match = TIME_RE.exec(raw.trim())
+    if (!match) {
+      bad.push(raw)
+      continue
+    }
+    out.push(`${String(match[1]).padStart(2, '0')}:${match[2]}`)
+  }
+  if (bad.length > 0) {
+    return { ok: false, error: `时段格式不对：${bad.join('、')}（要 HH:MM，24 小时制）` }
+  }
+  return { ok: true, times: [...new Set(out)].sort() }
+}
+
 export interface Config {
   /** 网关根地址，默认测试环境。 */
   baseUrl?: string
@@ -55,6 +89,11 @@ export interface Config {
   disablePromptSection?: boolean
   /** 关掉对客发布门禁。 */
   disableGuard?: boolean
+  /** 定时自动取数。schedule 为空数组 = 关闭；weekdaysOnly 默认 true（跳过周六日）。 */
+  refresh?: {
+    schedule?: string[]
+    weekdaysOnly?: boolean
+  }
 }
 
 export interface ServerSpec {
@@ -72,6 +111,12 @@ export interface ResolvedConfig {
   guardedTools: string[]
   disablePromptSection: boolean
   disableGuard: boolean
+  /** 定时自动取数。provided = 用户在 config 里显式配过（决定 schedule 来源标注）。 */
+  refresh: {
+    times: string[]
+    weekdaysOnly: boolean
+    provided: boolean
+  }
 }
 
 function text(value: unknown, fallback: string): string {
@@ -110,6 +155,14 @@ export function resolveConfig(config: Config | undefined): ResolvedConfig {
     }
   })
 
+  // 非法时段不抛错，回落默认值——装完必须能启动（与其余配置项同一策略）。
+  const normalizedRefresh = normalizeTimes(config?.refresh?.schedule)
+  const refresh = {
+    times: normalizedRefresh.ok ? normalizedRefresh.times : [...DEFAULT_REFRESH_TIMES],
+    weekdaysOnly: typeof config?.refresh?.weekdaysOnly === 'boolean' ? config.refresh.weekdaysOnly : true,
+    provided: config?.refresh !== undefined,
+  }
+
   return {
     baseUrl,
     apiKeyRef,
@@ -122,5 +175,6 @@ export function resolveConfig(config: Config | undefined): ResolvedConfig {
         : DEFAULT_GUARDED_TOOLS,
     disablePromptSection: config?.disablePromptSection === true,
     disableGuard: config?.disableGuard === true,
+    refresh,
   }
 }

@@ -21,6 +21,8 @@ import { registerStatusTool } from './tools.ts'
 import { registerAuditTool } from './audit-tool.ts'
 import { mountPanel } from './panel.ts'
 import { mountKeyRoute } from './settings.ts'
+import { createHealer } from './heal.ts'
+import { createScheduler, mountScheduleRoute } from './scheduler.ts'
 
 export const name = 'research-workbench'
 
@@ -45,17 +47,30 @@ export function apply(ctx: Context, config: Config = {}): void {
 
   mountGate(ctx, resolved)
   const state = attach(ctx, resolved, reportMount)
+  // 自愈看门狗：mcp-client 的重连预算（10 次 / 约 2.5 分钟）用尽后会永久放弃，
+  // 只有 restart 能救。这里补上「放弃之后还会再试一次」。
+  const healer = createHealer(ctx, resolved)
+  ctx.effect(() => () => healer.stop(), 'research-workbench: healer')
+  // 定时自动取数：客户端开着时按槽位自动跑一轮全量生成（默认工作日 09:30/12:00/16:00）。
+  const scheduler = createScheduler(ctx, resolved)
+  ctx.effect(() => () => scheduler.stop(), 'research-workbench: scheduler')
   if (!resolved.disablePromptSection) mountPrompt(ctx, resolved)
-  registerStatusTool(ctx, resolved, state)
+  registerStatusTool(ctx, resolved, state, scheduler)
   registerAuditTool(ctx, resolved)
-  mountPanel(ctx, resolved, state)
+  mountPanel(ctx, resolved, state, healer, scheduler)
   mountKeyRoute(ctx, resolved)
+  mountScheduleRoute(ctx, scheduler)
 
   console.info(
     `${TAG} 密钥引用 ${resolved.apiKeyRef}（头名 ${resolved.authHeader}`
     + `${resolved.authScheme === '' ? '' : `，前缀 "${resolved.authScheme}"`}）`,
   )
   console.info(`${TAG} 工具：research_status（接入自检）、research_audit（财务数据体检）`)
+  const sched = scheduler.state()
+  console.info(
+    `${TAG} 定时取数：${sched.enabled ? `${sched.times.join('、')}${sched.weekdaysOnly ? '（仅工作日）' : ''}` : '已关闭'}`
+    + '，面板右上「定时更新」可改',
+  )
   console.info(`${TAG} 对着模型说「查一下投研工作台状态」即可自查`)
 }
 
