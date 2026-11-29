@@ -18,6 +18,7 @@ import { mountGate } from './gate.ts'
 import { registerStatusTool } from './tools.ts'
 import { registerAuditTool } from './audit-tool.ts'
 import { mountPanel } from './panel.ts'
+import { mountKeyRoute } from './settings.ts'
 
 export const name = 'research-workbench'
 
@@ -46,6 +47,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   registerStatusTool(ctx, resolved, state)
   registerAuditTool(ctx, resolved)
   mountPanel(ctx, resolved, state)
+  mountKeyRoute(ctx, resolved)
 
   console.info(
     `${TAG} 密钥引用 ${resolved.apiKeyRef}（头名 ${resolved.authHeader}`

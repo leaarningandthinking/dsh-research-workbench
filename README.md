@@ -52,25 +52,33 @@ dsh plugin --profile desktop add https://github.com/leaarningandthinking/dsh-res
 
 ## 绑定 API key（唯一必填的一步）
 
-插件不存密钥，只存**引用名**。DSH 在每次建连时用凭证缝把引用解析成真值，并在诊断信息里涂掉。
+### 方式 ①：在面板里填（推荐，v0.5.0 起）
 
-任选一种：
+装好后左侧导航点「**智投工作台**」，页面顶部就是绑定卡片：粘贴 key → 回车或点「保存并连接」，四个网关会自己重建连接，几秒后整页变成「就绪」。
+
+写入走宿主凭证服务的 `set()`，落在 `~/.dsh/.credentials.yaml`（权限 0600，带文件锁与原子写）。密钥只在这个请求里出现一次，不回显、不进日志、不写进任何配置文件。
+
+### 方式 ②：手工写文件（没有面板时用）
+
+插件不存密钥，只存**引用名**。DSH 在每次建连时用凭证缝把引用解析成真值，并在诊断信息里涂掉。任选一种：
 
 ```bash
-# ① 用户级 .env（桌面端也生效，最省事）
+# 用户级 .env
 mkdir -p ~/.dsh && echo 'CXZQ_API_KEY=CXZQ_你的key' >> ~/.dsh/.env
 
-# ② 终端启动时的环境变量
+# 终端启动时的环境变量
 export CXZQ_API_KEY=CXZQ_你的key
 
-# ③ DSH 凭证库（由 DSH 凭证适配器管理，优先级高于环境变量）
+# DSH 凭证库（优先级最高）
 # ~/.dsh/.credentials.yaml
 #   version: 1
 #   refs:
 #     CXZQ_API_KEY: CXZQ_你的key
 ```
 
-解析顺序（宿主 `dsh-credentials-local` 的实测行为）：`~/.dsh/.credentials.yaml` → 启动它的进程环境 → 当前目录 `.env` → `~/.dsh/.env`。**桌面客户端启动的进程拿不到你终端里的环境变量**，所以客户端里请用 ① 或 ③。文件被监听，改完即时生效，不用重启。
+解析顺序（宿主 `dsh-credentials-local` 的实测行为）：`~/.dsh/.credentials.yaml` → 启动它的进程环境 → 当前目录 `.env` → `~/.dsh/.env`。**桌面客户端启动的进程拿不到你终端里的环境变量**，所以客户端里请用面板或凭证库。`~/.dsh/.credentials.yaml` 被 chokidar 监听，改完即时生效不用重启；`~/.dsh/.env` 不监听，改完要重启 DSH。
+
+> 想换 key 就在面板里点「更换」重新填；清除用 `POST /api/dsh-research-workbench/key` 带 `{"apiKey":""}`，或直接把 `.credentials.yaml` 里那一行删掉。
 
 ## 客户端工作台面板
 
@@ -78,13 +86,16 @@ export CXZQ_API_KEY=CXZQ_你的key
 
 | 区块 | 内容 |
 |---|---|
+| 绑定卡片 | 未绑 key 时是页面第一块：密码输入框 + 「保存并连接」，存完自动重建四个网关连接 |
 | 指标卡 | 网关连接 x/4、已注册工具数、API key 是否绑定、自选股工具数 |
-| 网关卡 | 四个网关各自：用途、连接状态、该命名空间下的工具数 |
+| 网关卡 | 四个网关各自：用途、连接状态、该命名空间下的工具数（左侧色条：绿=已连、橙=未连） |
 | 待办 | 缺什么直接写出来——没绑 key、哪几个网关没连上、连上了但工具没进来 |
 | 工具清单 | 当前 agent 真正能调的全部 MCP 工具名 |
 
 面板数据来自宿主侧只读路由 `GET /api/dsh-research-workbench/status`，与 `research_status`
 工具**共用同一个采集函数**——所以不会出现「面板显示就绪、工具却报未就绪」这种两套口径。
+写 key 走 `POST /api/dsh-research-workbench/key`，落盘到凭证库，随即串行 `restart` 四个网关
+（旧连接不会自己重读凭证，必须重启实例才会用新 key 重连）。
 路由拿不到时面板显示原因并可重试，插件本体（工具与四个 MCP 网关）照常工作。
 
 图标是三根递升的柱子加一条上扬折线（`assets/icon.svg`）；侧边栏里是 16px 单色描边版，

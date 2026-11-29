@@ -36,12 +36,14 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var PANEL_ID = "research-workbench";
 var STATUS_URL = "api/dsh-research-workbench/status";
+var KEY_URL = "api/dsh-research-workbench/key";
 var CSS = `
-.rw-root{height:100%;overflow:auto;padding:28px 32px 48px;color:var(--dsw-alias-label-primary,#1a1a1a);font-family:inherit;box-sizing:border-box}
+.rw-root{height:100%;overflow:auto;padding:26px 30px 48px;color:var(--dsw-alias-label-primary,#1a1a1a);font-family:inherit;box-sizing:border-box}
 .rw-inner{max-width:1120px;margin:0 auto}
-.rw-head{display:flex;align-items:center;gap:12px;margin-bottom:4px}
-.rw-title{font-size:22px;font-weight:600;line-height:1.3;margin:0;display:flex;align-items:center;gap:10px}
-.rw-sub{color:var(--dsw-alias-label-tertiary,#8a8a8a);font-size:13px;margin:0 0 22px}
+.rw-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.rw-brand{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#0B3D91,#1B62D6);box-shadow:0 8px 18px -8px rgba(11,61,145,.55);flex:0 0 auto}
+.rw-title{font-size:21px;font-weight:600;line-height:1.25;margin:0;letter-spacing:-.01em}
+.rw-sub{color:var(--dsw-alias-label-tertiary,#8a8a8a);font-size:12.5px;margin:0 0 20px;line-height:1.6}
 .rw-spacer{flex:1}
 .rw-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l,#e3e3e3);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13px;cursor:pointer}
 .rw-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f2f2f2)}
@@ -51,22 +53,61 @@ var CSS = `
 .rw-badge.warn{color:var(--dsw-alias-state-warn-primary,#a86400);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 12%,transparent)}
 .rw-badge.idle{color:var(--dsw-alias-label-secondary,#6b6b6b);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#6b6b6b) 10%,transparent)}
 .rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* \u2500\u2500 \u7ED1 key \u5361\u7247\uFF1A\u672A\u7ED1\u5B9A\u65F6\u662F\u9875\u9762\u4E0A\u7B2C\u4E00\u5757\u8BE5\u52A8\u7684\u4E1C\u897F \u2500\u2500 */
+.rw-key{position:relative;border-radius:14px;padding:18px 20px 18px 22px;margin-bottom:14px;border:1px solid var(--dsw-alias-border-l,#e6e6e6);background:
+linear-gradient(100deg,color-mix(in srgb,#0B3D91 7%,transparent),transparent 62%),var(--dsw-alias-bg-layer-1,#fff);overflow:hidden}
+.rw-key::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#0B3D91,#3B82F6)}
+.rw-key.done{background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 8%,transparent),transparent 62%),var(--dsw-alias-bg-layer-1,#fff)}
+.rw-key.done::before{background:linear-gradient(180deg,#0A7F4B,#22B573)}
+.rw-key.compact{padding:13px 18px 13px 22px}
+.rw-key-head{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.rw-key-icon{width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:color-mix(in srgb,#0B3D91 11%,transparent);color:#1552C4}
+.rw-key.done .rw-key-icon{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 13%,transparent);color:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-key-title{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.rw-key-desc{font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary,#606060);margin:0 0 14px;max-width:780px}
+.rw-key-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rw-input-wrap{position:relative;flex:1 1 340px;min-width:220px;display:flex;align-items:center}
+.rw-input{width:100%;height:40px;padding:0 42px 0 13px;border-radius:10px;border:1px solid var(--dsw-alias-border-l,#dcdcdc);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13.5px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);outline:none;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
+.rw-input:focus{border-color:#2E7BEA;box-shadow:0 0 0 3px color-mix(in srgb,#2E7BEA 18%,transparent)}
+.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:inherit}
+.rw-eye{position:absolute;right:5px;width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#707070);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rw-eye:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f0f0)}
+.rw-primary{height:40px;padding:0 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#0B3D91,#1B62D6);color:#fff;font-size:13.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;box-shadow:0 6px 14px -8px rgba(11,61,145,.75)}
+.rw-primary:hover{filter:brightness(1.09)}
+.rw-primary[disabled]{opacity:.62;cursor:default;filter:none;box-shadow:none}
+.rw-key-hint{margin-top:11px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.6}
+.rw-key-msg{margin-top:11px;font-size:12.5px;line-height:1.6;display:flex;gap:7px;align-items:flex-start}
+.rw-key-msg.error{color:var(--dsw-alias-state-error-primary,#c0392b)}
+.rw-key-msg.success{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-key-msg.warn{color:var(--dsw-alias-state-warn-primary,#a86400)}
+.rw-key-line{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--dsw-alias-label-secondary,#606060);flex:1 1 auto;flex-wrap:wrap;line-height:1.5}
+.rw-key-line b{color:var(--dsw-alias-label-primary,#1a1a1a);font-weight:600}
+.rw-chip{font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#f2f2f2);color:var(--dsw-alias-label-tertiary,#8a8a8a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace)}
+.rw-link{background:none;border:0;padding:0 2px;color:#1552C4;font-size:13px;cursor:pointer;white-space:nowrap}
+.rw-link:hover{text-decoration:underline}
+.rw-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.42);border-top-color:#fff;animation:rw-rot .7s linear infinite}
+@keyframes rw-rot{to{transform:rotate(360deg)}}
+
+/* \u2500\u2500 \u6307\u6807\u4E0E\u7F51\u5173 \u2500\u2500 */
 .rw-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
-.rw-card{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:16px 18px}
+.rw-card{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:15px 17px}
 .rw-metric-label{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);margin-bottom:8px}
-.rw-metric-value{font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-.01em}
-.rw-metric-note{font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);margin-top:6px}
+.rw-metric-value{font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rw-metric-note{font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);margin-top:6px;line-height:1.5}
 .rw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}
-.rw-server{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-height:150px;box-sizing:border-box}
+.rw-server{position:relative;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:15px 17px 15px 19px;display:flex;flex-direction:column;gap:10px;min-height:146px;box-sizing:border-box;overflow:hidden;transition:border-color .2s}
+.rw-server::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dsw-alias-border-l,#e0e0e0);transition:background .3s}
+.rw-server.is-ok::before{background:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-server.is-bad::before{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 70%,transparent)}
 .rw-server-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rw-server-name{font-size:14px;font-weight:600;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);white-space:nowrap}
-.rw-server-state{font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b)}
-.rw-server-role{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.5}
+.rw-server-role{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.55}
 .rw-server-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);border-top:1px solid var(--dsw-alias-border-l,#efefef);padding-top:10px;margin-top:auto}
 .rw-pill{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-secondary,#6b6b6b)}
 .rw-todo{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:16px 18px;margin-bottom:12px}
 .rw-todo h3{margin:0 0 10px;font-size:13px;font-weight:600}
-.rw-todo ol{margin:0;padding-left:18px;font-size:13px;line-height:1.75;color:var(--dsw-alias-label-secondary,#555)}
+.rw-todo ol{margin:0;padding-left:18px;font-size:13px;line-height:1.8;color:var(--dsw-alias-label-secondary,#555)}
 .rw-empty{color:var(--dsw-alias-state-success-primary,#0a7f4b);font-size:13px}
 .rw-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 .rw-tool{font-size:11.5px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);padding:2px 7px;border-radius:6px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-secondary,#555)}
@@ -109,17 +150,49 @@ function WorkbenchIcon(props) {
     (0, import_react.createElement)("path", { d: "M3 8 6.1 5.7l2.4 1.3L11.9 4" })
   );
 }
-var EMPTY = {
-  phase: "loading",
-  ok: true,
-  value: void 0,
-  error: "",
-  at: 0
-};
+function Glyph({ size = 16, children }) {
+  const parts = Array.isArray(children) ? children : children === void 0 ? [] : [children];
+  return (0, import_react.createElement)(
+    "svg",
+    {
+      width: size,
+      height: size,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.5,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": "true"
+    },
+    ...parts
+  );
+}
+var LockIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("rect", { x: 3.2, y: 7, width: 9.6, height: 6.6, rx: 1.6 }),
+  (0, import_react.createElement)("path", { d: "M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" })
+);
+var CheckIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M3.4 8.4 6.4 11.3 12.6 5" }));
+var EyeIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("path", { d: "M1.6 8s2.4-4.1 6.4-4.1S14.4 8 14.4 8 12 12.1 8 12.1 1.6 8 1.6 8Z" }),
+  (0, import_react.createElement)("circle", { cx: 8, cy: 8, r: 1.7 })
+);
+var EyeOffIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("path", { d: "M2 8s2.4-4.1 6-4.1c1 0 1.9.2 2.7.6" }),
+  (0, import_react.createElement)("path", { d: "M13.4 6.1c.6.9.9 1.9.9 1.9S12 12.1 8 12.1c-1 0-1.9-.2-2.7-.6" }),
+  (0, import_react.createElement)("path", { d: "M3 3l10 10" })
+);
+var EMPTY = { phase: "loading", ok: true, value: void 0, error: "", at: 0 };
 function useStatus() {
   const [state, setState] = (0, import_react.useState)(EMPTY);
-  const load = (0, import_react.useCallback)(async () => {
-    setState((previous) => ({ ...previous, phase: "loading" }));
+  const load = (0, import_react.useCallback)(async (silent = false) => {
+    if (!silent) setState((previous) => ({ ...previous, phase: "loading" }));
     try {
       const url = new URL(STATUS_URL, document.baseURI).href;
       const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
@@ -127,13 +200,203 @@ function useStatus() {
       if (body2?.ok !== true) throw new Error(body2?.error ?? `HTTP ${response.status}`);
       setState({ phase: "ready", ok: true, value: body2.value, error: "", at: Date.now() });
     } catch (error) {
-      setState({ phase: "error", ok: false, value: void 0, error: String(error?.message ?? error), at: Date.now() });
+      setState((previous) => silent && previous.value !== void 0 ? { ...previous, error: String(error?.message ?? error), at: Date.now() } : {
+        phase: "error",
+        ok: false,
+        value: void 0,
+        error: String(error?.message ?? error),
+        at: Date.now()
+      });
     }
   }, []);
   (0, import_react.useEffect)(() => {
     void load();
   }, [load]);
   return { state, reload: load };
+}
+var SOURCE_LABEL = {
+  file: "\u672C\u673A\u51ED\u8BC1\u5E93",
+  env: "\u73AF\u5883\u53D8\u91CF",
+  "user-env": ".env \u6587\u4EF6",
+  "project-env": "\u9879\u76EE .env"
+};
+function sourceLabel(source) {
+  if (typeof source !== "string" || source === "") return "\u672A\u77E5\u6765\u6E90";
+  return SOURCE_LABEL[source] ?? source;
+}
+function KeyCard(props) {
+  const { value, following, onBound } = props;
+  const configured = value?.keyConfigured === true;
+  const writable = value?.keyWritable !== false;
+  const [open, setOpen] = (0, import_react.useState)(configured !== true);
+  const [draft, setDraft] = (0, import_react.useState)("");
+  const [reveal, setReveal] = (0, import_react.useState)(false);
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [message, setMessage] = (0, import_react.useState)("");
+  const [warnings, setWarnings] = (0, import_react.useState)([]);
+  const inputRef = (0, import_react.useRef)(null);
+  (0, import_react.useEffect)(() => {
+    if (!configured) setOpen(true);
+  }, [configured]);
+  (0, import_react.useEffect)(() => {
+    if (open && inputRef.current) inputRef.current.focus();
+  }, [open]);
+  const submit = (0, import_react.useCallback)(async () => {
+    const apiKey = draft.trim();
+    if (apiKey === "") {
+      setPhase("error");
+      setMessage("\u5148\u7C98\u8D34 API key\uFF0C\u6216\u8005\u70B9\u53F3\u4E0A\u89D2\u300C\u5237\u65B0\u300D\u770B\u5F53\u524D\u72B6\u6001\u3002");
+      return;
+    }
+    setPhase("saving");
+    setMessage("");
+    setWarnings([]);
+    try {
+      const response = await fetch(new URL(KEY_URL, document.baseURI).href, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ apiKey })
+      });
+      const body2 = await response.json().catch(() => null);
+      if (body2?.ok !== true) throw new Error(body2?.error ?? `HTTP ${response.status}`);
+      setPhase("saved");
+      setWarnings(Array.isArray(body2.value?.warnings) ? body2.value.warnings : []);
+      setDraft("");
+      setReveal(false);
+      setOpen(false);
+      onBound?.();
+    } catch (error) {
+      setPhase("error");
+      setMessage(String(error?.message ?? error));
+    }
+  }, [draft, onBound]);
+  const onKeyDown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void submit();
+    }
+  };
+  if (configured && !open) {
+    const done = phase === "saved";
+    return (0, import_react.createElement)(
+      "div",
+      { className: `rw-key compact${done || following ? " done" : ""}` },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-key-head", style: { marginBottom: 0 } },
+        (0, import_react.createElement)(
+          "span",
+          { className: "rw-key-icon", style: { width: 24, height: 24, borderRadius: 8 } },
+          (0, import_react.createElement)(CheckIcon, { size: 14 })
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-key-line" },
+          (0, import_react.createElement)("b", null, "API key \u5DF2\u7ED1\u5B9A"),
+          (0, import_react.createElement)("span", { className: "rw-chip" }, value?.keyRef ?? "CXZQ_API_KEY"),
+          (0, import_react.createElement)("span", null, `\u6765\u6E90 ${sourceLabel(value?.keySource)}`),
+          following ? (0, import_react.createElement)(
+            "span",
+            { className: "rw-key-msg success", style: { margin: 0 } },
+            `\u6B63\u5728\u91CD\u5EFA\u7F51\u5173\u8FDE\u63A5 ${value?.connectedCount ?? 0}/${(value?.servers ?? []).length}\u2026`
+          ) : null
+        ),
+        (0, import_react.createElement)("div", { className: "rw-spacer" }),
+        (0, import_react.createElement)("button", { className: "rw-link", onClick: () => {
+          setPhase("idle");
+          setMessage("");
+          setOpen(true);
+        } }, "\u66F4\u6362")
+      ),
+      warnings.length === 0 ? null : (0, import_react.createElement)(
+        "div",
+        { style: { marginTop: 8 } },
+        ...warnings.map((text, index) => (0, import_react.createElement)("div", { className: "rw-key-msg warn", key: String(index) }, text))
+      )
+    );
+  }
+  const saving = phase === "saving";
+  const title = configured ? "\u66F4\u6362 API key" : "\u5148\u7ED1\u5B9A cxzq API key\uFF0C\u56DB\u4E2A\u7F51\u5173\u624D\u4F1A\u8FDE\u4E0A";
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-key" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-key-head" },
+      (0, import_react.createElement)("span", { className: "rw-key-icon" }, (0, import_react.createElement)(LockIcon, { size: 15 })),
+      (0, import_react.createElement)("div", { className: "rw-key-title" }, title),
+      (0, import_react.createElement)("div", { className: "rw-spacer" }),
+      configured ? (0, import_react.createElement)("button", { className: "rw-link", onClick: () => {
+        setOpen(false);
+        setPhase("idle");
+        setMessage("");
+      } }, "\u53D6\u6D88") : null
+    ),
+    (0, import_react.createElement)(
+      "p",
+      { className: "rw-key-desc" },
+      "\u5BC6\u94A5\u53EA\u5199\u8FDB\u672C\u673A\u7684 DSH \u51ED\u8BC1\u5E93\uFF08\u6587\u4EF6\u6743\u9650 0600\uFF09\uFF0C\u4FDD\u5B58\u540E\u5728\u5BBF\u4E3B\u8FDB\u7A0B\u5185\u5C55\u5F00\u7ED9\u56DB\u4E2A\u7F51\u5173\uFF0C\u4E0D\u7ECF\u8FC7\u5BF9\u8BDD\u3001\u4E0D\u8FDB\u65E5\u5FD7\u3001\u4E0D\u968F\u62A5\u544A\u4E0A\u4F20\u3002"
+    ),
+    writable ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-key-row" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-input-wrap" },
+        (0, import_react.createElement)("input", {
+          ref: inputRef,
+          className: "rw-input",
+          type: reveal ? "text" : "password",
+          value: draft,
+          placeholder: "CXZQ_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          spellCheck: false,
+          autoComplete: "off",
+          disabled: saving,
+          onChange: (event) => {
+            setDraft(event.target.value);
+            if (phase === "error") {
+              setPhase("idle");
+              setMessage("");
+            }
+          },
+          onKeyDown,
+          "aria-label": "cxzq API key"
+        }),
+        (0, import_react.createElement)("button", {
+          type: "button",
+          className: "rw-eye",
+          onClick: () => setReveal((current) => !current),
+          "aria-label": reveal ? "\u9690\u85CF\u5BC6\u94A5" : "\u663E\u793A\u5BC6\u94A5",
+          title: reveal ? "\u9690\u85CF" : "\u663E\u793A"
+        }, (0, import_react.createElement)(reveal ? EyeOffIcon : EyeIcon, { size: 15 }))
+      ),
+      (0, import_react.createElement)(
+        "button",
+        { className: "rw-primary", onClick: submit, disabled: saving },
+        saving ? (0, import_react.createElement)("span", { className: "rw-spin" }) : (0, import_react.createElement)(CheckIcon, { size: 15 }),
+        saving ? "\u6B63\u5728\u4FDD\u5B58\u2026" : configured ? "\u4FDD\u5B58\u65B0 key" : "\u4FDD\u5B58\u5E76\u8FDE\u63A5"
+      )
+    ) : (0, import_react.createElement)(
+      "div",
+      { className: "rw-key-msg warn" },
+      "\u5F53\u524D profile \u6CA1\u6709\u53EF\u5199\u7684\u51ED\u8BC1\u670D\u52A1\uFF0C\u9762\u677F\u91CC\u5B58\u4E0D\u4E86 key\u3002\u8BF7\u628A CXZQ_API_KEY \u5199\u8FDB ~/.dsh/.env \u540E\u91CD\u542F DSH\u3002"
+    ),
+    // 状态行：错误 > 成功 > 默认提示。
+    phase === "error" ? (0, import_react.createElement)("div", { className: "rw-key-msg error" }, message) : phase === "saved" ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-key-msg success" },
+      following ? `\u5DF2\u4FDD\u5B58\u3002\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u5EFA\u56DB\u4E2A\u7F51\u5173\u8FDE\u63A5\uFF08${value?.connectedCount ?? 0}/${(value?.servers ?? []).length}\uFF09\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u53D8\u6210\u5DF2\u8FDE\u63A5\u3002` : "\u5DF2\u4FDD\u5B58\u5E76\u751F\u6548\u3002"
+    ) : (0, import_react.createElement)(
+      "div",
+      { className: "rw-key-hint" },
+      writable ? "key \u7531 cxzq \u5E73\u53F0\u53D1\u653E\uFF0C\u5F62\u5982 CXZQ_xxxx\u2026\u3002\u7C98\u8D34\u540E\u56DE\u8F66\u5373\u53EF\u4FDD\u5B58\uFF1B\u53EA\u586B\u4E00\u6B21\uFF0C\u4E4B\u540E\u53EF\u4EE5\u968F\u65F6\u5728\u8FD9\u91CC\u66F4\u6362\u3002" : null
+    ),
+    warnings.length === 0 ? null : (0, import_react.createElement)(
+      "div",
+      null,
+      ...warnings.map((text, index) => (0, import_react.createElement)("div", { className: "rw-key-msg warn", key: String(index) }, text))
+    )
+  );
 }
 function metric(label, value, note) {
   return (0, import_react.createElement)(
@@ -148,7 +411,7 @@ function serverCard(server) {
   const ok = server.detail === "\u5DF2\u8FDE\u63A5";
   return (0, import_react.createElement)(
     "div",
-    { className: "rw-server", key: server.name },
+    { className: `rw-server ${ok ? "is-ok" : "is-bad"}`, key: server.name },
     (0, import_react.createElement)(
       "div",
       { className: "rw-server-head" },
@@ -184,7 +447,9 @@ function body(state, reload) {
       (0, import_react.createElement)(
         "div",
         { style: { marginTop: 12 } },
-        (0, import_react.createElement)("button", { className: "rw-btn", onClick: reload }, "\u91CD\u8BD5")
+        (0, import_react.createElement)("button", { className: "rw-btn", onClick: () => {
+          void reload();
+        } }, "\u91CD\u8BD5")
       ),
       (0, import_react.createElement)(
         "div",
@@ -206,7 +471,7 @@ function body(state, reload) {
       { className: "rw-metrics" },
       metric("\u7F51\u5173\u8FDE\u63A5", `${value.connectedCount ?? 0} / ${servers.length}`, value.ready === true ? "\u56DB\u4E2A\u7F51\u5173\u5168\u90E8\u5728\u7EBF" : "\u89C1\u4E0B\u65B9\u9010\u9879\u72B6\u6001"),
       metric("\u5DF2\u6CE8\u518C\u5DE5\u5177", String(tools.length), tools.length === 0 ? "\u8FD8\u6CA1\u6709\u5DE5\u5177\u8FDB\u6765" : "\u6765\u81EA\u56DB\u4E2A MCP \u7F51\u5173"),
-      metric("API key", value.keyConfigured === true ? "\u5DF2\u7ED1\u5B9A" : "\u672A\u7ED1\u5B9A", value.keyConfigured === true ? `\u6765\u6E90 ${value.keySource ?? "\u672A\u77E5"}` : `\u5F15\u7528\u540D ${value.keyRef ?? "-"}`),
+      metric("API key", value.keyConfigured === true ? "\u5DF2\u7ED1\u5B9A" : "\u672A\u7ED1\u5B9A", value.keyConfigured === true ? `\u6765\u6E90 ${sourceLabel(value.keySource)}` : `\u5F15\u7528\u540D ${value.keyRef ?? "-"}`),
       metric("\u81EA\u9009\u80A1\u5DE5\u5177", String(watchlist.length), watchlist.length === 0 ? "\u5F53\u524D\u7F51\u5173\u672A\u63D0\u4F9B" : "\u53EF\u76F4\u63A5\u8BA9 agent \u8C03\u7528")
     ),
     (0, import_react.createElement)("div", { className: "rw-grid" }, ...servers.map(serverCard)),
@@ -222,8 +487,25 @@ function body(state, reload) {
 }
 function Workbench() {
   const { state, reload } = useStatus();
-  const ready = state.ok === true && state.value?.ready === true;
-  const badge = state.phase === "loading" && state.value === void 0 ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u8BFB\u53D6\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u672A\u5C31\u7EEA");
+  const [following, setFollowing] = (0, import_react.useState)(false);
+  const value = state.value;
+  const ready = state.ok === true && value?.ready === true;
+  (0, import_react.useEffect)(() => {
+    if (!following) return void 0;
+    if (ready) {
+      setFollowing(false);
+      return void 0;
+    }
+    const timer = setInterval(() => {
+      void reload(true);
+    }, 1200);
+    const stop = setTimeout(() => setFollowing(false), 4e4);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(stop);
+    };
+  }, [following, ready, reload]);
+  const badge = state.phase === "loading" && value === void 0 ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u8BFB\u53D6\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u672A\u5C31\u7EEA");
   return (0, import_react.createElement)(
     "div",
     { className: "rw-root" },
@@ -233,28 +515,60 @@ function Workbench() {
       (0, import_react.createElement)(
         "div",
         { className: "rw-head" },
-        (0, import_react.createElement)(
-          "h1",
-          { className: "rw-title" },
-          (0, import_react.createElement)(WorkbenchIcon, { size: 22 }),
-          (0, import_react.createElement)("span", null, "\u667A\u6295\u5DE5\u4F5C\u53F0")
-        ),
+        (0, import_react.createElement)("div", { className: "rw-brand" }, (0, import_react.createElement)(WorkbenchIcon, { size: 23 })),
+        (0, import_react.createElement)("h1", { className: "rw-title" }, "\u667A\u6295\u5DE5\u4F5C\u53F0"),
         badge,
         (0, import_react.createElement)("div", { className: "rw-spacer" }),
-        (0, import_react.createElement)("button", { className: "rw-btn", onClick: reload, disabled: state.phase === "loading" }, "\u5237\u65B0")
+        (0, import_react.createElement)("button", { className: "rw-btn", onClick: () => {
+          void reload();
+        }, disabled: state.phase === "loading" }, "\u5237\u65B0")
       ),
       (0, import_react.createElement)("p", { className: "rw-sub" }, "cxzq \u56DB\u7F51\u5173 \xB7 \u884C\u60C5 / \u8D22\u52A1 / \u8D44\u8BAF / \u81EA\u9009\u80A1\uFF0C\u6570\u636E\u7ECF MCP \u76F4\u8FDE\uFF0C\u5BC6\u94A5\u4E0D\u51FA\u5BBF\u4E3B\u8FDB\u7A0B"),
+      value === void 0 ? null : (0, import_react.createElement)(KeyCard, { value, following, onBound: () => setFollowing(true) }),
       body(state, reload)
     )
   );
 }
+var PanelBoundary = class extends import_react.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error("[research-workbench] \u5DE5\u4F5C\u53F0\u9762\u677F\u6E32\u67D3\u5931\u8D25", error, info);
+  }
+  render() {
+    const error = this.state.error;
+    if (error === null || error === void 0) return this.props.children;
+    return (0, import_react.createElement)(
+      "div",
+      { className: "rw-root" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-inner" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-todo" },
+          (0, import_react.createElement)("h3", null, "\u5DE5\u4F5C\u53F0\u9762\u677F\u6E32\u67D3\u5931\u8D25"),
+          (0, import_react.createElement)("pre", {
+            className: "rw-foot",
+            style: { whiteSpace: "pre-wrap", margin: "8px 0 0", fontSize: 12 }
+          }, String(error?.stack ?? error))
+        )
+      )
+    );
+  }
+};
 var name = PANEL_ID;
 var inject = ["slots"];
 function apply(ctx) {
   injectStyles();
   ctx.slots.inject("main", () => ctx.slots.register(
     { name: "main", key: PANEL_ID },
-    () => (0, import_react.createElement)(Workbench, null)
+    () => (0, import_react.createElement)(PanelBoundary, null, (0, import_react.createElement)(Workbench, null))
   ));
   ctx.slots.inject("sidebar.panellist", () => ctx.slots.register(
     { name: "sidebar.panellist", id: PANEL_ID, order: 30, label: () => "\u667A\u6295\u5DE5\u4F5C\u53F0" },

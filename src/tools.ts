@@ -25,6 +25,8 @@ export interface StatusValue {
   keyRef: string
   keyConfigured: boolean
   keySource: string
+  /** 面板能否直接写入这个引用；凭证服务缺席时为 false。 */
+  keyWritable: boolean
   connectedCount: number
   servers: ServerStatus[]
   tools: string[]
@@ -34,6 +36,7 @@ export interface StatusValue {
 
 interface CredentialsLike {
   resolve(ref: string): Promise<{ value: string; source: string } | undefined>
+  describe?(ref: string): Promise<{ configured: boolean; source?: string; writable?: boolean }>
 }
 
 interface ToolDefinitionLike {
@@ -67,6 +70,7 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
             keyRef: { type: 'string', description: '密钥引用名（不是密钥本身）' },
             keyConfigured: { type: 'boolean', description: '凭证缝能否解析到该密钥' },
             keySource: { type: 'string', description: '密钥来源层，例如 env / file / user-env' },
+            keyWritable: { type: 'boolean', description: '面板能否直接写入该密钥（凭证服务缺席时为 false）' },
             connectedCount: { type: 'number', description: '已连接成功的网关数' },
             servers: {
               type: 'array',
@@ -153,6 +157,7 @@ export async function collectStatus(ctx: Context, config: ResolvedConfig, mount:
     keyRef: config.apiKeyRef,
     keyConfigured: key.configured,
     keySource: key.source,
+    keyWritable: key.writable,
     connectedCount: connected.length,
     servers,
     tools: mcpTools.sort(),
@@ -161,15 +166,31 @@ export async function collectStatus(ctx: Context, config: ResolvedConfig, mount:
   }
 }
 
-async function probeKey(ctx: Context, ref: string): Promise<{ configured: boolean; source: string }> {
+async function probeKey(
+  ctx: Context,
+  ref: string,
+): Promise<{ configured: boolean; source: string; writable: boolean }> {
   const credentials = ctx.get('credentials') as CredentialsLike | undefined
-  if (!credentials) return { configured: false, source: 'credentials 服务未挂载' }
+  if (!credentials) return { configured: false, source: 'credentials 服务未挂载', writable: false }
+
+  // 面板要靠这一位决定「显示输入框」还是「显示手工写文件的指引」。
+  let writable = false
+  if (typeof credentials.describe === 'function') {
+    try {
+      writable = (await credentials.describe(ref)).writable === true
+    } catch {
+      writable = false
+    }
+  }
+
   try {
     const resolved = await credentials.resolve(ref)
-    return resolved ? { configured: true, source: resolved.source } : { configured: false, source: '未绑定' }
+    return resolved
+      ? { configured: true, source: resolved.source, writable }
+      : { configured: false, source: '未绑定', writable }
   } catch (error) {
     // 引用名不合语法时凭证缝会抛错，按「未绑定」处理并说明原因。
-    return { configured: false, source: messageOf(error) }
+    return { configured: false, source: messageOf(error), writable }
   }
 }
 
@@ -188,6 +209,7 @@ type StatusView = {
   keyRef?: string
   keyConfigured?: boolean
   keySource?: string
+  keyWritable?: boolean
   connectedCount?: number
   servers?: ReadonlyArray<Partial<ServerStatus>>
   tools?: string[]

@@ -145,6 +145,8 @@ export function describeStatus(status: McpStatus | undefined): string {
   if (status.state === 'ready' || status.state === 'connected') return '已连接'
   if (status.state === 'connecting') return '连接中'
   if (status.state === 'disabled') return '已禁用'
+  // 密钥还没绑时 mcp-client 不报错、只是等模板值，这个状态最该被翻译成人话。
+  if (status.state === 'waiting-credentials' || status.state === 'waiting-credential') return '等待密钥'
   if (status.state === 'failed') {
     const detail = status.lastError ?? status.reason ?? '未知原因'
     if (/not configured|MissingTemplateValue/i.test(detail)) {
