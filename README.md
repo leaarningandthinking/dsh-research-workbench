@@ -6,6 +6,23 @@
 
 ## 安装
 
+### 方式 A：在 DSH 客户端界面里点选安装（推荐）
+
+打开 **插件 → 发现 → 添加索引源**，把这行地址粘进去：
+
+```
+https://cdn.jsdelivr.net/gh/leaarningandthinking/dsh-research-workbench@main/index.json
+```
+
+索引加载后会出现「投研工作台」卡片，点**安装**，确认信任提示即可。
+
+这是本仓库自带的插件市场索引（format 1，由 DSH 官方 `@deepseek-ai/dsh-plugin-market-index` 校验通过），安装目标固定到提交，**不需要发 npm、不需要进公开收录列表、不需要构建授权**。
+
+> 索引更新有缓存：jsDelivr 的 `@main` 最长 12 小时。刚发新版就想要新的，换用
+> `https://raw.githubusercontent.com/leaarningandthinking/dsh-research-workbench/main/index.json`。
+
+### 方式 B：一条命令
+
 ```bash
 dsh plugin --profile desktop add github:leaarningandthinking/dsh-research-workbench
 ```
@@ -25,14 +42,19 @@ dsh plugin --profile desktop add github:leaarningandthinking/dsh-research-workbe
 
 ```bash
 # ① 用户级 .env（桌面端也生效，最省事）
-echo 'CXZQ_API_KEY=CXZQ_你的key' >> ~/.env
+mkdir -p ~/.dsh && echo 'CXZQ_API_KEY=CXZQ_你的key' >> ~/.dsh/.env
 
 # ② 终端启动时的环境变量
 export CXZQ_API_KEY=CXZQ_你的key
 
 # ③ DSH 凭证库（由 DSH 凭证适配器管理，优先级高于环境变量）
-$DSH_HOME/.credentials.yaml
+# ~/.dsh/.credentials.yaml
+#   version: 1
+#   refs:
+#     CXZQ_API_KEY: CXZQ_你的key
 ```
+
+解析顺序（宿主 `dsh-credentials-local` 的实测行为）：`~/.dsh/.credentials.yaml` → 启动它的进程环境 → 当前目录 `.env` → `~/.dsh/.env`。**桌面客户端启动的进程拿不到你终端里的环境变量**，所以客户端里请用 ① 或 ③。文件被监听，改完即时生效，不用重启。
 
 ## 端点为什么不用配
 
