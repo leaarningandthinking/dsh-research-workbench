@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="智投工作台">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12459E"/>
+      <stop offset="1" stop-color="#082B6B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <g fill="#FFFFFF">
+    <rect x="14" y="35" width="7" height="15" rx="2" opacity="0.75"/>
+    <rect x="25.5" y="27" width="7" height="23" rx="2" opacity="0.9"/>
+    <rect x="37" y="19" width="7" height="31" rx="2"/>
+  </g>
+  <path d="M14 25.5 L26 19 L36.5 22.5 L50 11.5" fill="none" stroke="#FFC53D" stroke-width="3.4"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="50" cy="11.5" r="3.6" fill="#FFC53D"/>
+</svg>

@@ -95,59 +95,70 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
         render: (_args, value) => [{ type: 'text', text: renderStatus(value) }],
       },
       async execute(): Promise<StatusValue> {
-        const all = safeTools(tools)
-        const mcpTools = all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name)
-
-        const key = await probeKey(ctx, config.apiKeyRef)
-        const servers: ServerStatus[] = config.servers.map(spec => {
-          const status = readStatus(ctx, spec.name)
-          const prefix = `mcp__${spec.name}__`
-          const own = mcpTools.filter(name => name.startsWith(prefix))
-          return {
-            name: spec.name,
-            label: spec.label,
-            url: spec.url,
-            state: status?.state ?? (mount.managerAvailable ? 'unregistered' : 'no-manager'),
-            detail: describeStatus(status),
-            toolCount: own.length,
-          }
-        })
-
-        const connected = servers.filter(item => item.detail === '已连接')
-        const ready = key.configured && connected.length === servers.length && servers.length > 0
-
-        const todo: string[] = []
-        if (!mount.managerAvailable) {
-          todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
-        }
-        if (!key.configured) {
-          todo.push(`绑定 API key：设置环境变量 ${config.apiKeyRef}（或写进 ~/.env / DSH 凭证库）后重启。`)
-        }
-        if (key.configured && connected.length === 0) {
-          todo.push('密钥解析到了但四个网关都没连上：检查网关地址与网络，或确认这个 key 没被限额/停用。')
-        } else if (connected.length > 0 && connected.length < servers.length) {
-          const down = servers.filter(item => item.detail !== '已连接')
-          todo.push(`部分网关未连上：${down.map(item => `${item.name}（${item.detail}）`).join('、')}。其余网关可正常使用。`)
-        }
-        if (connected.length > 0 && mcpTools.length === 0) {
-          todo.push('网关已连上但没有发现工具：确认地址指向的是 MCP 端点（…/ai-gateway/mcp/market），而不是普通 REST 地址。')
-        }
-
-        return {
-          ready,
-          baseUrl: config.baseUrl,
-          keyRef: config.apiKeyRef,
-          keyConfigured: key.configured,
-          keySource: key.source,
-          connectedCount: connected.length,
-          servers,
-          tools: mcpTools.sort(),
-          watchlistLikeTools: mcpTools.filter(name => WATCHLIST_PATTERN.test(name)).sort(),
-          todo,
-        }
+        return collectStatus(ctx, config, mount)
       },
     }),
   )
+}
+
+/**
+ * 采集一份完整的接入状态。
+ *
+ * 工具（research_status）与工作台面板（HTTP 路由）共用这一份，
+ * 避免「面板显示就绪、工具说没就绪」这种两处口径分裂。
+ */
+export async function collectStatus(ctx: Context, config: ResolvedConfig, mount: MountResult): Promise<StatusValue> {
+  const tools = ctx.tools as unknown as ToolsLike
+  const all = safeTools(tools)
+  const mcpTools = all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name)
+
+  const key = await probeKey(ctx, config.apiKeyRef)
+  const servers: ServerStatus[] = config.servers.map(spec => {
+    const status = readStatus(ctx, spec.name)
+    const prefix = `mcp__${spec.name}__`
+    const own = mcpTools.filter(name => name.startsWith(prefix))
+    return {
+      name: spec.name,
+      label: spec.label,
+      url: spec.url,
+      state: status?.state ?? (mount.managerAvailable ? 'unregistered' : 'no-manager'),
+      detail: describeStatus(status),
+      toolCount: own.length,
+    }
+  })
+
+  const connected = servers.filter(item => item.detail === '已连接')
+  const ready = key.configured && connected.length === servers.length && servers.length > 0
+
+  const todo: string[] = []
+  if (!mount.managerAvailable) {
+    todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
+  }
+  if (!key.configured) {
+    todo.push(`绑定 API key：把 ${config.apiKeyRef}=<key> 写进 ~/.dsh/.env 或 ~/.dsh/.credentials.yaml 的 refs 下（文件被监听，写完即时生效）。`)
+  }
+  if (key.configured && connected.length === 0) {
+    todo.push('密钥解析到了但四个网关都没连上：检查网关地址与网络，或确认这个 key 没被限额/停用。')
+  } else if (connected.length > 0 && connected.length < servers.length) {
+    const down = servers.filter(item => item.detail !== '已连接')
+    todo.push(`部分网关未连上：${down.map(item => `${item.name}（${item.detail}）`).join('、')}。其余网关可正常使用。`)
+  }
+  if (connected.length > 0 && mcpTools.length === 0) {
+    todo.push('网关已连上但没有发现工具：确认地址指向的是 MCP 端点（…/ai-gateway/mcp/market），而不是普通 REST 地址。')
+  }
+
+  return {
+    ready,
+    baseUrl: config.baseUrl,
+    keyRef: config.apiKeyRef,
+    keyConfigured: key.configured,
+    keySource: key.source,
+    connectedCount: connected.length,
+    servers,
+    tools: mcpTools.sort(),
+    watchlistLikeTools: mcpTools.filter(name => WATCHLIST_PATTERN.test(name)).sort(),
+    todo,
+  }
 }
 
 async function probeKey(ctx: Context, ref: string): Promise<{ configured: boolean; source: string }> {

@@ -17,6 +17,7 @@ import { mountPrompt } from './prompt.ts'
 import { mountGate } from './gate.ts'
 import { registerStatusTool } from './tools.ts'
 import { registerAuditTool } from './audit-tool.ts'
+import { mountPanel } from './panel.ts'
 
 export const name = 'research-workbench'
 
@@ -44,6 +45,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   if (!resolved.disablePromptSection) mountPrompt(ctx, resolved)
   registerStatusTool(ctx, resolved, state)
   registerAuditTool(ctx, resolved)
+  mountPanel(ctx, resolved, state)
 
   console.info(
     `${TAG} 密钥引用 ${resolved.apiKeyRef}（头名 ${resolved.authHeader}`
