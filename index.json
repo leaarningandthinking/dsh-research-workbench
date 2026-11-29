@@ -27,10 +27,7 @@
         "en": "Research Workbench — cxzq data + financial audit",
         "zh": "投研工作台 · cxzq 数据接入与财务体检"
       },
-      "description": {
-        "en": "Mounts the four cxzq MCP gateways (quotes, financials, news, watchlist) with one API key, exposes their 20 tools to the agent, adds a four-item financial statement audit (cash-flow tie-out, cash-collection ratio, reporting-period completeness, single-quarter field consistency), and ships a client-side workbench panel in the sidebar where you can paste the key itself and watch the four gateways reconnect. Customer-facing publish tools require explicit approval.",
-        "zh": "用一个 API key 挂上 cxzq 四个 MCP 网关（行情、财务、新闻、自选股），把 20 个工具交给 agent，附四项财报体检（现金流勾稽、收现比、报告期完整性、单季字段口径）。左侧栏「智投工作台」面板可直接粘贴 key 完成绑定，并实时显示四个网关与工具状态。对客发布类工具走人工放行。"
-      },
+      "description": "把 cxzq 的行情/财务/资讯/自选股四个 MCP 网关切进 DSH：绑一个 key，左侧「智投工作台」点一下就能生成组合研判、跟踪卡片与券商晨会。",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwQjNEOTEiLz48cmVjdCB4PSIxNCIgeT0iMzQiIHdpZHRoPSI3IiBoZWlnaHQ9IjE2IiByeD0iMiIgZmlsbD0iI0ZGRkZGRiIvPjxyZWN0IHg9IjI1IiB5PSIyNiIgd2lkdGg9IjciIGhlaWdodD0iMjQiIHJ4PSIyIiBmaWxsPSIjRkZGRkZGIi8+PHJlY3QgeD0iMzYiIHk9IjE4IiB3aWR0aD0iNyIgaGVpZ2h0PSIzMiIgcng9IjIiIGZpbGw9IiNGRkZGRkYiIG9wYWNpdHk9IjAuOTIiLz48cGF0aCBkPSJNMTQgMjIgTDI2IDE2IEwzNiAyMCBMNTAgOSIgc3Ryb2tlPSIjRkZDNTNEIiBzdHJva2Utd2lkdGg9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+",
       "author": "leaarningandthinking",
       "homepage": "https://github.com/leaarningandthinking/dsh-research-workbench",
@@ -50,12 +47,12 @@
       },
       "versions": [
         {
-          "version": "0.6.0",
-          "publishTimestamp": 1795936133,
+          "version": "0.7.0",
+          "publishTimestamp": 1795949279,
           "source": {
             "type": "git",
             "url": "https://github.com/leaarningandthinking/dsh-research-workbench",
-            "commit": "2b39b775001776b1c33fd895cceb76b5b60f43a6"
+            "commit": "f7153b8ca5100b70dfc1d519108ecd045597e104"
           },
           "engines": {
             "dsh": ">=0.2.0-rc.2 <0.3.0-0"
