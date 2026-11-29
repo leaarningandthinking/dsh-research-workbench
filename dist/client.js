@@ -26,9 +26,9 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // client/index.js
 var index_exports = {};
 __export(index_exports, {
-  Workbench: () => Workbench,
   WorkbenchIcon: () => WorkbenchIcon,
   apply: () => apply,
+  default: () => index_default,
   inject: () => inject,
   name: () => name
 });
@@ -36,127 +36,1315 @@ module.exports = __toCommonJS(index_exports);
 var import_react = require("react");
 var PANEL_ID = "research-workbench";
 var STATUS_URL = "api/dsh-research-workbench/status";
+var SNAPSHOT_URL = "api/dsh-research-workbench/snapshot";
+var BUILD_URL = "api/dsh-research-workbench/build";
 var KEY_URL = "api/dsh-research-workbench/key";
-var BRAND_DEEP = "#0B3D91";
-var BRAND = "#1B62D6";
+var BRAND_DEEP = "#123B5E";
+var BRAND = "#1A4E7A";
+var BRAND_LIGHT = "#2C6699";
+var UP = "#C8322B";
+var DOWN = "#12805C";
+var WARN = "#B26A00";
+var FAIL = "#C0392B";
 var CSS = `
-.rw-root{height:100%;overflow:auto;box-sizing:border-box;padding:22px 28px 64px;color:var(--dsw-alias-label-primary,#1a1a1a);font-family:inherit;-webkit-font-smoothing:antialiased;text-align:left}
-.rw-shell{max-width:1080px;margin:0 auto}
+.rw-root{height:100%;overflow:auto;box-sizing:border-box;padding:20px 26px 60px;color:var(--dsw-alias-label-primary,#111417);font-family:inherit;-webkit-font-smoothing:antialiased;text-align:left;font-variant-numeric:tabular-nums}
+.rw-shell{max-width:1180px;margin:0 auto}
+.rw-shell *{box-sizing:border-box}
 
 /* \u2500\u2500 \u9876\u680F \u2500\u2500 */
-.rw-top{display:flex;align-items:flex-start;gap:13px;margin-bottom:20px}
-.rw-mark{width:44px;height:44px;border-radius:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(140deg,${BRAND_DEEP},${BRAND} 68%,#3B82F6);box-shadow:0 10px 24px -13px rgba(11,61,145,.95)}
-.rw-toptext{min-width:0;padding-top:1px}
-.rw-h1{margin:0;font-size:19px;line-height:1.28;font-weight:600;letter-spacing:-.012em;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.rw-tagline{margin:6px 0 0;font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#8a8a8a)}
-.rw-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:0 0 auto;padding-top:3px}
+.rw-top{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.rw-mark{width:40px;height:40px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#fff;
+background:linear-gradient(140deg,${BRAND_DEEP},${BRAND} 62%,${BRAND_LIGHT});box-shadow:0 8px 20px -12px rgba(18,59,94,.95)}
+.rw-titlebox{min-width:0}
+.rw-h1{margin:0;font-size:18px;line-height:1.3;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rw-sub{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:0 0 auto}
 
-/* \u2500\u2500 \u901A\u7528\u4EF6 \u2500\u2500 */
-.rw-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--dsw-alias-border-l,#e3e3e3);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5f5f5f);font-size:12.5px;font-family:inherit;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
-.rw-btn:hover{background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-primary,#1a1a1a)}
-.rw-btn[disabled]{opacity:.5;cursor:default}
-.rw-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11.8px;font-weight:500;white-space:nowrap;flex:0 0 auto}
-.rw-badge.ok{color:var(--dsw-alias-state-success-primary,#0a7f4b);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 11%,transparent)}
-.rw-badge.warn{color:var(--dsw-alias-state-warn-primary,#a86400);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 13%,transparent)}
-.rw-badge.idle{color:var(--dsw-alias-label-secondary,#6b6b6b);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#6b6b6b) 10%,transparent)}
+/* \u6DA8\u7EA2\u8DCC\u7EFF\uFF1AA \u80A1\u60EF\u4F8B\u3002\u7C7B\u540D\u5E26 rw- \u524D\u7F00\u662F\u5FC5\u987B\u7684 \u2014\u2014 \u88F8 .up/.down \u4F1A\u88AB\u5BBF\u4E3B\u7684
+   \u5168\u5C40\u6837\u5F0F\u8986\u76D6\uFF0C\u5B9E\u6D4B\u628A\u300C\u6DA8\u300D\u6E32\u67D3\u6210\u4E86\u7EFF\u8272\u3002 */
+.rw-up{color:${UP}}
+.rw-down{color:${DOWN}}
+
+/* \u2500\u2500 \u6309\u94AE\u4E0E\u5FBD\u7AE0 \u2500\u2500 */
+.rw-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;
+border:1px solid var(--dsw-alias-border-l,#DDE1E7);background:var(--dsw-alias-bg-layer-1,#fff);
+color:var(--dsw-alias-label-secondary,#5B6472);font-size:12.5px;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.15s}
+.rw-btn:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-primary,#111417);border-color:#C9D2DC}
+.rw-btn:disabled{opacity:.55;cursor:default}
+.rw-btn.primary{border-color:${BRAND};background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-weight:500;
+box-shadow:0 6px 16px -10px rgba(18,59,94,.95)}
+.rw-btn.primary:hover{filter:brightness(1.08);color:#fff}
+.rw-btn.lg{height:44px;padding:0 22px;font-size:13.5px;border-radius:11px}
+.rw-btn.dot{padding-left:10px}
+.rw-badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.rw-badge.ok{color:var(--dsw-alias-state-success-primary,#12805C);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#12805C) 12%,transparent)}
+.rw-badge.warn{color:${WARN};background:color-mix(in srgb,${WARN} 13%,transparent)}
+.rw-badge.idle{color:var(--dsw-alias-label-secondary,#5B6472);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#5B6472) 10%,transparent)}
 .rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
-.rw-dot.live{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
-.rw-link{background:none;border:0;padding:0 2px;color:color-mix(in srgb,#2E7BEA 86%,var(--dsw-alias-label-primary,#1a1a1a));font-size:12.8px;font-family:inherit;cursor:pointer;white-space:nowrap}
+.rw-link{background:none;border:0;padding:0;color:${BRAND_LIGHT};font-size:12.5px;font-family:inherit;cursor:pointer}
 .rw-link:hover{text-decoration:underline}
 
-/* \u2500\u2500 \u9996\u8981\u64CD\u4F5C\u533A\uFF1A\u672A\u7ED1 key \u65F6\u5360\u7B2C\u4E00\u5C4F \u2500\u2500 */
-.rw-setup{position:relative;border-radius:16px;padding:20px 22px 19px;margin-bottom:24px;overflow:hidden;
-border:1px solid color-mix(in srgb,${BRAND} 32%,var(--dsw-alias-border-l,#e3e3e3));
-background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 10%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 56%);
-box-shadow:0 14px 34px -26px rgba(11,61,145,.85)}
-.rw-setup::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND} 55%,#3B82F6)}
-.rw-setup-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:15px}
-.rw-setup-icon{width:36px;height:36px;border-radius:11px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-background:color-mix(in srgb,${BRAND} 15%,transparent);color:color-mix(in srgb,#2E7BEA 82%,var(--dsw-alias-label-primary,#1a1a1a))}
-.rw-setup-title{margin:0 0 5px;font-size:15.5px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
-.rw-setup-desc{margin:0;font-size:12.8px;line-height:1.65;color:var(--dsw-alias-label-secondary,#5f5f5f);max-width:740px}
+/* \u2500\u2500 \u5361\u7247 \u2500\u2500 */
+.rw-card{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;
+box-shadow:0 1px 2px rgba(16,24,40,.03),0 8px 24px -18px rgba(16,24,40,.18)}
+.rw-card-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-card-t{margin:0;font-size:13px;font-weight:600;letter-spacing:.01em}
+.rw-card-note{margin-left:auto;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-card-bd{padding:14px 16px}
 
-.rw-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
+/* \u2500\u2500 \u5F15\u5BFC\u5361 \u2500\u2500 */
+.rw-guide{position:relative;overflow:hidden;border-radius:16px;padding:22px 24px;margin-bottom:18px;
+border:1px solid color-mix(in srgb,${BRAND} 26%,var(--dsw-alias-border-l,#E6E8EC));
+background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 8%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 58%)}
+.rw-guide::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND_LIGHT})}
+.rw-guide-hd{display:flex;align-items:flex-start;gap:11px;margin-bottom:6px}
+.rw-guide-icon{width:32px;height:32px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+background:color-mix(in srgb,${BRAND} 13%,transparent);color:${BRAND}}
+.rw-guide h2{margin:0 0 5px;font-size:15px;font-weight:600;line-height:1.35}
+.rw-guide p{margin:0;font-size:12.8px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5B6472);max-width:720px}
+.rw-guide-foot{display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap}
+.rw-guide-hint{font-size:11.8px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+
+/* \u2500\u2500 \u8FDB\u5EA6 \u2500\u2500 */
+.rw-prog{margin-top:14px}
+.rw-prog-top{display:flex;align-items:baseline;gap:8px;font-size:12.5px;margin-bottom:7px}
+.rw-prog-stage{color:var(--dsw-alias-label-primary,#111417);font-weight:500}
+.rw-prog-num{margin-left:auto;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11.5px}
+.rw-bar{height:5px;border-radius:999px;background:var(--dsw-alias-bg-layer-3,#E8ECF1);overflow:hidden}
+.rw-bar-in{height:100%;border-radius:999px;background:linear-gradient(90deg,${BRAND},${BRAND_LIGHT});transition:width .35s ease}
+.rw-bar-in.err{background:${FAIL}}
+.rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:${FAIL}}
+
+/* \u2500\u2500 tabs \u2500\u2500 */
+.rw-tabs{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.rw-tabs::-webkit-scrollbar{display:none}
+.rw-tab{border:1px solid var(--dsw-alias-border-l,#DDE1E7);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5B6472);
+font:inherit;font-size:12.8px;padding:7px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:.15s;display:inline-flex;align-items:center;gap:6px}
+.rw-tab:hover{background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-primary,#111417);border-color:#C9D2DC}
+.rw-tab.on{background:${BRAND};border-color:${BRAND};color:#fff;font-weight:500}
+.rw-tab.on:hover{background:#17456C;border-color:#17456C;color:#fff}
+.rw-tab .n{font-size:11px;opacity:.72;font-variant-numeric:tabular-nums}
+
+/* \u2500\u2500 KPI \u2500\u2500 */
+.rw-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+@media (max-width:900px){.rw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rw-kpi{position:relative;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:13px;
+padding:13px 15px 12px 17px;min-width:0;overflow:hidden}
+.rw-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:#CBD5E1}
+.rw-kpi.ok::before{background:${DOWN}}
+.rw-kpi.bad::before{background:${UP}}
+.rw-kpi.warn::before{background:${WARN}}
+.rw-kpi-k{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-bottom:6px;line-height:1.3}
+.rw-kpi-v{font-size:23px;font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.rw-kpi-v small{font-size:12px;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-left:4px;letter-spacing:0}
+.rw-kpi-v.rw-up{color:${UP}}
+.rw-kpi-v.rw-down{color:${DOWN}}
+.rw-kpi-s{margin-top:5px;font-size:11.3px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.45}
+
+/* \u2500\u2500 \u6982\u89C8\uFF1A\u5217\u8868 + \u8BE6\u60C5 \u2500\u2500 */
+.rw-split{display:grid;grid-template-columns:284px minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:880px){.rw-split{grid-template-columns:minmax(0,1fr)}}
+.rw-side{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:14px;overflow:hidden}
+.rw-search{padding:9px 11px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-search input{width:100%;border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:8px;padding:7px 10px;
+font:inherit;font-size:12.3px;background:var(--dsw-alias-bg-layer-2,#FCFCFD);color:var(--dsw-alias-label-primary,#111417);outline:none}
+.rw-search input:focus{border-color:${BRAND_LIGHT};background:var(--dsw-alias-bg-layer-1,#fff)}
+.rw-list{max-height:calc(100vh - 300px);min-height:220px;overflow:auto}
+@media (max-width:880px){.rw-list{max-height:260px}}
+.rw-item{display:flex;align-items:center;gap:9px;padding:9px 13px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7);cursor:pointer;transition:background .12s}
+.rw-item:hover{background:var(--dsw-alias-bg-layer-2,#FAFBFC)}
+.rw-item.on{background:color-mix(in srgb,${BRAND} 7%,transparent)}
+.rw-item-main{min-width:0;flex:1 1 auto}
+.rw-item-n{font-size:12.8px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-item-c{font-size:10.8px;color:var(--dsw-alias-label-tertiary,#8C95A3);margin-top:2px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace)}
+.rw-item-rt{text-align:right;flex:0 0 auto}
+.rw-item-p{font-size:12.8px;font-weight:500;line-height:1.3}
+.rw-item-pc{font-size:11px;margin-top:2px}
+
+.rw-detail{padding:0;min-width:0}
+.rw-dt-head{padding:14px 16px 12px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-dt-top{display:flex;align-items:flex-start;gap:12px}
+.rw-dt-name{font-size:16px;font-weight:600;line-height:1.3;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rw-dt-code{font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);margin-top:3px}
+.rw-dt-price{margin-left:auto;text-align:right;flex:0 0 auto}
+.rw-dt-p{font-size:24px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.rw-dt-pc{font-size:12.3px;margin-top:3px}
+.rw-dt-attr{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.8px;color:var(--dsw-alias-label-secondary,#5B6472);line-height:1.5}
+.rw-dt-attr b{font-weight:500;color:var(--dsw-alias-label-primary,#111417)}
+.rw-dt-body{padding:14px 16px}
+
+.rw-sec{margin-bottom:16px}
+.rw-sec:last-child{margin-bottom:0}
+.rw-sec-t{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#5B6472);margin:0 0 9px;letter-spacing:.02em}
+.rw-sec-t .aux{margin-left:auto;font-weight:400;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11.3px}
+
+/* \u7ECF\u8425\u72B6\u6001\u6761 */
+.rw-state{display:flex;align-items:flex-start;gap:9px;padding:11px 13px;border-radius:11px;line-height:1.55;
+background:color-mix(in srgb,${BRAND} 6%,transparent);border:1px solid color-mix(in srgb,${BRAND} 16%,transparent)}
+.rw-state-l{font-size:12.8px;font-weight:600;color:${BRAND};white-space:nowrap}
+.rw-state-r{font-size:11.6px;color:var(--dsw-alias-label-secondary,#5B6472);min-width:0}
+
+/* \u6307\u6807\u7F51\u683C */
+.rw-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:720px){.rw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rw-metric{padding:9px 11px;border-radius:10px;background:var(--dsw-alias-bg-layer-2,#F7F8FA);min-width:0}
+.rw-metric-k{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.35}
+.rw-metric-v{font-size:14.5px;font-weight:600;margin-top:4px;line-height:1.25;letter-spacing:-.01em}
+.rw-metric-v.rw-up{color:${UP}}
+.rw-metric-v.rw-down{color:${DOWN}}
+
+/* \u8868\u683C */
+.rw-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.rw-tbl th{text-align:right;font-weight:500;color:var(--dsw-alias-label-tertiary,#8C95A3);font-size:11px;padding:0 8px 7px;white-space:nowrap;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
+.rw-tbl th:first-child,.rw-tbl td:first-child{text-align:left;padding-left:0}
+.rw-tbl th:last-child,.rw-tbl td:last-child{padding-right:0}
+.rw-tbl td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l,#F5F6F8);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rw-tbl tbody tr:last-child td{border-bottom:0}
+.rw-tbl .rw-up{color:${UP}}
+.rw-tbl .rw-down{color:${DOWN}}
+.rw-tbl .period{color:var(--dsw-alias-label-secondary,#5B6472);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);font-size:11.3px}
+.rw-tbl-wrap{overflow-x:auto}
+
+/* \u547D\u4E2D\u5361\u7247 */
+.rw-hits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@media (max-width:880px){.rw-hits{grid-template-columns:minmax(0,1fr)}}
+.rw-hit{border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:11px;padding:11px 13px;min-width:0;position:relative;
+background:var(--dsw-alias-bg-layer-1,#fff);border-left-width:3px}
+.rw-hit.bad{border-left-color:${UP}}
+.rw-hit.good{border-left-color:${DOWN}}
+.rw-hit.info{border-left-color:${WARN}}
+.rw-hit-hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
+.rw-hit-tag{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,#F1F4F8);color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-hit-name{font-size:12.6px;font-weight:600;line-height:1.35}
+.rw-hit-stock{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);white-space:nowrap}
+.rw-hit-val{font-size:12.3px;color:var(--dsw-alias-label-primary,#111417);line-height:1.55}
+.rw-hit-val b{font-weight:600}
+.rw-hit-why{margin-top:5px;font-size:11.3px;line-height:1.55;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-hit-act{margin-top:4px;font-size:11.3px;line-height:1.55;color:color-mix(in srgb,${BRAND_LIGHT} 74%,var(--dsw-alias-label-secondary,#5B6472))}
+
+/* \u6668\u4F1A */
+.rw-morn{padding:13px 15px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7)}
+.rw-morn:last-child{border-bottom:0}
+.rw-morn-hd{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+.rw-morn-media{font-size:12.6px;font-weight:600}
+.rw-morn-date{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-morn-txt{font-size:12.3px;line-height:1.7;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-morn-more{margin-left:auto;font-size:11.5px}
+
+/* \u8986\u76D6 */
+.rw-cov{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--dsw-alias-border-l,#F2F4F7);font-size:12.3px;line-height:1.5}
+.rw-cov:last-child{border-bottom:0}
+.rw-cov-code{font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);flex:0 0 52px}
+.rw-cov-name{font-weight:500;flex:0 0 96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-cov-note{color:var(--dsw-alias-label-secondary,#5B6472);min-width:0}
+
+/* \u884C\u4E1A\u6761 */
+.rw-bars{display:flex;flex-direction:column;gap:7px}
+.rw-barrow{display:grid;grid-template-columns:92px minmax(0,1fr) 52px;gap:9px;align-items:center;font-size:11.8px}
+.rw-barlabel{color:var(--dsw-alias-label-secondary,#5B6472);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-bartrack{height:7px;border-radius:999px;background:var(--dsw-alias-bg-layer-3,#EEF1F5);overflow:hidden}
+.rw-barfill{height:100%;border-radius:999px;background:${BRAND_LIGHT};opacity:.85}
+.rw-barval{text-align:right;color:var(--dsw-alias-label-tertiary,#8C95A3);font-variant-numeric:tabular-nums}
+
+/* \u7A7A\u6001 */
+.rw-empty{padding:26px 16px;text-align:center;font-size:12.5px;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.7}
+.rw-foot{margin-top:18px;font-size:11.3px;line-height:1.65;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+
+/* \u7ED1\u5B9A\u5361 */
+.rw-bind{position:relative;overflow:hidden;border-radius:16px;padding:20px 22px;margin-bottom:16px;
+border:1px solid color-mix(in srgb,${BRAND} 28%,var(--dsw-alias-border-l,#E6E8EC));
+background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 9%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 56%)}
+.rw-bind::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND_LIGHT})}
+.rw-bind-hd{display:flex;align-items:flex-start;gap:11px;margin-bottom:14px}
+.rw-bind-icon{width:34px;height:34px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+background:color-mix(in srgb,${BRAND} 14%,transparent);color:${BRAND}}
+.rw-bind h2{margin:0 0 4px;font-size:15px;font-weight:600;line-height:1.35}
+.rw-bind p{margin:0;font-size:12.5px;line-height:1.6;color:var(--dsw-alias-label-secondary,#5B6472);max-width:700px}
+.rw-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
 @media (max-width:620px){.rw-form{grid-template-columns:minmax(0,1fr)}}
+.rw-input{width:100%;height:44px;padding:0 74px 0 14px;border-radius:11px;border:1px solid var(--dsw-alias-border-l,#DCDCDC);
+background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#111417);font-size:13px;outline:none;
+font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);transition:.15s}
+.rw-input:focus{border-color:${BRAND_LIGHT};box-shadow:0 0 0 3px color-mix(in srgb,${BRAND_LIGHT} 18%,transparent)}
+.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9AA3AF)}
 .rw-field{position:relative;display:flex;align-items:center;min-width:0}
-.rw-input{width:100%;height:46px;box-sizing:border-box;padding:0 76px 0 15px;border-radius:11px;
-border:1px solid var(--dsw-alias-border-l,#dcdcdc);background:var(--dsw-alias-bg-layer-1,#fff);
-color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13.5px;letter-spacing:.02em;
-font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);outline:none;
-transition:border-color .15s,box-shadow .15s}
-.rw-input:focus{border-color:#2E7BEA;box-shadow:0 0 0 3px color-mix(in srgb,#2E7BEA 20%,transparent)}
-.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);letter-spacing:0}
-.rw-field-tools{position:absolute;right:6px;display:flex;align-items:center;gap:1px}
-.rw-iconbtn{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#707070);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.rw-iconbtn:hover{background:var(--dsw-alias-bg-layer-2,#f0f0f0);color:var(--dsw-alias-label-primary,#1a1a1a)}
-.rw-submit{height:46px;padding:0 22px;border-radius:11px;border:0;cursor:pointer;white-space:nowrap;
-background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-size:13.5px;font-weight:500;font-family:inherit;
-display:inline-flex;align-items:center;justify-content:center;gap:7px;
-box-shadow:0 8px 18px -11px rgba(11,61,145,.95);transition:filter .15s,box-shadow .15s}
+.rw-field-tools{position:absolute;right:6px;display:flex;gap:2px}
+.rw-iconbtn{width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary,#707070);
+cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rw-iconbtn:hover{background:var(--dsw-alias-bg-layer-2,#F0F0F0);color:var(--dsw-alias-label-primary,#111417)}
+.rw-submit{height:44px;padding:0 20px;border-radius:11px;border:0;cursor:pointer;white-space:nowrap;font-family:inherit;
+background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-size:13px;font-weight:500;
+display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .rw-submit:hover{filter:brightness(1.08)}
-.rw-submit[disabled]{opacity:.6;cursor:default;filter:none;box-shadow:none}
-.rw-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:rw-rot .7s linear infinite;flex:0 0 auto}
+.rw-submit:disabled{opacity:.6;cursor:default;filter:none}
+.rw-msg{display:flex;align-items:flex-start;gap:6px;margin-top:10px;font-size:12.2px;line-height:1.6}
+.rw-msg.ok{color:var(--dsw-alias-state-success-primary,#12805C)}
+.rw-msg.err{color:${FAIL}}
+.rw-msg.warn{color:${WARN}}
+.rw-spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:rw-rot .7s linear infinite;flex:0 0 auto}
 @keyframes rw-rot{to{transform:rotate(360deg)}}
-
-.rw-steps{display:flex;align-items:center;gap:7px 20px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.5}
-.rw-step{display:inline-flex;align-items:center;gap:7px}
-.rw-step-n{width:16px;height:16px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
-font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;
-background:color-mix(in srgb,${BRAND} 15%,transparent);color:color-mix(in srgb,#2E7BEA 80%,var(--dsw-alias-label-primary,#1a1a1a))}
-.rw-msg{display:flex;align-items:flex-start;gap:7px;margin-top:12px;font-size:12.5px;line-height:1.6}
-.rw-msg svg{flex:0 0 auto;margin-top:2px}
-.rw-msg.error{color:var(--dsw-alias-state-error-primary,#c0392b)}
-.rw-msg.success{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-msg.warn{color:var(--dsw-alias-state-warn-primary,#a86400)}
-
-/* \u2500\u2500 \u5DF2\u7ED1\u5B9A\uFF1A\u6536\u6210\u4E00\u6761\u7A84\u5E26 \u2500\u2500 */
-.rw-bound{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;
-border-radius:14px;padding:12px 16px;margin-bottom:22px;
-border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 26%,var(--dsw-alias-border-l,#e3e3e3));
-background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 6%,var(--dsw-alias-bg-layer-1,#fff))}
-.rw-bound-mark{width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
-background:var(--dsw-alias-state-success-primary,#0a7f4b);color:#fff}
-.rw-bound-main{min-width:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12.8px;color:var(--dsw-alias-label-secondary,#5f5f5f);line-height:1.5}
-.rw-bound-main b{color:var(--dsw-alias-label-primary,#1a1a1a);font-weight:600;font-size:13px}
-.rw-bound-live{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-state-warn-primary,#a86400);font-size:12px}
-
-/* \u2500\u2500 \u533A\u5757 \u2500\u2500 */
-.rw-block{margin-bottom:24px}
-.rw-block-head{display:flex;align-items:center;gap:9px;margin-bottom:10px;min-height:20px}
-.rw-block-title{margin:0;font-size:13px;font-weight:600;letter-spacing:.005em;color:var(--dsw-alias-label-primary,#1a1a1a)}
-.rw-block-note{margin-left:auto;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);font-variant-numeric:tabular-nums}
-
-/* \u7F51\u5173\u5361 */
-.rw-servers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (max-width:780px){.rw-servers{grid-template-columns:minmax(0,1fr)}}
-.rw-server{position:relative;display:grid;grid-template-rows:auto auto auto;gap:7px;min-height:0;
-background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:14px;
-padding:14px 16px 13px 18px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
-.rw-server::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dsw-alias-border-l,#e0e0e0);transition:background .3s}
-.rw-server.is-ok::before{background:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-server.is-bad::before{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 68%,transparent)}
-.rw-server-head{display:flex;align-items:center;gap:8px;min-width:0}
-.rw-server-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rw-server-state{margin-left:auto;flex:0 0 auto;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8a8a8a);font-variant-numeric:tabular-nums}
-.rw-server.is-ok .rw-server-state{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-server.is-bad .rw-server-state{color:var(--dsw-alias-state-warn-primary,#a86400)}
-.rw-server-role{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary,#5f5f5f)}
-
-/* \u5F85\u529E */
-.rw-todo{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:14px;padding:15px 18px 16px}
-.rw-todo-list{display:grid;gap:9px;margin:0;padding:0;list-style:none}
-.rw-todo-item{display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;font-size:12.8px;line-height:1.62;color:var(--dsw-alias-label-secondary,#4f4f4f)}
-.rw-todo-n{width:18px;height:18px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;
-margin-top:1px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 14%,transparent);color:var(--dsw-alias-state-warn-primary,#a86400);font-variant-numeric:tabular-nums}
-.rw-ready{display:flex;align-items:center;gap:8px;font-size:12.8px;line-height:1.6;color:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-ready svg{flex:0 0 auto}
-
-/* \u53EA\u6709\u6392\u969C\u9875\u7528\u5F97\u4E0A\u7684\u7B49\u5BBD\u5757\uFF08\u6E32\u67D3\u5D29\u6E83\u65F6\u7684\u5806\u6808\uFF09 */
-.rw-foot{margin-top:22px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;
-color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);word-break:break-all;line-height:1.6}
-.rw-skel{height:104px;border-radius:14px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);animation:rw-pulse 1.4s ease-in-out infinite}
-@keyframes rw-pulse{0%,100%{opacity:.5}50%{opacity:1}}
 `;
+function Glyph(props) {
+  const size = props.size ?? 16;
+  return (0, import_react.createElement)("svg", {
+    width: size,
+    height: size,
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: props.strokeWidth ?? 1.6,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": "true",
+    style: props.style
+  }, ...Array.isArray(props.children) ? props.children : props.children === void 0 ? [] : [props.children]);
+}
+var LockIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("rect", { x: 3.2, y: 6.6, width: 9.6, height: 6.6, rx: 1.6 }),
+  (0, import_react.createElement)("path", { d: "M5.6 6.6V4.9a2.4 2.4 0 0 1 4.8 0v1.7" })
+);
+var CheckIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M3.2 8.4l3.1 3.1 6.5-6.9" }));
+var WarnIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("path", { d: "M8 2.2l6 10.8H2z" }),
+  (0, import_react.createElement)("path", { d: "M8 6.4v3.1" }),
+  (0, import_react.createElement)("path", { d: "M8 11.4h.01" })
+);
+var RefreshIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("path", { d: "M13.4 8a5.4 5.4 0 1 1-1.9-4.1" }),
+  (0, import_react.createElement)("path", { d: "M13.6 2.9v3.4h-3.4" })
+);
+var PlayIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M5.4 3.4l6.6 4.6-6.6 4.6z", fill: "currentColor", stroke: "none" }));
+var ClipIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("rect", { x: 4.6, y: 2.6, width: 6.8, height: 10.8, rx: 1.4 }),
+  (0, import_react.createElement)("path", { d: "M6.6 1.6h2.8v2H6.6z", fill: "currentColor" })
+);
+var KeyIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("circle", { cx: 5.6, cy: 10.4, r: 2.6 }),
+  (0, import_react.createElement)("path", { d: "M7.5 8.5l6 -6.3" }),
+  (0, import_react.createElement)("path", { d: "M11.6 4.2l1.8 1.8" })
+);
+var digits = (value, count = 2) => value === null ? "\u2014" : value.toFixed(count);
+var price = (value) => value === null ? "\u2014" : value >= 1e3 ? value.toFixed(2) : value.toFixed(2);
+var pctText = (value) => value === null ? "\u2014" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+var yi = (value, count = 1) => value === null ? "\u2014" : `${(value / 1e8).toFixed(count)}`;
+var tone = (value) => value === null || value === 0 ? "" : value > 0 ? "rw-up" : "rw-down";
+function median(values) {
+  const list = values.filter((value) => typeof value === "number" && Number.isFinite(value)).sort((a, b) => a - b);
+  if (list.length === 0) return null;
+  const middle = Math.floor(list.length / 2);
+  return list.length % 2 === 0 ? (list[middle - 1] + list[middle]) / 2 : list[middle];
+}
+function norm(children) {
+  return Array.isArray(children) ? children : children === void 0 || children === null ? [] : [children];
+}
+var STATUS_LABEL = { full: "\u8986\u76D6\u5B8C\u6574", quote: "\u4EC5\u884C\u60C5", none: "\u65E0\u6570\u636E" };
+var STATUS_TONE = { full: "ok", quote: "warn", none: "idle" };
+async function getJSON(url, options) {
+  const response = await fetch(url, {
+    ...options ?? {},
+    headers: { accept: "application/json", ...options?.headers ?? {} },
+    cache: "no-store"
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+function useWorkbench() {
+  const [status, setStatus] = (0, import_react.useState)(null);
+  const [snapshot, setSnapshot] = (0, import_react.useState)(null);
+  const [build, setBuild] = (0, import_react.useState)(null);
+  const [error, setError] = (0, import_react.useState)(null);
+  const [loading, setLoading] = (0, import_react.useState)(true);
+  const timer = (0, import_react.useRef)(null);
+  const alive = (0, import_react.useRef)(true);
+  const load = (0, import_react.useCallback)(async () => {
+    try {
+      const [statusBody, snapshotBody] = await Promise.all([getJSON(STATUS_URL), getJSON(SNAPSHOT_URL)]);
+      if (!alive.current) return;
+      if (statusBody.ok === true) setStatus(statusBody.value);
+      if (snapshotBody.ok === true) {
+        setSnapshot(snapshotBody.value ?? null);
+        setBuild(snapshotBody.build ?? null);
+      }
+      setError(null);
+    } catch (failure) {
+      if (alive.current) setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  }, []);
+  (0, import_react.useEffect)(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [load]);
+  (0, import_react.useEffect)(() => {
+    if (timer.current) clearTimeout(timer.current);
+    if (build?.state !== "running") return void 0;
+    timer.current = setTimeout(() => {
+      void load();
+    }, 1500);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [build, load]);
+  const start = (0, import_react.useCallback)(async () => {
+    setError(null);
+    try {
+      const body = await getJSON(BUILD_URL, { method: "POST" });
+      if (body.ok !== true) throw new Error(body.error ?? "\u751F\u6210\u6CA1\u542F\u52A8");
+      setBuild(body.build);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        void load();
+      }, 900);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }, [load]);
+  return { status, snapshot, build, error, loading, reload: load, start };
+}
+function BindCard({ value, onDone }) {
+  const [draft, setDraft] = (0, import_react.useState)("");
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [message, setMessage] = (0, import_react.useState)("");
+  const input = (0, import_react.useRef)(null);
+  const submit = async () => {
+    const key = draft.trim();
+    if (key === "") {
+      setPhase("error");
+      setMessage("\u5148\u7C98\u8D34 key \u518D\u4FDD\u5B58");
+      input.current?.focus();
+      return;
+    }
+    setPhase("saving");
+    setMessage("");
+    try {
+      const response = await fetch(KEY_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const body = await response.json();
+      if (body.ok !== true) throw new Error(body.error ?? "\u4FDD\u5B58\u5931\u8D25");
+      setDraft("");
+      setPhase("saved");
+      setMessage("\u5DF2\u4FDD\u5B58\u3002\u56DB\u4E2A\u7F51\u5173\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u8FDE\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u81EA\u52A8\u5237\u65B0\u3002");
+      if (onDone) onDone();
+    } catch (failure) {
+      setPhase("error");
+      setMessage(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (typeof text === "string" && text.trim() !== "") {
+        setDraft(text.trim());
+        setPhase("idle");
+      }
+    } catch {
+      input.current?.focus();
+    }
+  };
+  const saving = phase === "saving";
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-bind" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-bind-hd" },
+      (0, import_react.createElement)("span", { className: "rw-bind-icon" }, (0, import_react.createElement)(LockIcon, { size: 17, strokeWidth: 1.7 })),
+      (0, import_react.createElement)(
+        "div",
+        { style: { minWidth: 0 } },
+        (0, import_react.createElement)("h2", null, "\u7ED1\u5B9A cxzq API key"),
+        (0, import_react.createElement)("p", null, "\u7C98\u8D34\u4E00\u6B21\u5373\u53EF\u3002\u5BC6\u94A5\u53EA\u5199\u8FDB\u672C\u673A\u51ED\u8BC1\u5E93\uFF08\u6743\u9650 0600\uFF09\uFF0C\u4E0D\u7ECF\u8FC7\u5BF9\u8BDD\u3001\u4E0D\u8FDB\u65E5\u5FD7\uFF0C\u4E5F\u4E0D\u4F1A\u968F\u62A5\u544A\u4E0A\u4F20\u3002")
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-form" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-field" },
+        (0, import_react.createElement)("input", {
+          ref: input,
+          className: "rw-input",
+          type: "password",
+          value: draft,
+          placeholder: "CXZQ_\u2026\u2026",
+          spellCheck: false,
+          autoComplete: "off",
+          onChange: (event) => {
+            setDraft(event.target.value);
+            if (phase !== "idle") {
+              setPhase("idle");
+              setMessage("");
+            }
+          },
+          onKeyDown: (event) => {
+            if (event.key === "Enter" && !saving) void submit();
+          }
+        }),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-field-tools" },
+          (0, import_react.createElement)("button", { className: "rw-iconbtn", title: "\u4ECE\u526A\u8D34\u677F\u7C98\u8D34", onClick: () => {
+            void paste();
+          } }, (0, import_react.createElement)(ClipIcon, { size: 15 }))
+        )
+      ),
+      (0, import_react.createElement)(
+        "button",
+        { className: "rw-submit", onClick: () => {
+          void submit();
+        }, disabled: saving },
+        saving ? (0, import_react.createElement)("span", { className: "rw-spin" }) : (0, import_react.createElement)(KeyIcon, { size: 15 }),
+        saving ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58\u5E76\u8FDE\u63A5"
+      )
+    ),
+    phase === "error" ? (0, import_react.createElement)("div", { className: "rw-msg err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : null,
+    phase === "saved" ? (0, import_react.createElement)("div", { className: "rw-msg ok" }, (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }), (0, import_react.createElement)("span", null, message)) : null,
+    value?.keyWritable === false ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-msg warn" },
+      (0, import_react.createElement)(WarnIcon, { size: 13 }),
+      (0, import_react.createElement)("span", null, "\u5F53\u524D profile \u6CA1\u6709\u53EF\u5199\u7684\u51ED\u8BC1\u670D\u52A1\uFF0C\u8FD9\u91CC\u5B58\u4E0D\u4E86 key\u3002\u8BF7\u628A CXZQ_API_KEY \u5199\u8FDB ~/.dsh/.env \u540E\u91CD\u542F DSH\u3002")
+    ) : null
+  );
+}
+function GuideCard({ pool, running, onStart, error }) {
+  const estimate = pool > 0 ? `\u7EA6 ${Math.max(10, Math.round(pool * 9 / 6 * 0.6))} \u79D2` : "\u4E8C\u5341\u79D2\u5DE6\u53F3";
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-guide" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-guide-hd" },
+      (0, import_react.createElement)("span", { className: "rw-guide-icon" }, (0, import_react.createElement)(WorkbenchIcon, { size: 17 })),
+      (0, import_react.createElement)(
+        "div",
+        { style: { minWidth: 0 } },
+        (0, import_react.createElement)("h2", null, running ? "\u6B63\u5728\u751F\u6210\u5DE5\u4F5C\u53F0" : "\u5DE5\u4F5C\u53F0\u8FD8\u6CA1\u751F\u6210"),
+        (0, import_react.createElement)("p", null, running ? "\u6B63\u5728\u8BFB\u53D6\u81EA\u9009\u80A1\u7684\u884C\u60C5\u3001\u8D22\u52A1\u4E0E\u8D44\u8BAF\uFF0C\u7B97\u5B8C\u4F1A\u81EA\u52A8\u94FA\u5230\u4E0B\u9762\u3002\u8FD9\u4E2A\u9875\u9762\u53EF\u4EE5\u5148\u653E\u7740\uFF0C\u5207\u8D70\u4E5F\u4E0D\u4F1A\u4E2D\u65AD\u3002" : "\u70B9\u4E00\u4E0B\uFF0C\u628A\u8D26\u53F7\u4E0B\u7684\u81EA\u9009\u80A1\u4E00\u6B21\u6027\u53D6\u5168\uFF1A\u5B9E\u65F6\u884C\u60C5\u3001\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41\u3001\u8D44\u91D1\u6D41\u3001\u7814\u62A5\u516C\u544A\u3001\u5238\u5546\u6668\u4F1A\uFF0C\u518D\u7B97\u6210\u7EC4\u5408\u7814\u5224\u4E0E\u8DDF\u8E2A\u5361\u7247\u3002\u6570\u636E\u53EA\u7559\u5728\u672C\u673A\uFF0C\u4E0B\u6B21\u6253\u5F00\u76F4\u63A5\u770B\uFF0C\u4E0D\u7528\u91CD\u65B0\u53D6\u3002")
+      )
+    ),
+    running ? null : (0, import_react.createElement)(
+      "div",
+      { className: "rw-guide-foot" },
+      (0, import_react.createElement)(
+        "button",
+        { className: "rw-btn primary lg", onClick: onStart },
+        (0, import_react.createElement)(PlayIcon, { size: 14 }),
+        "\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0"
+      ),
+      (0, import_react.createElement)("span", { className: "rw-guide-hint" }, `${estimate} \xB7 \u751F\u6210\u540E\u53EF\u968F\u65F6\u70B9\u53F3\u4E0A\u89D2\u5237\u65B0`)
+    ),
+    error ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null
+  );
+}
+function ProgressBar({ build }) {
+  const done = build?.done ?? 0;
+  const total = build?.total ?? 0;
+  const ratio = total > 0 ? Math.min(1, done / total) : 0;
+  const failed = build?.state === "error";
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-prog" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-prog-top" },
+      (0, import_react.createElement)("span", { className: "rw-prog-stage" }, build?.stage ?? "\u51C6\u5907\u4E2D"),
+      (0, import_react.createElement)("span", { className: "rw-prog-num" }, total > 0 ? `${done} / ${total}` : "")
+    ),
+    (0, import_react.createElement)("div", { className: "rw-bar" }, (0, import_react.createElement)("div", { className: `rw-bar-in${failed ? " err" : ""}`, style: { width: `${Math.round(ratio * 100)}%` } })),
+    failed ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, build.error)) : null
+  );
+}
+function Spark({ data, className }) {
+  const list = norm(data).filter((value) => typeof value === "number" && Number.isFinite(value));
+  if (list.length < 2) return null;
+  const min = Math.min(...list);
+  const max = Math.max(...list);
+  const range = max - min || 1;
+  const step = 100 / (list.length - 1);
+  const points = list.map((value, index) => `${(index * step).toFixed(2)},${(28 - (value - min) / range * 28).toFixed(2)}`);
+  const up = list[list.length - 1] >= list[0];
+  return (0, import_react.createElement)(
+    "svg",
+    {
+      className,
+      viewBox: "0 0 100 28",
+      preserveAspectRatio: "none",
+      width: "100%",
+      height: 34,
+      style: { display: "block", overflow: "visible" },
+      "aria-hidden": "true"
+    },
+    (0, import_react.createElement)("polyline", {
+      points: points.join(" "),
+      fill: "none",
+      stroke: up ? UP : DOWN,
+      strokeWidth: 1.6,
+      strokeLinejoin: "round",
+      strokeLinecap: "round",
+      vectorEffect: "non-scaling-stroke"
+    })
+  );
+}
+function HitCard({ hit, stock }) {
+  const cls = hit.kind === "\u6076\u5316" ? "bad" : hit.kind === "\u5F3A\u5316" ? "good" : "info";
+  return (0, import_react.createElement)(
+    "div",
+    { className: `rw-hit ${cls}` },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-hit-hd" },
+      (0, import_react.createElement)("span", { className: "rw-hit-tag" }, hit.tag),
+      (0, import_react.createElement)("span", { className: "rw-hit-name" }, hit.name),
+      stock ? (0, import_react.createElement)("span", { className: "rw-hit-stock" }, `${stock.name} ${stock.code}`) : null
+    ),
+    (0, import_react.createElement)("div", { className: "rw-hit-val" }, "\u5B9E\u6D4B ", (0, import_react.createElement)("b", null, hit.actual), (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, `\u3000${hit.cond}`)),
+    (0, import_react.createElement)("div", { className: "rw-hit-why" }, hit.why),
+    hit.kind === "\u6076\u5316" && hit.act ? (0, import_react.createElement)("div", { className: "rw-hit-act" }, "\u5BF9\u7B56 ", hit.act) : null
+  );
+}
+function StockDetail({ stock }) {
+  if (!stock) {
+    return (0, import_react.createElement)("div", { className: "rw-card rw-detail" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u5DE6\u4FA7\u9009\u4E00\u53EA\u6807\u7684\u770B\u8BE6\u60C5"));
+  }
+  const fin = norm(stock.fin).slice(-4);
+  const last = fin[fin.length - 1];
+  const cards = norm(stock.cards);
+  const events = norm(stock.events);
+  const metrics = stock.metrics ?? {};
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-card rw-detail" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-dt-head" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-dt-top" },
+        (0, import_react.createElement)(
+          "div",
+          { style: { minWidth: 0 } },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-dt-name" },
+            stock.name,
+            (0, import_react.createElement)("span", { className: `rw-badge ${STATUS_TONE[stock.status] ?? "idle"}` }, STATUS_LABEL[stock.status] ?? stock.status)
+          ),
+          (0, import_react.createElement)("div", { className: "rw-dt-code" }, `${stock.code} \xB7 ${stock.marketLabel}${stock.industry ? ` \xB7 ${stock.industry}` : ""}`)
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-dt-price" },
+          (0, import_react.createElement)("div", { className: `rw-dt-p ${tone(stock.pct)}` }, price(stock.price)),
+          (0, import_react.createElement)("div", { className: `rw-dt-pc ${tone(stock.pct)}` }, pctText(stock.pct))
+        )
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-dt-attr" },
+        (0, import_react.createElement)("span", null, "\u5E02\u503C ", (0, import_react.createElement)("b", null, stock.mv === null ? "\u2014" : `${stock.mv} \u4EBF`)),
+        (0, import_react.createElement)("span", null, "PE ", (0, import_react.createElement)("b", null, digits(stock.pe, 1))),
+        (0, import_react.createElement)("span", null, "PB ", (0, import_react.createElement)("b", null, digits(stock.pb, 2))),
+        (0, import_react.createElement)("span", null, "\u6210\u4EA4\u989D ", (0, import_react.createElement)("b", null, stock.amount === null ? "\u2014" : `${stock.amount} \u4EBF`)),
+        stock.flow ? (0, import_react.createElement)("span", null, "\u4E3B\u529B\u5F53\u65E5 ", (0, import_react.createElement)("b", { className: tone(stock.flow.main) }, stock.flow.main === null ? "\u2014" : `${stock.flow.main} \u4E07`)) : null,
+        stock.flow ? (0, import_react.createElement)("span", null, "5 \u65E5 ", (0, import_react.createElement)("b", { className: tone(stock.flow.main5) }, stock.flow.main5 === null ? "\u2014" : `${stock.flow.main5} \u4E07`)) : null
+      ),
+      stock.trend && stock.trend.length > 2 ? (0, import_react.createElement)("div", { style: { marginTop: 10 } }, (0, import_react.createElement)(Spark, { data: stock.trend })) : null,
+      stock.note ? (0, import_react.createElement)("div", { className: "rw-msg warn", style: { marginTop: 8 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, stock.note)) : null
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-dt-body" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-sec" },
+        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u7ECF\u8425\u72B6\u6001"),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-state" },
+          (0, import_react.createElement)("span", { className: "rw-state-l" }, stock.strength?.label ?? "\u6570\u636E\u4E0D\u8DB3"),
+          (0, import_react.createElement)("span", { className: "rw-state-r" }, stock.strength?.reason ?? "")
+        )
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-sec" },
+        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u533A\u95F4\u8868\u73B0", (0, import_react.createElement)("span", { className: "aux" }, stock.win ? `${stock.win.from} \u81F3 ${stock.win.to}\uFF08${stock.win.days} \u4EA4\u6613\u65E5\uFF09` : "\u65E0\u65E5\u7EBF")),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-metrics" },
+          metric("\u8FD1\u4E00\u5E74", stock.ret1y === null ? "\u2014" : pctText(stock.ret1y), tone(stock.ret1y)),
+          metric("\u6700\u5927\u56DE\u64A4", stock.mdd1y === null ? "\u2014" : `${stock.mdd1y.toFixed(1)}%`, "rw-down"),
+          metric("\u5E74\u5316\u6CE2\u52A8", stock.vol1y === null ? "\u2014" : `${stock.vol1y.toFixed(1)}%`, ""),
+          metric("\u5BF9 MA60", metrics.ma60Gap === null || metrics.ma60Gap === void 0 ? "\u2014" : pctText(metrics.ma60Gap), tone(metrics.ma60Gap))
+        )
+      ),
+      cards.length === 0 ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-sec" },
+        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u8DDF\u8E2A\u5361\u7247", (0, import_react.createElement)("span", { className: "aux" }, `${cards.length} \u5F20\u547D\u4E2D`)),
+        (0, import_react.createElement)("div", { className: "rw-hits" }, ...cards.map((hit) => (0, import_react.createElement)(HitCard, { key: hit.id, hit })))
+      ),
+      fin.length === 0 ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-sec" },
+        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u5355\u5B63\u8D22\u52A1", (0, import_react.createElement)("span", { className: "aux" }, "\u5355\u5B63\u7531\u7D2F\u8BA1\u503C\u5DEE\u5206\u8FD8\u539F")),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-tbl-wrap" },
+          (0, import_react.createElement)(
+            "table",
+            { className: "rw-tbl" },
+            (0, import_react.createElement)("thead", null, (0, import_react.createElement)(
+              "tr",
+              null,
+              (0, import_react.createElement)("th", null, "\u62A5\u544A\u671F"),
+              (0, import_react.createElement)("th", null, "\u5355\u5B63\u8425\u6536"),
+              (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
+              (0, import_react.createElement)("th", null, "\u5355\u5B63\u51C0\u5229"),
+              (0, import_react.createElement)("th", null, "\u540C\u6BD4"),
+              (0, import_react.createElement)("th", null, "\u6BDB\u5229\u7387"),
+              (0, import_react.createElement)("th", null, "\u73B0\u91D1\u542B\u91CF")
+            )),
+            (0, import_react.createElement)("tbody", null, ...fin.map((row) => (0, import_react.createElement)(
+              "tr",
+              { key: row.period },
+              (0, import_react.createElement)("td", { className: "period" }, row.period),
+              (0, import_react.createElement)("td", null, yi(row.sinRev)),
+              (0, import_react.createElement)("td", { className: tone(row.sinRevYoy) }, row.sinRevYoy === null ? "\u2014" : pctText(row.sinRevYoy)),
+              (0, import_react.createElement)("td", null, yi(row.sinNp)),
+              (0, import_react.createElement)("td", { className: tone(row.sinNpYoy) }, row.sinNpYoy === null ? "\u2014" : pctText(row.sinNpYoy)),
+              (0, import_react.createElement)("td", null, row.gm === null ? "\u2014" : `${row.gm.toFixed(1)}%`),
+              (0, import_react.createElement)("td", null, digits(row.ocfNp, 2))
+            )))
+          )
+        ),
+        last ? (0, import_react.createElement)(
+          "div",
+          { className: "rw-foot", style: { marginTop: 8 } },
+          `\u91D1\u989D\u5355\u4F4D\uFF1A\u4EBF\u5143\u3002\u6700\u65B0\u62A5\u544A\u671F ${last.period}\uFF1B\u5355\u5B63\u8425\u6536\u7531\u7D2F\u8BA1\u503C\u9010\u5B63\u5DEE\u5206\uFF0C\u4E0E\u63A5\u53E3\u5355\u5B63\u5B57\u6BB5\u504F\u5DEE\u8D85\u8FC7 1% \u65F6\u4EE5\u5DEE\u5206\u4E3A\u51C6\u3002`
+        ) : null
+      ),
+      events.length === 0 ? null : (0, import_react.createElement)(
+        "div",
+        { className: "rw-sec" },
+        (0, import_react.createElement)("div", { className: "rw-sec-t" }, "\u7814\u62A5\u4E0E\u516C\u544A", (0, import_react.createElement)("span", { className: "aux" }, `${events.length} \u6761`)),
+        (0, import_react.createElement)("div", null, ...events.map((event, index) => (0, import_react.createElement)(
+          "div",
+          {
+            key: `${event.date}-${index}`,
+            style: { display: "flex", gap: 8, alignItems: "baseline", padding: "6px 0", borderBottom: "1px solid var(--dsw-alias-border-l,#F5F6F8)", fontSize: 12.2, lineHeight: 1.5 }
+          },
+          (0, import_react.createElement)("span", { style: { flex: "0 0 74px", fontSize: 11.3, color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontFamily: "var(--ds-font-family-code,ui-monospace,Menlo,monospace)" } }, event.date.slice(5)),
+          (0, import_react.createElement)("span", { style: { flex: "0 0 auto", fontSize: 10.5, padding: "1px 5px", borderRadius: 4, background: "var(--dsw-alias-bg-layer-2,#F1F4F8)", color: "var(--dsw-alias-label-secondary,#5B6472)" } }, event.type),
+          (0, import_react.createElement)("span", { style: { minWidth: 0, color: "var(--dsw-alias-label-secondary,#5B6472)" } }, event.title),
+          event.org ? (0, import_react.createElement)("span", { style: { marginLeft: "auto", flex: "0 0 auto", fontSize: 11.3, color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, event.org) : null
+        )))
+      )
+    )
+  );
+}
+function metric(label, value, cls) {
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-metric" },
+    (0, import_react.createElement)("div", { className: "rw-metric-k" }, label),
+    (0, import_react.createElement)("div", { className: `rw-metric-v ${cls ?? ""}` }, value)
+  );
+}
+function Overview({ snapshot }) {
+  const [query, setQuery] = (0, import_react.useState)("");
+  const [selected, setSelected] = (0, import_react.useState)(null);
+  const stocks = norm(snapshot.stocks);
+  const filtered = (0, import_react.useMemo)(() => {
+    const keyword = query.trim().toLowerCase();
+    if (keyword === "") return stocks;
+    return stocks.filter((stock) => stock.name.toLowerCase().includes(keyword) || stock.code.includes(keyword));
+  }, [stocks, query]);
+  const current = filtered.find((stock) => stock.code === selected) ?? filtered[0] ?? stocks[0];
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-split" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-side" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-search" },
+        (0, import_react.createElement)("input", {
+          value: query,
+          placeholder: `\u641C\u7D22\u540D\u79F0\u6216\u4EE3\u7801\uFF08${stocks.length} \u53EA\uFF09`,
+          onChange: (event) => setQuery(event.target.value)
+        })
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-list" },
+        filtered.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u5339\u914D\u5230") : filtered.map((stock) => (0, import_react.createElement)(
+          "div",
+          {
+            key: stock.code,
+            className: `rw-item${stock.code === current?.code ? " on" : ""}`,
+            onClick: () => setSelected(stock.code)
+          },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-item-main" },
+            (0, import_react.createElement)("div", { className: "rw-item-n" }, stock.name),
+            (0, import_react.createElement)("div", { className: "rw-item-c" }, `${stock.code}${stock.industry ? ` \xB7 ${stock.industry.slice(0, 6)}` : ""}`)
+          ),
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-item-rt" },
+            (0, import_react.createElement)("div", { className: `rw-item-p ${tone(stock.pct)}` }, price(stock.price)),
+            (0, import_react.createElement)("div", { className: `rw-item-pc ${tone(stock.pct)}` }, pctText(stock.pct))
+          )
+        ))
+      )
+    ),
+    (0, import_react.createElement)(StockDetail, { stock: current })
+  );
+}
+function Portfolio({ snapshot }) {
+  const stocks = norm(snapshot.stocks);
+  const stats = snapshot.stats ?? {};
+  const covered = stocks.filter((stock) => stock.status === "full");
+  const quotes = stocks.filter((stock) => stock.price !== null);
+  const up = quotes.filter((stock) => (stock.pct ?? 0) > 0).length;
+  const down = quotes.filter((stock) => (stock.pct ?? 0) < 0).length;
+  const flat = quotes.length - up - down;
+  const medianPct = median(quotes.map((stock) => stock.pct));
+  const industries = (0, import_react.useMemo)(() => {
+    const bucket = /* @__PURE__ */ new Map();
+    for (const stock of covered) {
+      const name2 = stock.industry === "" ? "\u672A\u5206\u7C7B" : stock.industry;
+      const entry = bucket.get(name2) ?? { name: name2, count: 0, pcts: [], mv: 0 };
+      entry.count += 1;
+      if (stock.pct !== null) entry.pcts.push(stock.pct);
+      entry.mv += stock.mv ?? 0;
+      bucket.set(name2, entry);
+    }
+    return [...bucket.values()].map((item) => ({ name: item.name, count: item.count, avg: median(item.pcts), mv: item.mv })).sort((a, b) => b.count - a.count);
+  }, [covered]);
+  const peList = covered.map((stock) => stock.pe).filter((value) => typeof value === "number" && value > 0);
+  const peMedian = median(peList);
+  const cheap = peList.filter((value) => value <= 12).length;
+  const strengthBucket = /* @__PURE__ */ new Map();
+  for (const stock of covered) {
+    const label = stock.strength?.label ?? "\u6570\u636E\u4E0D\u8DB3";
+    strengthBucket.set(label, (strengthBucket.get(label) ?? 0) + 1);
+  }
+  const strongCount = (strengthBucket.get("\u5168\u9762\u5411\u597D") ?? 0) + (strengthBucket.get("\u591A\u6570\u5411\u597D") ?? 0);
+  const weakCount = (strengthBucket.get("\u627F\u538B") ?? 0) + (strengthBucket.get("\u5168\u9762\u627F\u538B") ?? 0);
+  const totalMv = covered.reduce((sum, stock) => sum + (stock.mv ?? 0), 0);
+  const top3 = [...covered].sort((a, b) => (b.mv ?? 0) - (a.mv ?? 0)).slice(0, 3);
+  const top3Share = totalMv > 0 ? top3.reduce((sum, stock) => sum + (stock.mv ?? 0), 0) / totalMv * 100 : null;
+  const best = [...quotes].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0];
+  const worst = [...quotes].sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0))[0];
+  const maxCount = Math.max(1, ...industries.map((item) => item.count));
+  return (0, import_react.createElement)(
+    "div",
+    null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-kpis" },
+      kpi("\u81EA\u9009\u80A1", String(stats.pool ?? stocks.length), `\u5176\u4E2D ${stats.covered ?? 0} \u53EA\u6570\u636E\u5B8C\u6574`, ""),
+      kpi("\u5F53\u671F\u6DA8\u8DCC", `${up} \u6DA8 / ${down} \u8DCC`, `\u4E2D\u4F4D ${medianPct === null ? "\u2014" : pctText(medianPct)}`, medianPct === null ? "" : medianPct > 0 ? "rw-up" : "rw-down"),
+      kpi("\u6838\u5FC3\u547D\u4E2D", String(stats.coreHits ?? 0), `\u5168\u90E8\u547D\u4E2D ${stats.hits ?? 0} \u5F20\uFF0C\u8986\u76D6 ${stats.cardsEvaluated ?? 0} \u53EA`, "warn"),
+      kpi("PE \u4E2D\u4F4D", digits(peMedian, 1), `${cheap} \u53EA\u4F4E\u4E8E 12 \u500D`, "")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-card", style: { marginBottom: 12 } },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-hd" },
+        (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u8FD9\u7EC4\u6807\u7684\u5F53\u524D\u5728\u4EC0\u4E48\u4F4D\u7F6E"),
+        (0, import_react.createElement)("span", { className: "rw-card-note" }, snapshot.tradeDate)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-bd" },
+        (0, import_react.createElement)(
+          "div",
+          { style: { display: "grid", gap: 9, fontSize: 12.6, lineHeight: 1.75, color: "var(--dsw-alias-label-secondary,#5B6472)" } },
+          (0, import_react.createElement)(
+            "div",
+            null,
+            "\xB7 ",
+            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u6DA8\u8DCC\u7ED3\u6784 "),
+            `${quotes.length} \u53EA\u6709\u62A5\u4EF7\uFF0C${up} \u53EA\u4E0A\u6DA8\u3001${down} \u53EA\u4E0B\u8DCC${flat > 0 ? `\u3001${flat} \u53EA\u5E73\u76D8` : ""}${best && worst ? `\uFF1B\u6700\u5F3A ${best.name} ${pctText(best.pct)}\uFF0C\u6700\u5F31 ${worst.name} ${pctText(worst.pct)}` : ""}\u3002`
+          ),
+          (0, import_react.createElement)(
+            "div",
+            null,
+            "\xB7 ",
+            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u4F30\u503C\u5206\u5E03 "),
+            peMedian === null ? "\u6CA1\u6709\u53EF\u7528\u7684 PE \u6570\u636E\u3002" : `PE \u4E2D\u4F4D ${digits(peMedian, 1)} \u500D\uFF0C${cheap} \u53EA\u4F4E\u4E8E 12 \u500D\u3001${peList.filter((value) => value >= 50).length} \u53EA\u9AD8\u4E8E 50 \u500D\u3002\u8DE8\u884C\u4E1A\u4E0D\u53EF\u76F4\u63A5\u6BD4\u8F83\uFF0C\u4EC5\u4F5C\u7C97\u7B5B\u3002`
+          ),
+          (0, import_react.createElement)(
+            "div",
+            null,
+            "\xB7 ",
+            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u7ECF\u8425\u72B6\u6001 "),
+            `${covered.length} \u53EA\u6709\u8D22\u52A1\u6570\u636E\uFF1A${strongCount} \u53EA\u5411\u597D\u3001${weakCount} \u53EA\u627F\u538B\uFF0C\u5176\u4F59\u597D\u574F\u53C2\u534A\u6216\u6570\u636E\u4E0D\u8DB3\u3002`
+          ),
+          (0, import_react.createElement)(
+            "div",
+            null,
+            "\xB7 ",
+            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u96C6\u4E2D\u5EA6 "),
+            top3Share === null ? "\u5E02\u503C\u6570\u636E\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u8BA1\u7B97\u3002" : `\u524D\u4E09\u5927\u5408\u8BA1\u5360 ${top3Share.toFixed(1)}%\uFF08${top3.map((stock) => stock.name).join("\u3001")}\uFF09\uFF0C${top3Share > 60 ? "\u7EC4\u5408\u7ED3\u679C\u9AD8\u5EA6\u4F9D\u8D56\u8FD9\u51E0\u53EA\uFF0C\u9700\u91CD\u70B9\u5173\u6CE8\u5176\u4E2A\u80A1\u98CE\u9669" : "\u5355\u4E00\u4E2A\u80A1\u5BF9\u7EC4\u5408\u7684\u5F71\u54CD\u76F8\u5BF9\u53EF\u63A7"}\u3002`
+          ),
+          stats.missing > 0 ? (0, import_react.createElement)(
+            "div",
+            null,
+            "\xB7 ",
+            (0, import_react.createElement)("b", { style: { color: "var(--dsw-alias-label-primary,#111417)" } }, "\u8986\u76D6\u7F3A\u53E3 "),
+            `${stats.missing} \u53EA\u56E0\u6570\u636E\u6E90\u4E0D\u8986\u76D6\u4E0D\u505A\u63A8\u7B97\uFF0C${stats.quoteOnly} \u53EA\u4EC5\u6709\u884C\u60C5\uFF0C\u8BE6\u89C1\u300C\u6570\u636E\u8986\u76D6\u300D\u3002`
+          ) : null
+        )
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 } },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-hd" },
+          (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u884C\u4E1A\u5206\u5E03"),
+          (0, import_react.createElement)("span", { className: "rw-card-note" }, `${industries.length} \u4E2A\u884C\u4E1A`)
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-bd" },
+          industries.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u884C\u4E1A\u6570\u636E") : (0, import_react.createElement)("div", { className: "rw-bars" }, ...industries.map((item) => (0, import_react.createElement)(
+            "div",
+            { className: "rw-barrow", key: item.name },
+            (0, import_react.createElement)("span", { className: "rw-barlabel", title: item.name }, item.name),
+            (0, import_react.createElement)("div", { className: "rw-bartrack" }, (0, import_react.createElement)("div", { className: "rw-barfill", style: { width: `${Math.round(item.count / maxCount * 100)}%` } })),
+            (0, import_react.createElement)("span", { className: "rw-barval" }, `${item.count} \u53EA`)
+          )))
+        )
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-hd" },
+          (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u7ECF\u8425\u72B6\u6001\u5206\u5E03"),
+          (0, import_react.createElement)("span", { className: "rw-card-note" }, "\u56DB\u8DEF\u4FE1\u53F7\u5B9A\u6863")
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-bd" },
+          covered.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u53EF\u8BC4\u4F30\u7684\u8D22\u52A1\u6570\u636E") : (0, import_react.createElement)("div", { className: "rw-bars" }, ...["\u5168\u9762\u5411\u597D", "\u591A\u6570\u5411\u597D", "\u597D\u574F\u53C2\u534A", "\u627F\u538B", "\u5168\u9762\u627F\u538B"].map((label) => {
+            const count = strengthBucket.get(label) ?? 0;
+            return (0, import_react.createElement)(
+              "div",
+              { className: "rw-barrow", key: label },
+              (0, import_react.createElement)("span", { className: "rw-barlabel" }, label),
+              (0, import_react.createElement)("div", { className: "rw-bartrack" }, (0, import_react.createElement)("div", {
+                className: "rw-barfill",
+                style: { width: `${Math.round(count / Math.max(1, covered.length) * 100)}%`, background: label.includes("\u5411\u597D") ? DOWN : label.includes("\u627F\u538B") ? UP : BRAND_LIGHT }
+              })),
+              (0, import_react.createElement)("span", { className: "rw-barval" }, `${count} \u53EA`)
+            );
+          }))
+        )
+      )
+    )
+  );
+}
+function kpi(label, value, note, cls) {
+  return (0, import_react.createElement)(
+    "div",
+    { className: `rw-kpi ${cls === "rw-up" ? "bad" : cls === "rw-down" ? "ok" : cls === "warn" ? "warn" : ""}` },
+    (0, import_react.createElement)("div", { className: "rw-kpi-k" }, label),
+    (0, import_react.createElement)("div", { className: `rw-kpi-v ${cls ?? ""}` }, value),
+    (0, import_react.createElement)("div", { className: "rw-kpi-s" }, note)
+  );
+}
+function Morning({ snapshot }) {
+  const items = norm(snapshot.morning);
+  if (items.length === 0) {
+    return (0, import_react.createElement)("div", { className: "rw-card" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u8FD9\u4E00\u8F6E\u6CA1\u6709\u53D6\u5230\u5238\u5546\u6668\u4F1A\u3002"));
+  }
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-card" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-card-hd" },
+      (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u5238\u5546\u6668\u4F1A"),
+      (0, import_react.createElement)("span", { className: "rw-card-note" }, `${items.length} \u5BB6 \xB7 \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u6539\u5199\u539F\u610F`)
+    ),
+    (0, import_react.createElement)("div", null, ...items.map((item, index) => (0, import_react.createElement)(
+      "div",
+      { className: "rw-morn", key: `${item.date}-${index}` },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-morn-hd" },
+        (0, import_react.createElement)("span", { className: "rw-morn-media" }, item.media),
+        (0, import_react.createElement)("span", { className: "rw-morn-date" }, item.date),
+        item.url ? (0, import_react.createElement)("a", { className: "rw-link rw-morn-more", href: item.url, target: "_blank", rel: "noreferrer" }, "\u539F\u6587 \u203A") : null
+      ),
+      (0, import_react.createElement)("div", { className: "rw-morn-txt" }, item.content)
+    )))
+  );
+}
+function CardsView({ snapshot }) {
+  const [filter, setFilter] = (0, import_react.useState)("all");
+  const stocks = norm(snapshot.stocks);
+  const rows = [];
+  for (const stock of stocks) {
+    for (const hit of norm(stock.cards)) rows.push({ stock, hit });
+  }
+  const counts = {
+    all: rows.length,
+    core: rows.filter((row) => row.hit.core).length,
+    \u6076\u5316: rows.filter((row) => row.hit.kind === "\u6076\u5316").length,
+    \u5F3A\u5316: rows.filter((row) => row.hit.kind === "\u5F3A\u5316").length,
+    \u63D0\u793A: rows.filter((row) => row.hit.kind === "\u63D0\u793A").length
+  };
+  const shown = filter === "all" ? rows : filter === "core" ? rows.filter((row) => row.hit.core) : rows.filter((row) => row.hit.kind === filter);
+  const order = { \u6076\u5316: 0, \u63D0\u793A: 1, \u5F3A\u5316: 2 };
+  shown.sort((a, b) => (order[a.hit.kind] ?? 9) - (order[b.hit.kind] ?? 9));
+  const tabs = [
+    ["all", "\u5168\u90E8", counts.all],
+    ["core", "\u6838\u5FC3", counts.core],
+    ["\u6076\u5316", "\u6076\u5316", counts.\u6076\u5316],
+    ["\u5F3A\u5316", "\u5F3A\u5316", counts.\u5F3A\u5316],
+    ["\u63D0\u793A", "\u63D0\u793A", counts.\u63D0\u793A]
+  ];
+  return (0, import_react.createElement)(
+    "div",
+    null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-tabs", style: { marginBottom: 12 } },
+      ...tabs.map(([key, label, count]) => (0, import_react.createElement)("button", {
+        key,
+        className: `rw-tab${filter === key ? " on" : ""}`,
+        onClick: () => setFilter(key)
+      }, label, (0, import_react.createElement)("span", { className: "n" }, String(count))))
+    ),
+    shown.length === 0 ? (0, import_react.createElement)("div", { className: "rw-card" }, (0, import_react.createElement)("div", { className: "rw-empty" }, "\u8FD9\u4E00\u6863\u6CA1\u6709\u547D\u4E2D\u3002")) : (0, import_react.createElement)("div", { className: "rw-hits" }, ...shown.map((row, index) => (0, import_react.createElement)(HitCard, {
+      key: `${row.stock.code}-${row.hit.id}-${index}`,
+      hit: row.hit,
+      stock: row.stock
+    }))),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-foot" },
+      "\u5361\u7247\u53EA\u5224\u300C\u6761\u4EF6\u6709\u6CA1\u6709\u6EE1\u8DB3\u300D\uFF0C\u4E0D\u6784\u6210\u4E70\u5356\u5EFA\u8BAE\u3002\u9608\u503C\u4E0E\u5224\u65AD\u6807\u51C6\u5199\u5728\u5404\u5361\u53F3\u4E0A\uFF1B\u8D44\u91D1\u7C7B\u7528\u300C\u51C0\u989D \xF7 \u6210\u4EA4\u989D\u300D\u4E0E\u300C\u4E94\u65E5\u51C0\u989D \xF7 \u603B\u5E02\u503C\u300D\uFF0C\u907F\u514D\u5927\u5C0F\u76D8\u4E0D\u53EF\u6BD4\u3002"
+    )
+  );
+}
+function Coverage({ snapshot }) {
+  const stocks = norm(snapshot.stocks);
+  const stats = snapshot.stats ?? {};
+  const groups = [
+    ["full", "\u8986\u76D6\u5B8C\u6574", "\u6709\u884C\u60C5\u3001\u6709\u8D22\u52A1\uFF0C\u53EF\u505A\u57FA\u672C\u9762\u7814\u5224"],
+    ["quote", "\u4EC5\u884C\u60C5", "\u53EA\u6709\u5B9E\u65F6\u62A5\u4EF7\uFF0C\u65E0\u8D22\u52A1\u6570\u636E\uFF0C\u4E0D\u505A\u57FA\u672C\u9762\u5224\u65AD"],
+    ["none", "\u65E0\u6570\u636E", "\u884C\u60C5\u4E0E\u8D22\u52A1\u90FD\u53D6\u4E0D\u5230\uFF0C\u5217\u5728\u4E0B\u9762\u8BF4\u660E\u539F\u56E0"]
+  ];
+  return (0, import_react.createElement)(
+    "div",
+    null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-kpis", style: { gridTemplateColumns: "repeat(3,minmax(0,1fr))", marginBottom: 12 } },
+      kpi("\u8986\u76D6\u5B8C\u6574", `${stats.covered ?? 0} \u53EA`, `\u5360 ${stats.pool ? Math.round((stats.covered ?? 0) / stats.pool * 100) : 0}%`, ""),
+      kpi("\u4EC5\u884C\u60C5", `${stats.quoteOnly ?? 0} \u53EA`, "\u884C\u60C5\u53EF\u7528\uFF0C\u8D22\u52A1\u4E0D\u8986\u76D6", "warn"),
+      kpi("\u65E0\u6570\u636E", `${stats.missing ?? 0} \u53EA`, "\u89C1\u4E0B\u65B9\u5F52\u56E0", (stats.missing ?? 0) > 0 ? "rw-up" : "")
+    ),
+    ...groups.map(([key, title, note]) => {
+      const list = stocks.filter((stock) => stock.status === key);
+      if (list.length === 0) return null;
+      return (0, import_react.createElement)(
+        "div",
+        { className: "rw-card", key, style: { marginBottom: 12 } },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-hd" },
+          (0, import_react.createElement)("h3", { className: "rw-card-t" }, title),
+          (0, import_react.createElement)("span", { className: "rw-card-note" }, `${list.length} \u53EA \xB7 ${note}`)
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card-bd", style: { paddingTop: 4, paddingBottom: 6 } },
+          ...list.map((stock) => (0, import_react.createElement)(
+            "div",
+            { className: "rw-cov", key: stock.code },
+            (0, import_react.createElement)("span", { className: "rw-cov-code" }, stock.code),
+            (0, import_react.createElement)("span", { className: "rw-cov-name", title: stock.name }, stock.name),
+            (0, import_react.createElement)("span", { className: "rw-cov-note" }, key === "full" ? `${stock.industry || stock.marketLabel} \xB7 ${stock.fin?.length ?? 0} \u671F\u8D22\u52A1 \xB7 ${stock.win?.days ?? 0} \u6839\u65E5\u7EBF` : stock.note || "\u2014")
+          ))
+        )
+      );
+    }),
+    norm(snapshot.errors).length > 0 ? (0, import_react.createElement)(
+      "div",
+      { className: "rw-card" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-hd" },
+        (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u53D6\u6570\u544A\u8B66"),
+        (0, import_react.createElement)("span", { className: "rw-card-note" }, `${norm(snapshot.errors).length} \u6761`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-card-bd", style: { fontSize: 12, lineHeight: 1.7, color: "var(--dsw-alias-label-secondary,#5B6472)" } },
+        ...norm(snapshot.errors).map((message, index) => (0, import_react.createElement)("div", { key: index }, "\xB7 ", message))
+      )
+    ) : null,
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-foot" },
+      `\u6570\u636E\u6765\u6E90\uFF1A\u884C\u60C5/\u65E5\u7EBF/\u8D44\u91D1\u6D41 ${snapshot.baseUrl ?? ""} \u7684 market \u7F51\u5173\uFF1B\u8D22\u52A1\u6307\u6807\u4E0E\u73B0\u91D1\u6D41 finance \u7F51\u5173\uFF1B\u7814\u62A5\u3001\u516C\u544A\u3001\u6668\u4F1A news \u7F51\u5173\uFF1B\u81EA\u9009\u80A1\u6E05\u5355 optional-stock \u7F51\u5173\u3002\u8986\u76D6\u4E0D\u5230\u7684\u4E00\u5F8B\u6807\u6CE8\u539F\u56E0\uFF0C\u4E0D\u4EE5 0 \u6216\u7A7A\u503C\u4EE3\u66FF\u3002`
+    )
+  );
+}
+var TABS = [
+  ["overview", "\u6982\u89C8"],
+  ["portfolio", "\u7EC4\u5408\u7814\u5224"],
+  ["morning", "\u6668\u4F1A\u6458\u8981"],
+  ["cards", "\u8DDF\u8E2A\u5361\u7247"],
+  ["coverage", "\u6570\u636E\u8986\u76D6"]
+];
+function Workbench() {
+  const { status, snapshot, build, error, loading, reload, start } = useWorkbench();
+  const [tab, setTab] = (0, import_react.useState)("overview");
+  const [showKey, setShowKey] = (0, import_react.useState)(false);
+  const bound = status?.keyConfigured === true;
+  const connected = status?.connectedCount ?? 0;
+  const servers = status?.servers?.length ?? 4;
+  const running = build?.state === "running";
+  const ready = bound && connected === servers && servers > 0;
+  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u68C0\u67E5\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), bound ? "\u8FDE\u63A5\u4E2D" : "\u5F85\u7ED1\u5B9A\u5BC6\u94A5");
+  const stats = snapshot?.stats;
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-root" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-shell" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-top" },
+        (0, import_react.createElement)("div", { className: "rw-mark" }, (0, import_react.createElement)(WorkbenchIcon, { size: 21 })),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-titlebox" },
+          (0, import_react.createElement)("h1", { className: "rw-h1" }, "\u667A\u6295\u5DE5\u4F5C\u53F0", badge),
+          (0, import_react.createElement)("p", { className: "rw-sub" }, snapshot ? `\u81EA\u9009\u80A1 ${stats.pool} \u53EA \xB7 \u6570\u636E ${snapshot.tradeDate}${snapshot.session === "intraday" ? "\uFF08\u76D8\u4E2D\uFF09" : "\u6536\u76D8"} \xB7 \u751F\u6210\u4E8E ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })}` : "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
+        ),
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-actions" },
+          snapshot || running ? (0, import_react.createElement)("button", {
+            className: "rw-btn",
+            onClick: () => {
+              void start();
+            },
+            disabled: running || !ready,
+            title: ready ? "\u91CD\u65B0\u53D6\u4E00\u904D\u6570\uFF0C\u7B97\u5B8C\u66FF\u6362\u5F53\u524D\u7ED3\u679C" : "\u5148\u7ED1\u5B9A\u5BC6\u94A5\u3001\u7B49\u7F51\u5173\u8FDE\u4E0A\u518D\u751F\u6210"
+          }, (0, import_react.createElement)(RefreshIcon, { size: 14 }), running ? "\u751F\u6210\u4E2D" : "\u91CD\u65B0\u751F\u6210") : null,
+          (0, import_react.createElement)(
+            "button",
+            {
+              className: "rw-btn dot",
+              onClick: () => setShowKey((current) => !current),
+              title: bound ? "\u5BC6\u94A5\u5DF2\u7ED1\u5B9A\uFF0C\u70B9\u51FB\u66F4\u6362" : "\u7ED1\u5B9A\u5BC6\u94A5"
+            },
+            (0, import_react.createElement)("span", { className: `rw-dot`, style: { color: bound ? DOWN : WARN } }),
+            bound ? "\u5BC6\u94A5" : "\u7ED1\u5B9A\u5BC6\u94A5"
+          )
+        )
+      ),
+      !bound ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
+        void reload();
+      } }) : null,
+      bound && showKey ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
+        void reload();
+      } }) : null,
+      error ? (0, import_react.createElement)("div", { className: "rw-msg err", style: { marginBottom: 12 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null,
+      !snapshot && bound ? (0, import_react.createElement)(
+        "div",
+        null,
+        (0, import_react.createElement)(GuideCard, { pool: 0, running, onStart: () => {
+          void start();
+        }, error: build?.state === "error" ? build.error : null }),
+        running ? (0, import_react.createElement)(ProgressBar, { build }) : null,
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-card" },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-card-hd" },
+            (0, import_react.createElement)("h3", { className: "rw-card-t" }, "\u6570\u636E\u7F51\u5173"),
+            (0, import_react.createElement)("span", { className: "rw-card-note" }, `${connected} / ${servers} \u5DF2\u8FDE\u63A5`)
+          ),
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-card-bd", style: { display: "grid", gap: 8 } },
+            ...norm(status?.servers).map((server) => (0, import_react.createElement)(
+              "div",
+              {
+                key: server.name,
+                style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.3, lineHeight: 1.5 }
+              },
+              (0, import_react.createElement)(
+                "span",
+                { className: `rw-badge ${server.detail === "\u5DF2\u8FDE\u63A5" ? "ok" : "warn"}`, style: { height: 20 } },
+                (0, import_react.createElement)("span", { className: "rw-dot" }),
+                server.detail
+              ),
+              (0, import_react.createElement)("span", { style: { fontWeight: 500 } }, gatewayName(server.name)),
+              (0, import_react.createElement)("span", { style: { color: "var(--dsw-alias-label-tertiary,#8C95A3)" } }, server.label),
+              (0, import_react.createElement)("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-tertiary,#8C95A3)", fontSize: 11.5 } }, `${server.toolCount} \u4E2A\u5DE5\u5177`)
+            ))
+          )
+        )
+      ) : null,
+      snapshot ? (0, import_react.createElement)(
+        "div",
+        null,
+        running ? (0, import_react.createElement)(
+          "div",
+          { className: "rw-guide", style: { marginBottom: 14 } },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-guide-hd" },
+            (0, import_react.createElement)("span", { className: "rw-guide-icon" }, (0, import_react.createElement)(RefreshIcon, { size: 17 })),
+            (0, import_react.createElement)(
+              "div",
+              { style: { minWidth: 0 } },
+              (0, import_react.createElement)("h2", null, "\u6B63\u5728\u91CD\u65B0\u751F\u6210"),
+              (0, import_react.createElement)("p", null, "\u4E0B\u9762\u662F\u4E0A\u4E00\u6B21\u7684\u7ED3\u679C\uFF0C\u65B0\u7684\u7B97\u5B8C\u4F1A\u76F4\u63A5\u66FF\u6362\u3002")
+            )
+          ),
+          (0, import_react.createElement)(ProgressBar, { build })
+        ) : null,
+        !bound ? (0, import_react.createElement)(
+          "div",
+          { className: "rw-msg warn", style: { marginBottom: 12 } },
+          (0, import_react.createElement)(WarnIcon, { size: 13 }),
+          (0, import_react.createElement)("span", null, "\u5F53\u524D\u6CA1\u6709\u7ED1\u5B9A\u5BC6\u94A5\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u751F\u6210\u7684\u7ED3\u679C\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u770B\uFF1B\u91CD\u65B0\u7ED1\u5B9A\u540E\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u66F4\u65B0\u3002")
+        ) : null,
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-tabs" },
+          ...TABS.map(([key, label]) => (0, import_react.createElement)(
+            "button",
+            {
+              key,
+              className: `rw-tab${tab === key ? " on" : ""}`,
+              onClick: () => setTab(key)
+            },
+            label,
+            key === "cards" && stats?.hits ? (0, import_react.createElement)("span", { className: "n" }, String(stats.hits)) : null,
+            key === "coverage" && stats ? (0, import_react.createElement)("span", { className: "n" }, `${stats.covered}/${stats.pool}`) : null
+          ))
+        ),
+        tab === "overview" ? (0, import_react.createElement)(Overview, { snapshot }) : null,
+        tab === "portfolio" ? (0, import_react.createElement)(Portfolio, { snapshot }) : null,
+        tab === "morning" ? (0, import_react.createElement)(Morning, { snapshot }) : null,
+        tab === "cards" ? (0, import_react.createElement)(CardsView, { snapshot }) : null,
+        tab === "coverage" ? (0, import_react.createElement)(Coverage, { snapshot }) : null,
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-foot" },
+          "\u672C\u9875\u4E3A\u7814\u7A76\u8F85\u52A9\u4E0E\u4FE1\u606F\u6574\u7406\uFF0C\u5168\u90E8\u5185\u5BB9\u57FA\u4E8E\u516C\u5F00\u6570\u636E\u63A5\u53E3\uFF0C\u4E0D\u6784\u6210\u6295\u8D44\u5EFA\u8BAE\u6216\u6536\u76CA\u627F\u8BFA\u3002\u5E02\u573A\u6709\u98CE\u9669\uFF0C\u51B3\u7B56\u9700\u8C28\u614E\u3002"
+        )
+      ) : null,
+      !bound ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-foot", style: { marginTop: 4 } },
+        `\u56DB\u4E2A\u7F51\u5173\u4F4D\u4E8E ${status?.baseUrl ?? "-"}\uFF1B\u7ED1\u5B9A key \u540E\u8FD9\u91CC\u4F1A\u51FA\u73B0\u300C\u5F00\u59CB\u751F\u6210\u5DE5\u4F5C\u53F0\u300D\u3002`
+      ) : null
+    )
+  );
+}
+var GATEWAY_LABEL = {
+  "optional-stock": "\u81EA\u9009\u80A1",
+  market: "\u884C\u60C5",
+  finance: "\u8D22\u52A1",
+  news: "\u8D44\u8BAF"
+};
+function gatewayName(name2) {
+  const text = String(name2 ?? "");
+  for (const [tail, label] of Object.entries(GATEWAY_LABEL)) {
+    if (text === tail || text.endsWith(`-${tail}`)) return label;
+  }
+  return text;
+}
+var PanelBoundary = class extends import_react.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    console.error("[research-workbench] \u9762\u677F\u6E32\u67D3\u5931\u8D25", error);
+  }
+  render() {
+    if (this.state.error) {
+      return (0, import_react.createElement)(
+        "div",
+        { className: "rw-root" },
+        (0, import_react.createElement)(
+          "div",
+          { className: "rw-shell" },
+          (0, import_react.createElement)(
+            "div",
+            { className: "rw-card" },
+            (0, import_react.createElement)(
+              "div",
+              { className: "rw-card-bd" },
+              (0, import_react.createElement)("div", { className: "rw-msg err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, "\u9762\u677F\u6E32\u67D3\u51FA\u9519")),
+              (0, import_react.createElement)("div", { className: "rw-foot" }, String(this.state.error?.message ?? this.state.error)),
+              (0, import_react.createElement)(
+                "div",
+                { style: { marginTop: 10 } },
+                (0, import_react.createElement)("button", { className: "rw-btn", onClick: () => this.setState({ error: null }) }, "\u91CD\u8BD5")
+              )
+            )
+          )
+        )
+      );
+    }
+    return this.props.children ?? null;
+  }
+};
+var name = PANEL_ID;
+var inject = ["slots"];
 var stylesInjected = false;
 function injectStyles() {
   if (stylesInjected || typeof document === "undefined") return;
@@ -173,533 +1361,14 @@ function injectStyles() {
 function WorkbenchIcon(props) {
   const size = typeof props?.size === "number" ? props.size : 16;
   return (0, import_react.createElement)(
-    "svg",
-    {
-      width: size,
-      height: size,
-      viewBox: "0 0 16 16",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth: 1.5,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
-      "aria-hidden": "true"
-    },
-    (0, import_react.createElement)("path", { d: "M3.2 13.3h9.6" }),
-    (0, import_react.createElement)("path", { d: "M5 13.3V9.7" }),
-    (0, import_react.createElement)("path", { d: "M8 13.3V7" }),
-    (0, import_react.createElement)("path", { d: "M11 13.3V4.3" }),
-    (0, import_react.createElement)("path", { d: "M3 8 6.1 5.7l2.4 1.3L11.9 4" })
+    Glyph,
+    { size },
+    (0, import_react.createElement)("path", { d: "M2.6 13.2V7.4" }),
+    (0, import_react.createElement)("path", { d: "M6.6 13.2V3.4" }),
+    (0, import_react.createElement)("path", { d: "M10.6 13.2V9.2" }),
+    (0, import_react.createElement)("path", { d: "M14.2 13.2V5.6" })
   );
 }
-function Glyph({ size = 16, strokeWidth = 1.5, children }) {
-  const parts = Array.isArray(children) ? children : children === void 0 ? [] : [children];
-  return (0, import_react.createElement)(
-    "svg",
-    {
-      width: size,
-      height: size,
-      viewBox: "0 0 16 16",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
-      "aria-hidden": "true"
-    },
-    ...parts
-  );
-}
-var LockIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("rect", { x: 3.2, y: 7, width: 9.6, height: 6.6, rx: 1.6 }),
-  (0, import_react.createElement)("path", { d: "M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" })
-);
-var CheckIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M3.4 8.4 6.4 11.3 12.6 5" }));
-var EyeIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("path", { d: "M1.6 8s2.4-4.1 6.4-4.1S14.4 8 14.4 8 12 12.1 8 12.1 1.6 8 1.6 8Z" }),
-  (0, import_react.createElement)("circle", { cx: 8, cy: 8, r: 1.7 })
-);
-var EyeOffIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("path", { d: "M2 8s2.4-4.1 6-4.1c1 0 1.9.2 2.7.6" }),
-  (0, import_react.createElement)("path", { d: "M13.4 6.1c.6.9.9 1.9.9 1.9S12 12.1 8 12.1c-1 0-1.9-.2-2.7-.6" }),
-  (0, import_react.createElement)("path", { d: "M3 3l10 10" })
-);
-var PasteIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("rect", { x: 5.2, y: 3.2, width: 7.4, height: 10, rx: 1.4 }),
-  (0, import_react.createElement)("path", { d: "M6.6 3.2V2.3a1 1 0 0 1 1-1" }),
-  (0, import_react.createElement)("path", { d: "M8.4 1.3a1 1 0 0 1 1 1v.9" }),
-  (0, import_react.createElement)("path", { d: "M3.4 5.4v8.2a1.2 1.2 0 0 0 1.2 1.2h1" })
-);
-var RefreshIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("path", { d: "M13.2 7.4a5.2 5.2 0 1 0-1.3 3.6" }),
-  (0, import_react.createElement)("path", { d: "M13.4 2.9v4.5H8.9" })
-);
-var WarnIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("path", { d: "M8 2.4 14.2 13H1.8L8 2.4Z" }),
-  (0, import_react.createElement)("path", { d: "M8 6.4v3.1" }),
-  (0, import_react.createElement)("path", { d: "M8 11.3h.01" })
-);
-var InfoIcon = (props) => (0, import_react.createElement)(
-  Glyph,
-  props,
-  (0, import_react.createElement)("circle", { cx: 8, cy: 8, r: 6.2 }),
-  (0, import_react.createElement)("path", { d: "M8 7.2v4" }),
-  (0, import_react.createElement)("path", { d: "M8 4.9h.01" })
-);
-var EMPTY = { phase: "loading", ok: true, value: void 0, error: "", at: 0 };
-function useStatus() {
-  const [state, setState] = (0, import_react.useState)(EMPTY);
-  const load = (0, import_react.useCallback)(async (silent = false) => {
-    if (!silent) setState((previous) => ({ ...previous, phase: "loading" }));
-    try {
-      const url = new URL(STATUS_URL, document.baseURI).href;
-      const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
-      const body = await response.json();
-      if (body?.ok !== true) throw new Error(body?.error ?? `HTTP ${response.status}`);
-      setState({ phase: "ready", ok: true, value: body.value, error: "", at: Date.now() });
-    } catch (error) {
-      setState((previous) => silent && previous.value !== void 0 ? { ...previous, error: String(error?.message ?? error), at: Date.now() } : {
-        phase: "error",
-        ok: false,
-        value: void 0,
-        error: String(error?.message ?? error),
-        at: Date.now()
-      });
-    }
-  }, []);
-  (0, import_react.useEffect)(() => {
-    void load();
-  }, [load]);
-  return { state, reload: load };
-}
-function KeyCard(props) {
-  const { value, following, onBound } = props;
-  const configured = value?.keyConfigured === true;
-  const writable = value?.keyWritable !== false;
-  const [open, setOpen] = (0, import_react.useState)(configured !== true);
-  const [draft, setDraft] = (0, import_react.useState)("");
-  const [reveal, setReveal] = (0, import_react.useState)(false);
-  const [phase, setPhase] = (0, import_react.useState)("idle");
-  const [message, setMessage] = (0, import_react.useState)("");
-  const [warnings, setWarnings] = (0, import_react.useState)([]);
-  const inputRef = (0, import_react.useRef)(null);
-  (0, import_react.useEffect)(() => {
-    if (!configured) setOpen(true);
-  }, [configured]);
-  (0, import_react.useEffect)(() => {
-    if (open && inputRef.current) inputRef.current.focus();
-  }, [open]);
-  const submit = (0, import_react.useCallback)(async () => {
-    const apiKey = draft.trim();
-    if (apiKey === "") {
-      setPhase("error");
-      setMessage("\u8FD8\u6CA1\u7C98\u8D34 key\u3002\u4ECE cxzq \u5E73\u53F0\u590D\u5236\u4E00\u4E32 CXZQ_ \u5F00\u5934\u7684\u5BC6\u94A5\uFF0C\u8D34\u8FDB\u4E0A\u9762\u7684\u6846\u91CC\u3002");
-      inputRef.current?.focus();
-      return;
-    }
-    setPhase("saving");
-    setMessage("");
-    setWarnings([]);
-    try {
-      const response = await fetch(new URL(KEY_URL, document.baseURI).href, {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ apiKey })
-      });
-      const body = await response.json().catch(() => null);
-      if (body?.ok !== true) throw new Error(body?.error ?? `HTTP ${response.status}`);
-      setPhase("saved");
-      setWarnings(Array.isArray(body.value?.warnings) ? body.value.warnings : []);
-      setDraft("");
-      setReveal(false);
-      setOpen(false);
-      onBound?.();
-    } catch (error) {
-      setPhase("error");
-      setMessage(String(error?.message ?? error));
-    }
-  }, [draft, onBound]);
-  const paste = (0, import_react.useCallback)(async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      const cleaned = String(text ?? "").trim();
-      if (cleaned === "") {
-        inputRef.current?.focus();
-        return;
-      }
-      setDraft(cleaned);
-      setPhase("idle");
-      setMessage("");
-      inputRef.current?.focus();
-    } catch {
-      inputRef.current?.focus();
-      setPhase("warn");
-      setMessage("\u6D4F\u89C8\u5668\u6CA1\u8BA9\u8BFB\u526A\u8D34\u677F\uFF0C\u70B9\u8FDB\u8F93\u5165\u6846\u6309 \u2318V \u7C98\u8D34\u5373\u53EF\u3002");
-    }
-  }, []);
-  const onKeyDown = (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      void submit();
-    }
-  };
-  if (configured && !open) {
-    return (0, import_react.createElement)(
-      "div",
-      { className: "rw-bound" },
-      (0, import_react.createElement)("span", { className: "rw-bound-mark" }, (0, import_react.createElement)(CheckIcon, { size: 15, strokeWidth: 2 })),
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-bound-main" },
-        (0, import_react.createElement)("b", null, "API key \u5DF2\u7ED1\u5B9A"),
-        (0, import_react.createElement)("span", null, "\u53EA\u5B58\u5728\u672C\u673A"),
-        following ? (0, import_react.createElement)(
-          "span",
-          { className: "rw-bound-live" },
-          (0, import_react.createElement)("span", { className: "rw-dot live" }),
-          "\u6B63\u5728\u8FDE\u63A5\u2026"
-        ) : null
-      ),
-      (0, import_react.createElement)("button", {
-        className: "rw-btn",
-        onClick: () => {
-          setPhase("idle");
-          setMessage("");
-          setOpen(true);
-        }
-      }, "\u66F4\u6362")
-    );
-  }
-  const saving = phase === "saving";
-  const title = configured ? "\u66F4\u6362 API key" : "\u7ED1\u5B9A API key";
-  const desc = configured ? "\u7C98\u8D34\u65B0\u7684 key \u4FDD\u5B58\u540E\uFF0C\u56DB\u4E2A\u6570\u636E\u7F51\u5173\u4F1A\u7528\u65B0\u5BC6\u94A5\u91CD\u65B0\u8FDE\u63A5\u3002" : "\u7C98\u8D34 cxzq \u5E73\u53F0\u7684 API key\uFF0C\u884C\u60C5\u3001\u8D22\u52A1\u3001\u8D44\u8BAF\u3001\u81EA\u9009\u80A1\u56DB\u4E2A\u7F51\u5173\u81EA\u52A8\u8FDE\u4E0A\u3002\u5BC6\u94A5\u53EA\u5B58\u5728\u672C\u673A\u3002";
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-setup" },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-setup-head" },
-      (0, import_react.createElement)("span", { className: "rw-setup-icon" }, (0, import_react.createElement)(LockIcon, { size: 18, strokeWidth: 1.7 })),
-      (0, import_react.createElement)(
-        "div",
-        { style: { minWidth: 0 } },
-        (0, import_react.createElement)("h2", { className: "rw-setup-title" }, title),
-        (0, import_react.createElement)("p", { className: "rw-setup-desc" }, desc)
-      ),
-      configured ? (0, import_react.createElement)("button", {
-        className: "rw-link",
-        style: { marginLeft: "auto", flex: "0 0 auto" },
-        onClick: () => {
-          setOpen(false);
-          setPhase("idle");
-          setMessage("");
-        }
-      }, "\u53D6\u6D88") : null
-    ),
-    writable ? (0, import_react.createElement)(
-      "div",
-      { className: "rw-form" },
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-field" },
-        (0, import_react.createElement)("input", {
-          ref: inputRef,
-          className: "rw-input",
-          type: reveal ? "text" : "password",
-          value: draft,
-          placeholder: "CXZQ_xxxxxxxxxxxx\u2026",
-          spellCheck: false,
-          autoComplete: "off",
-          autoCorrect: "off",
-          autoCapitalize: "off",
-          disabled: saving,
-          onChange: (event) => {
-            setDraft(event.target.value);
-            if (phase === "error" || phase === "warn") {
-              setPhase("idle");
-              setMessage("");
-            }
-          },
-          onKeyDown,
-          "aria-label": "cxzq API key"
-        }),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-field-tools" },
-          (0, import_react.createElement)("button", {
-            type: "button",
-            className: "rw-iconbtn",
-            onClick: paste,
-            title: "\u4ECE\u526A\u8D34\u677F\u7C98\u8D34",
-            "aria-label": "\u4ECE\u526A\u8D34\u677F\u7C98\u8D34"
-          }, (0, import_react.createElement)(PasteIcon, { size: 15 })),
-          (0, import_react.createElement)("button", {
-            type: "button",
-            className: "rw-iconbtn",
-            onClick: () => setReveal((current) => !current),
-            title: reveal ? "\u9690\u85CF" : "\u663E\u793A",
-            "aria-label": reveal ? "\u9690\u85CF\u5BC6\u94A5" : "\u663E\u793A\u5BC6\u94A5"
-          }, (0, import_react.createElement)(reveal ? EyeOffIcon : EyeIcon, { size: 15 }))
-        )
-      ),
-      (0, import_react.createElement)(
-        "button",
-        { className: "rw-submit", onClick: submit, disabled: saving },
-        saving ? (0, import_react.createElement)("span", { className: "rw-spin" }) : (0, import_react.createElement)(CheckIcon, { size: 15, strokeWidth: 2 }),
-        saving ? "\u6B63\u5728\u4FDD\u5B58\u2026" : configured ? "\u4FDD\u5B58\u65B0 key" : "\u4FDD\u5B58\u5E76\u8FDE\u63A5"
-      )
-    ) : (0, import_react.createElement)(
-      "div",
-      { className: "rw-msg warn" },
-      (0, import_react.createElement)(WarnIcon, { size: 13 }),
-      (0, import_react.createElement)("span", null, "\u8FD9\u4E2A\u8FD0\u884C\u73AF\u5883\u4E0D\u5141\u8BB8\u5728\u9762\u677F\u91CC\u4FDD\u5B58\u5BC6\u94A5\uFF0C\u8BF7\u6539\u7528\u73AF\u5883\u53D8\u91CF CXZQ_API_KEY \u6CE8\u5165\u540E\u91CD\u542F\u3002")
-    ),
-    phase === "error" ? (0, import_react.createElement)("div", { className: "rw-msg error" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : phase === "saved" ? (0, import_react.createElement)(
-      "div",
-      { className: "rw-msg success" },
-      (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }),
-      (0, import_react.createElement)("span", null, following ? "\u5DF2\u4FDD\u5B58\uFF0C\u6B63\u5728\u8FDE\u63A5\u56DB\u4E2A\u7F51\u5173\u2026" : "\u5DF2\u4FDD\u5B58\u5E76\u751F\u6548\u3002")
-    ) : phase === "warn" ? (0, import_react.createElement)("div", { className: "rw-msg warn" }, (0, import_react.createElement)(InfoIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : writable ? (0, import_react.createElement)(
-      "div",
-      { className: "rw-steps" },
-      (0, import_react.createElement)("span", { className: "rw-step" }, (0, import_react.createElement)("span", { className: "rw-step-n" }, "1"), "\u5728 cxzq \u5E73\u53F0\u590D\u5236 API key"),
-      (0, import_react.createElement)("span", { className: "rw-step" }, (0, import_react.createElement)("span", { className: "rw-step-n" }, "2"), "\u7C98\u8D34\u8FDB\u6765\uFF0C\u56DE\u8F66\u5373\u4FDD\u5B58"),
-      (0, import_react.createElement)("span", { className: "rw-step" }, (0, import_react.createElement)("span", { className: "rw-step-n" }, "3"), "\u51E0\u79D2\u540E\u56DB\u4E2A\u7F51\u5173\u81EA\u52A8\u8FDE\u4E0A")
-    ) : null,
-    warnings.length === 0 ? null : (0, import_react.createElement)(
-      "div",
-      null,
-      ...warnings.map((text, index) => (0, import_react.createElement)(
-        "div",
-        { className: "rw-msg warn", key: String(index) },
-        (0, import_react.createElement)(WarnIcon, { size: 13 }),
-        (0, import_react.createElement)("span", null, text)
-      ))
-    )
-  );
-}
-var GATEWAY_LABEL = {
-  market: "\u884C\u60C5",
-  finance: "\u8D22\u52A1",
-  news: "\u8D44\u8BAF",
-  "optional-stock": "\u81EA\u9009\u80A1"
-};
-var GATEWAY_KEYS = Object.keys(GATEWAY_LABEL).sort((a, b) => b.length - a.length);
-var DETAIL_LABEL = {
-  "waiting-credentials": "\u7B49\u5F85\u5BC6\u94A5",
-  connecting: "\u8FDE\u63A5\u4E2D",
-  error: "\u8FDE\u63A5\u5931\u8D25",
-  disabled: "\u5DF2\u505C\u7528"
-};
-function gatewayName(name2) {
-  const text = String(name2 ?? "");
-  for (const key of GATEWAY_KEYS) {
-    if (text === key || text.endsWith(`-${key}`)) return GATEWAY_LABEL[key];
-  }
-  return text;
-}
-function detailLabel(detail) {
-  const text = String(detail ?? "");
-  if (text === "\u5DF2\u8FDE\u63A5") return "\u5DF2\u8FDE\u63A5";
-  if (DETAIL_LABEL[text] !== void 0) return DETAIL_LABEL[text];
-  if (/[\u4e00-\u9fa5]/.test(text)) return text;
-  return "\u672A\u8FDE\u63A5";
-}
-function serverCard(server) {
-  const ok = server.detail === "\u5DF2\u8FDE\u63A5";
-  return (0, import_react.createElement)(
-    "div",
-    { className: `rw-server ${ok ? "is-ok" : "is-bad"}`, key: server.name },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-server-head" },
-      (0, import_react.createElement)("span", { className: `rw-badge ${ok ? "ok" : "warn"}` }, (0, import_react.createElement)("span", { className: "rw-dot" }), ok ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"),
-      (0, import_react.createElement)("span", { className: "rw-server-name" }, gatewayName(server.name)),
-      // 已连接不用再解释一遍；没连上才需要一个原因，比如「等待密钥」。
-      ok ? null : (0, import_react.createElement)("span", { className: "rw-server-state" }, detailLabel(server.detail))
-    ),
-    (0, import_react.createElement)("div", { className: "rw-server-role" }, server.label)
-  );
-}
-function block(title, note, children) {
-  const parts = Array.isArray(children) ? children : children === void 0 ? [] : [children];
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-block" },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-block-head" },
-      (0, import_react.createElement)("h2", { className: "rw-block-title" }, title),
-      note === void 0 || note === null ? null : (0, import_react.createElement)("span", { className: "rw-block-note" }, note)
-    ),
-    ...parts
-  );
-}
-function Dashboard({ state, reload }) {
-  if (state.phase === "loading" && state.value === void 0) {
-    return (0, import_react.createElement)(
-      "div",
-      { className: "rw-servers" },
-      (0, import_react.createElement)("div", { className: "rw-skel" }),
-      (0, import_react.createElement)("div", { className: "rw-skel" }),
-      (0, import_react.createElement)("div", { className: "rw-skel" }),
-      (0, import_react.createElement)("div", { className: "rw-skel" })
-    );
-  }
-  if (state.ok !== true) {
-    return (0, import_react.createElement)(
-      "div",
-      { className: "rw-todo" },
-      (0, import_react.createElement)("div", { className: "rw-msg error" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, "\u9762\u677F\u6682\u65F6\u53D6\u4E0D\u5230\u72B6\u6001")),
-      (0, import_react.createElement)(
-        "div",
-        { style: { marginTop: 12 } },
-        (0, import_react.createElement)("button", { className: "rw-btn", onClick: () => {
-          void reload();
-        } }, "\u91CD\u8BD5")
-      )
-    );
-  }
-  const value = state.value;
-  const servers = value.servers ?? [];
-  const connected = value.connectedCount ?? 0;
-  const bound = value.keyConfigured === true;
-  const allConnected = servers.length > 0 && connected === servers.length;
-  const todo = (value.todo ?? []).filter((item) => {
-    const text = String(item);
-    if (!bound && text.startsWith("\u7ED1\u5B9A API key")) return false;
-    return !/mcp-manager|MCP 端点|profile/i.test(text);
-  });
-  return (0, import_react.createElement)(
-    "div",
-    null,
-    block("\u6570\u636E\u7F51\u5173", `${connected} / ${servers.length} \u5DF2\u8FDE\u63A5`, (0, import_react.createElement)(
-      "div",
-      { className: "rw-servers" },
-      ...servers.map(serverCard)
-    )),
-    bound && todo.length > 0 ? block("\u5F85\u529E", null, (0, import_react.createElement)("div", { className: "rw-todo" }, (0, import_react.createElement)(
-      "ol",
-      { className: "rw-todo-list" },
-      ...todo.map((item, index) => (0, import_react.createElement)(
-        "li",
-        { className: "rw-todo-item", key: String(index) },
-        (0, import_react.createElement)("span", { className: "rw-todo-n" }, String(index + 1)),
-        (0, import_react.createElement)("span", null, item)
-      ))
-    ))) : null,
-    allConnected && todo.length === 0 ? (0, import_react.createElement)(
-      "div",
-      { className: "rw-ready" },
-      (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }),
-      (0, import_react.createElement)("span", null, "\u56DB\u4E2A\u7F51\u5173\u5DF2\u5C31\u7EEA\uFF0C\u76F4\u63A5\u5728\u5BF9\u8BDD\u6846\u91CC\u63D0\u95EE\u5373\u53EF\uFF0C\u4F8B\u5982\u300C\u770B\u4E00\u4E0B\u8D35\u5DDE\u8305\u53F0\u6700\u8FD1\u7684\u8D44\u91D1\u6D41\u300D\u3002")
-    ) : null
-  );
-}
-function Workbench() {
-  const { state, reload } = useStatus();
-  const [following, setFollowing] = (0, import_react.useState)(false);
-  const value = state.value;
-  const ready = state.ok === true && value?.ready === true;
-  const bound = value?.keyConfigured === true;
-  (0, import_react.useEffect)(() => {
-    if (!following) return void 0;
-    if (ready) {
-      setFollowing(false);
-      return void 0;
-    }
-    const timer = setInterval(() => {
-      void reload(true);
-    }, 1200);
-    const stop = setTimeout(() => setFollowing(false), 4e4);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(stop);
-    };
-  }, [following, ready, reload]);
-  const loading = state.phase === "loading" && value === void 0;
-  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u8BFB\u53D6\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : bound ? (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u8FDE\u63A5\u4E2D") : (0, import_react.createElement)("span", { className: "rw-badge warn" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5F85\u7ED1\u5B9A");
-  return (0, import_react.createElement)(
-    "div",
-    { className: "rw-root" },
-    (0, import_react.createElement)(
-      "div",
-      { className: "rw-shell" },
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-top" },
-        (0, import_react.createElement)("div", { className: "rw-mark" }, (0, import_react.createElement)(WorkbenchIcon, { size: 24 })),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-toptext" },
-          (0, import_react.createElement)("h1", { className: "rw-h1" }, "\u667A\u6295\u5DE5\u4F5C\u53F0", badge),
-          (0, import_react.createElement)("p", { className: "rw-tagline" }, "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
-        ),
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-actions" },
-          (0, import_react.createElement)(
-            "button",
-            { className: "rw-btn", onClick: () => {
-              void reload();
-            }, disabled: state.phase === "loading" },
-            (0, import_react.createElement)(RefreshIcon, { size: 13 }),
-            "\u5237\u65B0"
-          )
-        )
-      ),
-      value === void 0 ? null : (0, import_react.createElement)(KeyCard, { value, following, onBound: () => setFollowing(true) }),
-      (0, import_react.createElement)(Dashboard, { state, reload })
-    )
-  );
-}
-var PanelBoundary = class extends import_react.Component {
-  constructor(props) {
-    super(props);
-    this.state = { error: null };
-  }
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
-  componentDidCatch(error, info) {
-    console.error("[research-workbench] \u5DE5\u4F5C\u53F0\u9762\u677F\u6E32\u67D3\u5931\u8D25", error, info);
-  }
-  render() {
-    const error = this.state.error;
-    if (error === null || error === void 0) return this.props.children;
-    return (0, import_react.createElement)(
-      "div",
-      { className: "rw-root" },
-      (0, import_react.createElement)(
-        "div",
-        { className: "rw-shell" },
-        (0, import_react.createElement)(
-          "div",
-          { className: "rw-todo" },
-          (0, import_react.createElement)("div", { className: "rw-msg error" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, "\u5DE5\u4F5C\u53F0\u9762\u677F\u6E32\u67D3\u5931\u8D25")),
-          (0, import_react.createElement)("pre", {
-            className: "rw-foot",
-            style: { whiteSpace: "pre-wrap", margin: "10px 0 0", fontSize: 12 }
-          }, String(error?.stack ?? error))
-        )
-      )
-    );
-  }
-};
-var name = PANEL_ID;
-var inject = ["slots"];
 function apply(ctx) {
   injectStyles();
   ctx.slots.inject("main", () => ctx.slots.register(
@@ -711,6 +1380,7 @@ function apply(ctx) {
     (props) => (0, import_react.createElement)(WorkbenchIcon, { size: props?.size })
   ));
 }
+var index_default = { name, inject, apply };
 
     return module.exports
   },

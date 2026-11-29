@@ -410,6 +410,8 @@ var FIN_WIN = 8;
 var PERIOD_GAP_MIN_DAYS = 60;
 var PERIOD_GAP_MAX_DAYS = 100;
 var SINGLE_QUARTER_TOL_PCT = 1;
+var STRENGTH_DECEL_RATIO = 0.5;
+var STRENGTH_DECEL_MIN_PP = 5;
 
 // src/audit.ts
 function num(value) {
@@ -497,11 +499,11 @@ function normalize(indicators, cashflow) {
 }
 var round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 var yi = (value) => (value / 1e8).toFixed(2);
-function samePeriodLastYear(rows, period) {
+function samePeriodLastYear(rows2, period) {
   const target = `${Number(period.slice(0, 4)) - 1}${period.slice(4)}`;
-  return rows.find((row) => row.period === target);
+  return rows2.find((row) => row.period === target);
 }
-function checkCashTie(rows, window) {
+function checkCashTie(rows2, window) {
   const withTie = window.filter((row) => row.subOut !== null && row.subOut > 0 && row.partsSum !== null && row.partsSum > 0);
   const current = withTie.at(-1);
   if (!current) {
@@ -525,7 +527,7 @@ function checkCashTie(rows, window) {
     };
   }
   const ratio = netProfit !== null && netProfit > 0 ? gap / netProfit * 100 : null;
-  const lastYear = samePeriodLastYear(rows, current.period);
+  const lastYear = samePeriodLastYear(rows2, current.period);
   const subYoy = lastYear?.subOut && lastYear.subOut > 0 ? (subOut - lastYear.subOut) / lastYear.subOut * 100 : null;
   const diverge = subYoy !== null && subYoy <= TIE_DIVERGE_SUB_YOY && current.revYoy !== null && current.revYoy > TIE_DIVERGE_REV_YOY;
   const head = `${current.period} \u660E\u7EC6\u52A0\u603B ${yi(partsSum)} \u4EBF > \u6D41\u51FA\u5C0F\u8BA1 ${yi(subOut)} \u4EBF\uFF0C\u5DEE ${yi(gap)} \u4EBF`;
@@ -625,17 +627,17 @@ function checkPeriodGaps(window) {
     note: `\u8FD1 ${dates.length} \u671F\u76F8\u90BB\u62A5\u544A\u671F\u95F4\u9694 ${shown} \u5929\uFF0C` + (ok ? "\u8FDE\u7EED\u65E0\u7F3A\u671F\u3002" : `\u5B58\u5728\u7F3A\u671F\uFF08\u6B63\u5E38 ${PERIOD_GAP_MIN_DAYS}~${PERIOD_GAP_MAX_DAYS} \u5929\uFF09\uFF0C\u540C\u6BD4\u53E3\u5F84\u9700\u4EBA\u5DE5\u590D\u6838\u3002`)
   };
 }
-function checkSingleQuarter(rows, window) {
+function checkSingleQuarter(rows2, window) {
   const periodSet = new Set(window.map((row) => row.period));
   const mismatches = [];
   let comparable = 0;
-  for (const row of rows) {
+  for (const row of rows2) {
     if (!periodSet.has(row.period) || row.singleRevRaw === null || row.cumRev === null) continue;
     let derived = null;
     if (row.quarter === 1) {
       derived = row.cumRev;
     } else {
-      const previous = rows.find((item) => item.period === row.period.slice(0, 4) + previousQuarterSuffix(row.quarter));
+      const previous = rows2.find((item) => item.period === row.period.slice(0, 4) + previousQuarterSuffix(row.quarter));
       derived = previous && previous.cumRev !== null ? row.cumRev - previous.cumRev : null;
     }
     if (derived === null || derived === 0) continue;
@@ -674,10 +676,10 @@ function previousQuarterSuffix(quarter) {
 }
 var SEVERITY = { pass: 0, warn: 1, fail: 2 };
 function audit(indicators, cashflow) {
-  const rows = normalize(indicators, cashflow);
-  const window = rows.slice(-FIN_WIN);
-  const latest = rows.at(-1)?.period ?? null;
-  if (rows.length === 0) {
+  const rows2 = normalize(indicators, cashflow);
+  const window = rows2.slice(-FIN_WIN);
+  const latest = rows2.at(-1)?.period ?? null;
+  if (rows2.length === 0) {
     return {
       verdict: "fail",
       checks: [{
@@ -693,10 +695,10 @@ function audit(indicators, cashflow) {
     };
   }
   const checks = [
-    checkCashTie(rows, window),
+    checkCashTie(rows2, window),
     checkCashCollection(window),
     checkPeriodGaps(window),
-    checkSingleQuarter(rows, window)
+    checkSingleQuarter(rows2, window)
   ];
   const quality = checks.filter((check) => check.kind === "quality");
   const verdict = quality.reduce(
@@ -754,8 +756,8 @@ function extractRows(value, depth = 0) {
   if (Array.isArray(record.content)) {
     for (const block of record.content) {
       const text2 = block.text;
-      const rows = extractRows(text2, depth + 1);
-      if (rows.length > 0) return rows;
+      const rows2 = extractRows(text2, depth + 1);
+      if (rows2.length > 0) return rows2;
     }
   }
   return [];
@@ -971,41 +973,1262 @@ function renderAudit(value) {
   return lines.join("\n");
 }
 
+// src/workbench.ts
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+// src/rules.ts
+var RULES = [
+  // ── 财报类 ──────────────────────────────────────────────────────────────
+  {
+    id: "F1",
+    cat: "\u8D22\u62A5",
+    name: "\u8425\u6536\u65AD\u5D16",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "sinRevYoy",
+    op: "<=",
+    value: -30,
+    unit: "%",
+    decimals: 1,
+    why: "\u5355\u5B63\u6536\u5165\u540C\u6BD4\u6389\u4E09\u6210\u4EE5\u4E0A\uFF0C\u901A\u5E38\u4E0D\u662F\u5B63\u8282\u6270\u52A8\uFF0C\u800C\u662F\u8BA2\u5355\u3001\u4EFD\u989D\u6216\u4EA4\u4ED8\u51FA\u4E86\u95EE\u9898",
+    act: "\u5148\u6392\u9664\u5E76\u8868\u3001\u5265\u79BB\u3001\u4EA4\u4ED8\u8282\u594F\u7B49\u4E00\u6B21\u6027\u56E0\u7D20\uFF1B\u8FDE\u7EED\u4E24\u5B63\u5982\u6B64\uFF0C\u6309\u6536\u5165\u7AEF\u62D0\u70B9\u5904\u7406"
+  },
+  {
+    id: "F2",
+    cat: "\u8D22\u62A5",
+    name: "\u8425\u6536\u9AD8\u589E",
+    kind: "\u5F3A\u5316",
+    core: true,
+    field: "sinRevYoy",
+    op: ">=",
+    value: 30,
+    unit: "%",
+    decimals: 1,
+    why: "\u5355\u5B63\u6536\u5165\u540C\u6BD4\u589E\u4E09\u6210\u4EE5\u4E0A\uFF0C\u9700\u8981\u7ACB\u523B\u786E\u8BA4\u589E\u957F\u8D28\u91CF\uFF08\u662F\u5426\u9760\u5E94\u6536\u6216\u4F4E\u4EF7\u6362\u91CF\uFF09",
+    act: "\u5BF9\u7167\u6536\u73B0\u6BD4\u4E0E\u6BDB\u5229\u7387\uFF1A\u4E24\u8005\u540C\u6B65\u8D70\u5F3A\u624D\u662F\u771F\u589E\u957F\uFF0C\u53EA\u6709\u6536\u5165\u6DA8\u8981\u6253\u95EE\u53F7"
+  },
+  {
+    id: "F3",
+    cat: "\u8D22\u62A5",
+    name: "\u8FDE\u7EED\u4E24\u5B63\u8D1F\u589E\u957F",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "negStreak",
+    op: ">=",
+    value: 2,
+    unit: " \u5B63",
+    decimals: 0,
+    why: "\u5355\u5B63\u8425\u6536\u540C\u6BD4\u8FDE\u8D1F\u4E24\u5B63\uFF0C\u6392\u9664\u4E86\u5355\u5B63\u6270\u52A8\uFF0C\u8D8B\u52BF\u6027\u4E0B\u6ED1\u7684\u53EF\u80FD\u6027\u660E\u663E\u4E0A\u5347",
+    act: "\u62C6\u91CF\u4EF7\uFF1A\u662F\u884C\u4E1A\u9700\u6C42\u6536\u7F29\u8FD8\u662F\u4EFD\u989D\u6D41\u5931\uFF0C\u51B3\u5B9A\u662F\u7B49\u5468\u671F\u8FD8\u662F\u6539\u5224\u65AD"
+  },
+  {
+    id: "F4",
+    cat: "\u8D22\u62A5",
+    name: "\u589E\u6536\u4E0D\u589E\u5229",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "revNpGap",
+    op: ">=",
+    value: 25,
+    unit: " \u4E2A\u767E\u5206\u70B9",
+    decimals: 1,
+    why: "\u8425\u6536\u589E\u901F\u6BD4\u51C0\u5229\u589E\u901F\u9AD8\u51FA 25 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF0C\u8BF4\u660E\u589E\u957F\u662F\u9760\u8BA9\u5229\u3001\u8D39\u7528\u6216\u4F4E\u6BDB\u5229\u4E1A\u52A1\u6362\u6765\u7684",
+    act: "\u770B\u6BDB\u5229\u7387\u4E0E\u9500\u552E\u8D39\u7528\u7387\u8C01\u5728\u6076\u5316\uFF1B\u82E5\u4E24\u8005\u540C\u65F6\u8D70\u5F31\uFF0C\u589E\u957F\u4E0D\u53EF\u6301\u7EED"
+  },
+  {
+    id: "F5",
+    cat: "\u8D22\u62A5",
+    name: "\u6BDB\u5229\u7387\u627F\u538B",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "gmChg4",
+    op: "<=",
+    value: -2,
+    unit: " \u4E2A\u767E\u5206\u70B9",
+    decimals: 1,
+    why: "\u6BDB\u5229\u7387\u8F83\u56DB\u4E2A\u5B63\u5EA6\u524D\u4E0B\u964D 2 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF0C\u4EF7\u683C\u6216\u6210\u672C\u7AEF\u5DF2\u7ECF\u677E\u52A8",
+    act: "\u62C6\u5355\u4EF7\u4E0E\u5355\u4F4D\u6210\u672C\uFF0C\u5224\u65AD\u80FD\u5426\u5411\u4E0B\u6E38\u4F20\u5BFC\uFF1B\u4E0D\u80FD\u4F20\u5BFC\u5219\u5229\u6DA6\u7AEF\u8FD8\u8981\u518D\u964D"
+  },
+  {
+    id: "F6",
+    cat: "\u8D22\u62A5",
+    name: "\u6BDB\u5229\u7387\u6539\u5584",
+    kind: "\u5F3A\u5316",
+    core: false,
+    field: "gmChg4",
+    op: ">=",
+    value: 2,
+    unit: " \u4E2A\u767E\u5206\u70B9",
+    decimals: 1,
+    why: "\u6BDB\u5229\u7387\u8F83\u56DB\u4E2A\u5B63\u5EA6\u524D\u62AC\u5347 2 \u4E2A\u767E\u5206\u70B9\u4EE5\u4E0A\uFF0C\u4EA7\u54C1\u7ED3\u6784\u6216\u6210\u672C\u7AEF\u5728\u6539\u5584",
+    act: "\u786E\u8BA4\u662F\u63D0\u4EF7\u3001\u7ED3\u6784\u5347\u7EA7\u8FD8\u662F\u4E00\u6B21\u6027\u6210\u672C\u56DE\u843D\uFF0C\u524D\u8005\u624D\u6709\u6301\u7EED\u6027"
+  },
+  {
+    id: "F7",
+    cat: "\u8D22\u62A5",
+    name: "\u542B\u91D1\u91CF\u4E0D\u8DB3",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "ocfNp",
+    op: "<",
+    value: 0.6,
+    unit: "",
+    decimals: 2,
+    why: "\u7ECF\u8425\u73B0\u91D1\u6D41\u4E0D\u5230\u51C0\u5229\u516D\u6210\uFF0C\u8D5A\u5230\u7684\u5229\u6DA6\u5927\u591A\u8FD8\u6302\u5728\u5E94\u6536\u6216\u5B58\u8D27\u4E0A",
+    act: "\u5BF9\u7167\u5E94\u6536\u4E0E\u5B58\u8D27\u5929\u6570\uFF1B\u82E5\u540C\u6B65\u8D70\u9AD8\uFF0C\u6309\u5229\u6DA6\u8D28\u91CF\u4E0B\u8C03\u4F30\u503C\u5BB9\u5FCD\u5EA6"
+  },
+  {
+    id: "F8",
+    cat: "\u8D22\u62A5",
+    name: "\u56DE\u6B3E\u8D28\u91CF\u5F31",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "cashAvg4",
+    op: "<",
+    value: 0.9,
+    unit: "",
+    decimals: 2,
+    f2: "cashLast",
+    o2: "<",
+    v2: 0.88,
+    why: "\u5356\u51FA\u7684\u8D27\u53EA\u6709\u4E0D\u5230\u4E5D\u6210\u53D8\u6210\u73B0\u91D1\u56DE\u6765\uFF08\u542B\u7A0E\u53E3\u5F84\u5065\u5EB7\u503C\u5E94\u5728 1.0 \u9644\u8FD1\uFF09\uFF0C\u4E14\u6700\u65B0\u4E00\u671F\u4ECD\u5F31\uFF0C\u8BF4\u660E\u6536\u5165\u5728\u5F80\u5E94\u6536\u4E0A\u5806",
+    act: "\u6838\u5BF9\u5E74\u62A5\u300C\u5E94\u6536\u8D26\u6B3E\uFF0B\u5E94\u6536\u7968\u636E\u300D\u5468\u8F6C\u5929\u6570\u662F\u5426\u540C\u6B65\u8D70\u9AD8\uFF1B\u82E5\u542B\u91D1\u91CF\u540C\u65F6\u4F4E\u4E8E 0.6\uFF0C\u4E24\u6761\u8BC1\u636E\u540C\u5411"
+  },
+  {
+    id: "F9",
+    cat: "\u8D22\u62A5",
+    name: "\u5E94\u6536\u5360\u7528\u504F\u9AD8",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "artDays",
+    op: ">=",
+    value: 90,
+    unit: " \u5929",
+    decimals: 0,
+    why: "\u5E94\u6536\u8D26\u6B3E\u5468\u8F6C\u8D85\u8FC7 90 \u5929\uFF0C\u7B49\u4E8E\u4E09\u4E2A\u6708\u4EE5\u4E0A\u7684\u8D27\u6B3E\u6CA1\u6536\u56DE\uFF0C\u5360\u7528\u81EA\u6709\u8D44\u91D1",
+    act: "\u770B\u8D26\u9F84\u7ED3\u6784\u4E0E\u574F\u8D26\u8BA1\u63D0\u6BD4\u4F8B\uFF1B\u82E5\u8D26\u9F84\u5728\u62C9\u957F\uFF0C\u5229\u6DA6\u8981\u6253\u6298"
+  },
+  {
+    id: "F10",
+    cat: "\u8D22\u62A5",
+    name: "\u5B58\u8D27\u5468\u8F6C\u653E\u7F13",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "invChg4",
+    op: ">=",
+    value: 30,
+    unit: "%",
+    decimals: 1,
+    why: "\u5B58\u8D27\u5468\u8F6C\u5929\u6570\u6BD4\u56DB\u4E2A\u5B63\u5EA6\u524D\u62C9\u957F\u4E09\u6210\u4EE5\u4E0A\uFF0C\u8D27\u538B\u5728\u4ED3\u5E93\u91CC\uFF0C\u8DCC\u4EF7\u98CE\u9669\u4E0A\u5347",
+    act: "\u533A\u5206\u662F\u5907\u8D27\u3001\u5B63\u8282\u6027\u8FD8\u662F\u6EDE\u9500\uFF1B\u5236\u9020\u4E1A\u4E0E\u767D\u9152\u7684\u5408\u7406\u533A\u95F4\u5B8C\u5168\u4E0D\u540C"
+  },
+  {
+    id: "F11",
+    cat: "\u8D22\u62A5",
+    name: "\u6760\u6746\u504F\u9AD8",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "debt",
+    op: ">=",
+    value: 70,
+    unit: "%",
+    decimals: 1,
+    why: "\u8D44\u4EA7\u8D1F\u503A\u7387\u8D85\u8FC7 70%\uFF0C\u8D22\u52A1\u5F39\u6027\u53D8\u5C0F\uFF0C\u5229\u7387\u6216\u7ECF\u8425\u6CE2\u52A8\u90FD\u4F1A\u88AB\u653E\u5927",
+    act: "\u770B\u6709\u606F\u8D1F\u503A\u5360\u6BD4\u4E0E\u5230\u671F\u7ED3\u6784\uFF1B\u77ED\u503A\u957F\u6295\u7684\u60C5\u5F62\u8981\u5355\u72EC\u63D0\u793A"
+  },
+  // ── 资金类 ──────────────────────────────────────────────────────────────
+  {
+    id: "M1",
+    cat: "\u8D44\u91D1",
+    name: "\u4E3B\u529B\u5927\u5E45\u6D41\u51FA",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "mainRatio",
+    op: "<=",
+    value: -10,
+    unit: "%",
+    decimals: 1,
+    why: "\u5F53\u65E5\u4E3B\u529B\u51C0\u6D41\u51FA\u5360\u6210\u4EA4\u989D\u4E00\u6210\u4EE5\u4E0A\uFF0C\u5C5E\u4E8E\u660E\u786E\u7684\u51CF\u4ED3\u884C\u4E3A\uFF0C\u4E0D\u662F\u968F\u673A\u6CE2\u52A8",
+    act: "\u770B\u662F\u5426\u4F34\u968F\u653E\u91CF\u4E0B\u8DCC\uFF1B\u82E5\u8FDE\u7EED\u4E09\u65E5\u540C\u5411\uFF0C\u77ED\u7EBF\u4ECD\u9700\u56DE\u907F\uFF0C\u4F46\u4E0D\u6539\u4E2D\u671F\u7ED3\u8BBA"
+  },
+  {
+    id: "M2",
+    cat: "\u8D44\u91D1",
+    name: "\u4E3B\u529B\u5927\u5E45\u6D41\u5165",
+    kind: "\u5F3A\u5316",
+    core: true,
+    field: "mainRatio",
+    op: ">=",
+    value: 10,
+    unit: "%",
+    decimals: 1,
+    why: "\u5F53\u65E5\u4E3B\u529B\u51C0\u6D41\u5165\u5360\u6210\u4EA4\u989D\u4E00\u6210\u4EE5\u4E0A\uFF0C\u6709\u8D44\u91D1\u5728\u4E3B\u52A8\u627F\u63A5",
+    act: "\u533A\u5206\u662F\u914D\u7F6E\u578B\u4E70\u5165\u8FD8\u662F\u77ED\u7092\uFF1B\u53EA\u6709\u8FDE\u7EED\u591A\u65E5\u51C0\u6D41\u5165\u624D\u8C08\u5F97\u4E0A\u8D8B\u52BF"
+  },
+  {
+    id: "M3",
+    cat: "\u8D44\u91D1",
+    name: "\u4E94\u65E5\u8D44\u91D1\u64A4\u79BB",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "main5Mv",
+    op: "<=",
+    value: -0.3,
+    unit: "%",
+    decimals: 2,
+    why: "\u8FD1\u4E94\u65E5\u4E3B\u529B\u51C0\u6D41\u51FA\u8D85\u8FC7\u603B\u5E02\u503C 0.3%\uFF0C\u5DF2\u80FD\u5F71\u54CD\u77ED\u671F\u4F9B\u9700\uFF0C\u4E0D\u5C5E\u4E8E\u96F6\u661F\u6210\u4EA4",
+    act: "\u4E0E\u80A1\u4EF7\u65B9\u5411\u5BF9\u7167\uFF1A\u4EF7\u8DCC\u8D44\u91D1\u8D70\u662F\u987A\u52BF\uFF0C\u4EF7\u6DA8\u8D44\u91D1\u8D70\u8981\u8B66\u60D5\u62C9\u9AD8\u51FA\u8D27"
+  },
+  {
+    id: "M4",
+    cat: "\u8D44\u91D1",
+    name: "\u4EF7\u8DCC\u8D44\u91D1\u56DE\u6D41",
+    kind: "\u5F3A\u5316",
+    core: false,
+    field: "main5Mv",
+    op: ">=",
+    value: 0.3,
+    unit: "%",
+    decimals: 2,
+    f2: "ret5",
+    o2: "<=",
+    v2: -3,
+    why: "\u80A1\u4EF7\u4E94\u65E5\u8DCC\u8D85 3% \u800C\u4E3B\u529B\u51C0\u6D41\u5165\u8D85\u5E02\u503C 0.3%\uFF0C\u5C5E\u4E8E\u9006\u52BF\u627F\u63A5\uFF0C\u5F80\u5F80\u662F\u77ED\u671F\u5E95\u90E8\u7279\u5F81",
+    act: "\u786E\u8BA4\u662F\u5426\u6709\u57FA\u672C\u9762\u914D\u5408\uFF08\u4E1A\u7EE9\u3001\u8BA2\u5355\u3001\u56DE\u8D2D\uFF09\uFF1B\u7EAF\u8D44\u91D1\u6284\u5E95\u4E0D\u6784\u6210\u4E70\u5165\u7406\u7531"
+  },
+  // ── 技术面类 ────────────────────────────────────────────────────────────
+  {
+    id: "P1",
+    cat: "\u6280\u672F",
+    name: "\u8FDC\u4F4E\u4E8E\u5B63\u7EBF",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "ma60Gap",
+    op: "<=",
+    value: -10,
+    unit: "%",
+    decimals: 1,
+    why: "\u6536\u76D8\u4EF7\u4F4E\u4E8E 60 \u65E5\u5747\u7EBF\u4E00\u6210\u4EE5\u4E0A\uFF0C\u4E2D\u671F\u8D8B\u52BF\u660E\u786E\u5411\u4E0B\uFF0C\u53CD\u5F39\u591A\u4E3A\u4FEE\u590D\u800C\u975E\u53CD\u8F6C",
+    act: "\u7ED3\u5408\u57FA\u672C\u9762\u5224\u65AD\u662F\u4F30\u503C\u4FEE\u590D\u8FD8\u662F\u8D8B\u52BF\u7834\u574F\uFF1B\u4E0D\u5355\u72EC\u4F5C\u4E3A\u5356\u51FA\u4F9D\u636E"
+  },
+  {
+    id: "P2",
+    cat: "\u6280\u672F",
+    name: "\u8FDC\u79BB\u5B63\u7EBF\u4E0A\u65B9",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "ma60Gap",
+    op: ">=",
+    value: 25,
+    unit: "%",
+    decimals: 1,
+    why: "\u6536\u76D8\u4EF7\u9AD8\u51FA 60 \u65E5\u5747\u7EBF 25% \u4EE5\u4E0A\uFF0C\u77ED\u671F\u6DA8\u5E45\u5DF2\u96C6\u4E2D\u91CA\u653E\uFF0C\u8FFD\u9AD8\u7684\u6027\u4EF7\u6BD4\u4E0B\u964D",
+    act: "\u770B\u662F\u5426\u6709\u4E1A\u7EE9\u5151\u73B0\u652F\u6491\uFF1B\u7EAF\u60C5\u7EEA\u63A8\u52A8\u7684\u504F\u79BB\u56DE\u64A4\u5F80\u5F80\u5F88\u5FEB"
+  },
+  {
+    id: "P3",
+    cat: "\u6280\u672F",
+    name: "\u521B 60 \u65E5\u65B0\u9AD8",
+    kind: "\u5F3A\u5316",
+    core: false,
+    field: "hi60Gap",
+    op: ">=",
+    value: 0,
+    unit: "%",
+    decimals: 2,
+    why: "\u6536\u76D8\u521B\u8FD1 60 \u4E2A\u4EA4\u6613\u65E5\u65B0\u9AD8\uFF0C\u4E2D\u671F\u8D8B\u52BF\u6700\u5F3A\u7684\u4E00\u79CD\u8868\u8FBE",
+    act: "\u786E\u8BA4\u662F\u5426\u6709\u91CF\u80FD\u4E0E\u57FA\u672C\u9762\u914D\u5408\uFF1B\u65E0\u91CF\u65B0\u9AD8\u9700\u8981\u63D0\u9632\u5047\u7A81\u7834"
+  },
+  {
+    id: "P4",
+    cat: "\u6280\u672F",
+    name: "\u521B 60 \u65E5\u65B0\u4F4E",
+    kind: "\u6076\u5316",
+    core: false,
+    field: "lo60Gap",
+    op: "<=",
+    value: 0,
+    unit: "%",
+    decimals: 2,
+    why: "\u6536\u76D8\u521B\u8FD1 60 \u4E2A\u4EA4\u6613\u65E5\u65B0\u4F4E\uFF0C\u5F31\u52BF\u683C\u5C40\u5C1A\u672A\u6B62\u4F4F",
+    act: "\u7B49\u7AD9\u7A33 20 \u65E5\u7EBF\u518D\u8C08\u53CD\u8F6C\uFF1B\u4E0B\u8DCC\u9014\u4E2D\u4E0D\u63A5\u98DE\u5200"
+  },
+  {
+    id: "P5",
+    cat: "\u6280\u672F",
+    name: "\u77ED\u671F\u6025\u8DCC",
+    kind: "\u6076\u5316",
+    core: true,
+    field: "ret5",
+    op: "<=",
+    value: -10,
+    unit: "%",
+    decimals: 1,
+    why: "\u4E94\u4E2A\u4EA4\u6613\u65E5\u8DCC\u8D85\u4E00\u6210\uFF0C\u77ED\u671F\u60C5\u7EEA\u5DF2\u7ECF\u6781\u7AEF\uFF0C\u5F80\u5F80\u4F34\u968F\u88AB\u52A8\u6B62\u635F\u76D8",
+    act: "\u5148\u627E\u89E6\u53D1\u4E8B\u4EF6\uFF08\u516C\u544A\u3001\u4E1A\u7EE9\u3001\u653F\u7B56\uFF09\uFF1B\u65E0\u660E\u786E\u5229\u7A7A\u624D\u8C08\u8D85\u8DCC\u4FEE\u590D"
+  },
+  {
+    id: "P6",
+    cat: "\u6280\u672F",
+    name: "\u77ED\u671F\u6025\u6DA8",
+    kind: "\u5F3A\u5316",
+    core: true,
+    field: "ret5",
+    op: ">=",
+    value: 15,
+    unit: "%",
+    decimals: 1,
+    why: "\u4E94\u4E2A\u4EA4\u6613\u65E5\u6DA8\u8D85\u4E00\u6210\u534A\uFF0C\u77ED\u671F\u8D44\u91D1\u96C6\u4E2D\uFF0C\u540E\u7EED\u6CE2\u52A8\u4F1A\u660E\u663E\u653E\u5927",
+    act: "\u786E\u8BA4\u6DA8\u7684\u662F\u4EC0\u4E48\u903B\u8F91\uFF1B\u65E0\u57FA\u672C\u9762\u652F\u6491\u7684\u6025\u6DA8\uFF0C\u56DE\u5410\u6982\u7387\u9AD8\u4E8E\u5EF6\u7EED"
+  },
+  {
+    id: "P7",
+    cat: "\u6280\u672F",
+    name: "\u6DF1\u5EA6\u56DE\u64A4",
+    kind: "\u63D0\u793A",
+    core: true,
+    field: "ddHigh",
+    op: "<=",
+    value: -40,
+    unit: "%",
+    decimals: 1,
+    why: "\u8DDD\u8FD1\u4E00\u5E74\u6700\u9AD8\u70B9\u56DE\u64A4\u8D85\u56DB\u6210\uFF0C\u5E02\u573A\u5BF9\u8FD9\u5BB6\u516C\u53F8\u7684\u5B9A\u4EF7\u5DF2\u7ECF\u7CFB\u7EDF\u6027\u4E0B\u79FB",
+    act: "\u533A\u5206\u6740\u4F30\u503C\u8FD8\u662F\u6740\u4E1A\u7EE9\uFF1B\u524D\u8005\u7B49\u60C5\u7EEA\uFF0C\u540E\u8005\u7B49\u62A5\u8868"
+  },
+  {
+    id: "P8",
+    cat: "\u6280\u672F",
+    name: "\u8FDE\u7EED\u4E0B\u8DCC",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "downStreak",
+    op: ">=",
+    value: 4,
+    unit: " \u65E5",
+    decimals: 0,
+    why: "\u8FDE\u7EED\u56DB\u4E2A\u4EA4\u6613\u65E5\u6536\u8DCC\uFF0C\u77ED\u671F\u629B\u538B\u672A\u91CA\u653E\u5B8C",
+    act: "\u770B\u662F\u5426\u7F29\u91CF\uFF1B\u7F29\u91CF\u8FDE\u8DCC\u591A\u4E3A\u65E0\u4EBA\u63A5\u76D8\uFF0C\u653E\u91CF\u8FDE\u8DCC\u624D\u662F\u771F\u51FA\u8D27"
+  },
+  // ── 估值类 ──────────────────────────────────────────────────────────────
+  {
+    id: "V1",
+    cat: "\u4F30\u503C",
+    name: "\u4F30\u503C\u504F\u9AD8",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "pe",
+    op: ">=",
+    value: 50,
+    unit: " \u500D",
+    decimals: 1,
+    why: "PE(TTM) \u8D85\u8FC7 50 \u500D\uFF0C\u9700\u8981\u5F88\u9AD8\u7684\u589E\u957F\u624D\u80FD\u6D88\u5316\uFF0C\u5BB9\u9519\u7A7A\u95F4\u5C0F",
+    act: "\u53EA\u4F5C\u7C97\u7B5B\uFF1A\u9AD8\u7814\u53D1\u3001\u9AD8\u589E\u957F\u7684\u884C\u4E1A\u4E0D\u80FD\u53EA\u770B PE\uFF0C\u987B\u4E0E\u540C\u4E1A\u548C\u81EA\u8EAB\u5386\u53F2\u6BD4"
+  },
+  {
+    id: "V2",
+    cat: "\u4F30\u503C",
+    name: "\u7834\u51C0",
+    kind: "\u63D0\u793A",
+    core: false,
+    field: "pb",
+    op: "<=",
+    value: 1,
+    unit: " \u500D",
+    decimals: 2,
+    why: "\u5E02\u51C0\u7387\u4F4E\u4E8E 1\uFF0C\u5E02\u573A\u5B9A\u4EF7\u4F4E\u4E8E\u8D26\u9762\u51C0\u8D44\u4EA7\uFF0C\u901A\u5E38\u9690\u542B\u8D44\u4EA7\u8D28\u91CF\u6216\u76C8\u5229\u80FD\u529B\u7684\u62C5\u5FE7",
+    act: "\u770B\u8D44\u4EA7\u662F\u5426\u771F\u5B9E\uFF08\u5E94\u6536\u3001\u5B58\u8D27\u3001\u5546\u8A89\uFF09\uFF1B\u8D26\u9762\u4FBF\u5B9C\u4E0D\u7B49\u4E8E\u6709\u4EF7\u503C"
+  },
+  {
+    id: "V3",
+    cat: "\u4F30\u503C",
+    name: "\u4F30\u503C\u504F\u4F4E",
+    kind: "\u5F3A\u5316",
+    core: false,
+    field: "pe",
+    op: "<=",
+    value: 12,
+    unit: " \u500D",
+    decimals: 1,
+    f2: "pe",
+    o2: ">",
+    v2: 0,
+    why: "PE(TTM) \u4E0D\u8DB3 12 \u500D\u4E14\u4E3A\u76C8\u5229\u72B6\u6001\uFF0C\u7EDD\u5BF9\u4F30\u503C\u5904\u5728\u4F4E\u4F4D\u533A\u95F4",
+    act: "\u786E\u8BA4\u5229\u6DA6\u4E0D\u662F\u5468\u671F\u9AD8\u70B9\u6216\u4E00\u6B21\u6027\u6536\u76CA\uFF1B\u4FBF\u5B9C\u8981\u770B\u662F\u4E0D\u662F\u300C\u4FBF\u5B9C\u6709\u4FBF\u5B9C\u7684\u9053\u7406\u300D"
+  }
+];
+var CORE_RULES = RULES.filter((rule) => rule.core);
+function compare(value, op, target) {
+  if (value === null) return false;
+  switch (op) {
+    case "<=":
+      return value <= target;
+    case ">=":
+      return value >= target;
+    case "<":
+      return value < target;
+    case ">":
+      return value > target;
+    default:
+      return false;
+  }
+}
+var SYMBOL = { "<=": "\u2264", ">=": "\u2265", "<": "<", ">": ">" };
+function format(value, decimals) {
+  return value === null ? "\u2014" : value.toFixed(decimals);
+}
+function condition(rule) {
+  const head = `${labelOf(rule.field)} ${SYMBOL[rule.op]} ${rule.value}${rule.unit}`;
+  if (rule.f2 === void 0 || rule.o2 === void 0 || rule.v2 === void 0) return head;
+  return `${head} \u4E14 ${labelOf(rule.f2)} ${SYMBOL[rule.o2]} ${rule.v2}${rule.unit}`;
+}
+function labelOf(field) {
+  return FIELD_LABEL[field] ?? field;
+}
+var FIELD_LABEL = {
+  sinRevYoy: "\u5355\u5B63\u8425\u6536\u540C\u6BD4",
+  sinNpYoy: "\u5355\u5B63\u51C0\u5229\u540C\u6BD4",
+  negStreak: "\u8425\u6536\u540C\u6BD4\u8FDE\u8D1F\u5B63\u6570",
+  revNpGap: "\u8425\u6536\u4E0E\u51C0\u5229\u589E\u901F\u5DEE",
+  gm: "\u6BDB\u5229\u7387",
+  gmChg4: "\u6BDB\u5229\u7387\u8F83 4 \u5B63\u53D8\u52A8",
+  ocfNp: "\u51C0\u5229\u73B0\u91D1\u542B\u91CF",
+  cashAvg4: "\u6536\u73B0\u6BD4\u8FD1 4 \u671F\u5747\u503C",
+  cashLast: "\u6536\u73B0\u6BD4\u6700\u65B0\u4E00\u671F",
+  artDays: "\u5E94\u6536\u5468\u8F6C\u5929\u6570",
+  invChg4: "\u5B58\u8D27\u5468\u8F6C\u5929\u6570\u53D8\u52A8",
+  debt: "\u8D44\u4EA7\u8D1F\u503A\u7387",
+  mainRatio: "\u4E3B\u529B\u51C0\u989D\u5360\u6210\u4EA4\u989D",
+  main5Mv: "\u4E94\u65E5\u4E3B\u529B\u51C0\u989D\u5360\u5E02\u503C",
+  ret5: "\u8FD1 5 \u65E5\u6DA8\u8DCC",
+  ma60Gap: "\u73B0\u4EF7\u5BF9 MA60 \u504F\u79BB",
+  hi60Gap: "\u8DDD 60 \u65E5\u9AD8\u70B9",
+  lo60Gap: "\u8DDD 60 \u65E5\u4F4E\u70B9",
+  ddHigh: "\u8DDD\u8FD1\u4E00\u5E74\u9AD8\u70B9",
+  downStreak: "\u8FDE\u7EED\u4E0B\u8DCC\u65E5\u6570",
+  pe: "\u5E02\u76C8\u7387",
+  pb: "\u5E02\u51C0\u7387"
+};
+function evaluate(metrics, options) {
+  const hasFin = metrics.sinRevYoy !== null || metrics.ocfNp !== null || metrics.gmChg4 !== null;
+  if (!hasFin) return [];
+  const hits = [];
+  for (const rule of RULES) {
+    if (options?.coreOnly === true && !rule.core) continue;
+    const value = metrics[rule.field] ?? null;
+    if (!compare(value, rule.op, rule.value)) continue;
+    if (rule.f2 !== void 0 && rule.o2 !== void 0 && rule.v2 !== void 0) {
+      const second = metrics[rule.f2] ?? null;
+      if (!compare(second, rule.o2, rule.v2)) continue;
+    }
+    hits.push({
+      id: rule.id,
+      tag: rule.cat,
+      name: rule.name,
+      kind: rule.kind,
+      core: rule.core,
+      actual: format(value, rule.decimals) + rule.unit,
+      cond: condition(rule),
+      why: rule.why,
+      act: rule.act
+    });
+  }
+  return hits;
+}
+
+// src/workbench.ts
+var TAG = "[research-workbench]";
+var CALLS = [
+  { tail: "market", tool: "get_stock_realtime", args: {}, label: "\u884C\u60C5" },
+  { tail: "market", tool: "get_stock_detail_info", args: {}, label: "\u8D44\u6599" },
+  { tail: "market", tool: "get_stock_history", args: { days: "250" }, label: "\u65E5\u7EBF" },
+  { tail: "market", tool: "get_stock_fund_flow", args: {}, label: "\u8D44\u91D1" },
+  { tail: "market", tool: "get_stock_related_blocks", args: {}, label: "\u677F\u5757" },
+  { tail: "finance", tool: "get_finance_indicators", args: { reType: "1" }, label: "\u8D22\u52A1\u6307\u6807" },
+  { tail: "finance", tool: "get_finance_cashflow", args: { reType: "1" }, label: "\u73B0\u91D1\u6D41" },
+  { tail: "news", tool: "get_stock_research", args: { page_num: "1", page_size: "8" }, label: "\u7814\u62A5" },
+  { tail: "news", tool: "get_stock_announcement", args: { page_num: "1", page_size: "6" }, label: "\u516C\u544A" }
+];
+var CONCURRENCY = 6;
+var POOL_LIMIT = 40;
+var TREND_POINTS = 120;
+function num2(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const text2 = value.replace(/[,\s%]/g, "");
+    if (text2 === "") return null;
+    const parsed = Number(text2);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+var round2 = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+function dateOf(ms) {
+  const value = ms < 1e11 ? ms * 1e3 : ms;
+  return new Date(value + 8 * 3600 * 1e3).toISOString().slice(0, 10);
+}
+function dateText(raw) {
+  const value = num2(raw);
+  if (value !== null && value > 1e11) return dateOf(value);
+  if (typeof raw === "string") {
+    const text2 = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(text2)) return text2.slice(0, 10);
+    if (/^\d{8}$/.test(text2)) return `${text2.slice(0, 4)}-${text2.slice(4, 6)}-${text2.slice(6, 8)}`;
+  }
+  return "";
+}
+var MARKET_LABEL = {
+  "4609": "\u6DF1\u5E02",
+  "4614": "\u6DF1\u5E02",
+  "4621": "\u6DF1\u5E02",
+  "4353": "\u6CAA\u5E02",
+  "4361": "\u6CAA\u5E02\uFF08\u57FA\u91D1\uFF09",
+  "7172": "\u6CAA\u5E02\uFF08\u503A\u5238\uFF09",
+  "7183": "\u5317\u4EA4\u6240",
+  "8448": "\u6E2F\u80A1"
+};
+function rows(value, depth = 0) {
+  if (depth > 3 || value === null || value === void 0) return [];
+  if (Array.isArray(value)) {
+    return value.filter((item) => typeof item === "object" && item !== null);
+  }
+  if (typeof value === "string") {
+    const text2 = value.trim();
+    if (!text2.startsWith("[") && !text2.startsWith("{")) return [];
+    try {
+      return rows(JSON.parse(text2), depth + 1);
+    } catch {
+      return [];
+    }
+  }
+  if (typeof value !== "object") return [];
+  const record = value;
+  for (const key of ["data", "rows", "list", "result", "records", "items"]) {
+    const nested = record[key];
+    if (Array.isArray(nested)) return rows(nested, depth + 1);
+    if (typeof nested === "object" && nested !== null) {
+      const inner = rows(nested, depth + 1);
+      if (inner.length > 0) return inner;
+    }
+  }
+  if (Array.isArray(record.content)) {
+    for (const block of record.content) {
+      const found = rows(block.text, depth + 1);
+      if (found.length > 0) return found;
+    }
+  }
+  return [];
+}
+function object(value, depth = 0) {
+  if (depth > 3 || value === null || value === void 0) return {};
+  if (typeof value === "string") {
+    const text2 = value.trim();
+    if (!text2.startsWith("{") && !text2.startsWith("[")) return {};
+    try {
+      return object(JSON.parse(text2), depth + 1);
+    } catch {
+      return {};
+    }
+  }
+  if (Array.isArray(value)) {
+    const first = value[0];
+    return typeof first === "object" && first !== null ? first : {};
+  }
+  if (typeof value !== "object") return {};
+  const record = value;
+  if (record.data !== void 0) {
+    const inner = object(record.data, depth + 1);
+    if (Object.keys(inner).length > 0) return inner;
+  }
+  if (Array.isArray(record.content)) {
+    for (const block of record.content) {
+      const inner = object(block.text, depth + 1);
+      if (Object.keys(inner).length > 0) return inner;
+    }
+  }
+  return record;
+}
+function buildFin(indicators) {
+  const byPeriod = /* @__PURE__ */ new Map();
+  for (const row of indicators) {
+    const period = dateText(row.endDate);
+    if (period === "") continue;
+    if (!byPeriod.has(period)) byPeriod.set(period, row);
+  }
+  const periods = [...byPeriod.keys()].sort();
+  const quarterOf2 = (period, row) => {
+    const given = num2(row.quarter);
+    if (given !== null && given >= 1 && given <= 4) return Math.trunc(given);
+    return Math.floor((Number(period.slice(5, 7)) - 1) / 3) + 1;
+  };
+  const cumNp = /* @__PURE__ */ new Map();
+  const cumRev = /* @__PURE__ */ new Map();
+  for (const period of periods) {
+    const row = byPeriod.get(period);
+    const np = num2(row.npFromParentCompanyOwners);
+    const rev = num2(row.operatingReenue) ?? num2(row.operatingRevenue);
+    if (np !== null) cumNp.set(period, np);
+    if (rev !== null) cumRev.set(period, rev);
+  }
+  const key = (year, quarter) => `${year}-Q${quarter}`;
+  const cumMap = /* @__PURE__ */ new Map();
+  for (const period of periods) {
+    const row = byPeriod.get(period);
+    const q = quarterOf2(period, row);
+    const y = Number(period.slice(0, 4));
+    const np = cumNp.get(period);
+    const rev = cumRev.get(period);
+    if (np !== void 0) cumMap.set(`np|${key(y, q)}`, np);
+    if (rev !== void 0) cumMap.set(`rev|${key(y, q)}`, rev);
+  }
+  const single = (kind, year, quarter) => {
+    const current = cumMap.get(`${kind}|${key(year, quarter)}`);
+    if (current === void 0) return null;
+    if (quarter === 1) return current;
+    const previous = cumMap.get(`${kind}|${key(year, quarter - 1)}`);
+    return previous === void 0 ? null : current - previous;
+  };
+  const out = [];
+  for (const period of periods) {
+    const row = byPeriod.get(period);
+    const q = quarterOf2(period, row);
+    const y = Number(period.slice(0, 4));
+    const sinNp = single("np", y, q);
+    const sinRev = single("rev", y, q);
+    const sinNpLy = single("np", y - 1, q);
+    const sinRevLy = single("rev", y - 1, q);
+    const ocf = num2(row.netOperateCashFlow);
+    const cumNpValue = cumNp.get(period) ?? null;
+    const cash = num2(row.goodsSaleServiceRenderCash);
+    const cashToRev = cash !== null && sinRev !== null && sinRev > 0 ? round2(cash / sinRev, 2) : null;
+    out.push({
+      period,
+      quarter: q,
+      sinRev,
+      sinNp,
+      sinRevYoy: sinRev !== null && sinRevLy !== null && sinRevLy > 0 ? round2(sinRev / sinRevLy * 100 - 100, 1) : null,
+      sinNpYoy: sinNp !== null && sinNpLy !== null && sinNpLy > 0 ? round2(sinNp / sinNpLy * 100 - 100, 1) : null,
+      gm: num2(row.grossIncomeRatio),
+      roe: num2(row.roeWeightedRate),
+      debt: num2(row.debtAssetsRatio),
+      ocfNp: ocf !== null && cumNpValue !== null && cumNpValue !== 0 ? round2(ocf / cumNpValue, 2) : null,
+      cashToRev,
+      artDays: num2(row.artDays),
+      invDays: num2(row.inventoryTDays),
+      cumRev: cumRev.get(period) ?? null,
+      cumNp: cumNpValue
+    });
+  }
+  return out;
+}
+function strengthOf(fin) {
+  const window = fin.slice(-FIN_WIN);
+  const last = window.at(-1);
+  if (!last) {
+    return { code: "S0", label: "\u6570\u636E\u4E0D\u8DB3", hint: "\u6CA1\u6709\u53EF\u7528\u62A5\u544A\u671F", reason: "\u8D22\u52A1\u63A5\u53E3\u672A\u8FD4\u56DE\u53EF\u89E3\u6790\u7684\u62A5\u544A\u671F" };
+  }
+  const diffOf = (key, index) => {
+    const current = window.at(-1 - index)?.[key] ?? null;
+    const before = window.at(-2 - index)?.[key] ?? null;
+    if (current === null || before === null) return null;
+    return current - before;
+  };
+  const growth = (key) => {
+    const lastValue = last[key];
+    if (lastValue === null) return "good";
+    if (lastValue < 0) return "weak";
+    const diff = diffOf(key, 0);
+    if (diff === null || diff >= 0) return "good";
+    const before = lastValue - diff;
+    if (before > 0 && lastValue < before * STRENGTH_DECEL_RATIO && Math.abs(diff) >= STRENGTH_DECEL_MIN_PP) {
+      return "slow";
+    }
+    return "good";
+  };
+  const gmSignal = () => {
+    const gmNow = last.gm;
+    const gmBefore = window.at(-5)?.gm ?? null;
+    if (gmNow === null || gmBefore === null) return "good";
+    const delta = gmNow - gmBefore;
+    if (delta <= -0.5) return "weak";
+    return "good";
+  };
+  const cashSignal = () => {
+    const ratio = last.ocfNp;
+    if (ratio === null) return "good";
+    if (ratio < 0.5) return "weak";
+    return "good";
+  };
+  const signals = [growth("sinRevYoy"), growth("sinNpYoy"), gmSignal(), cashSignal()];
+  const good = signals.filter((item) => item === "good").length;
+  const slow = signals.filter((item) => item === "slow").length;
+  const weak = signals.filter((item) => item === "weak").length;
+  const parts = [];
+  parts.push(`\u8425\u6536 ${last.sinRevYoy === null ? "\u2014" : `${last.sinRevYoy}%`}`);
+  parts.push(`\u51C0\u5229 ${last.sinNpYoy === null ? "\u2014" : `${last.sinNpYoy}%`}`);
+  parts.push(`\u6BDB\u5229\u7387 ${last.gm === null ? "\u2014" : `${round2(last.gm, 1)}%`}`);
+  parts.push(`\u73B0\u91D1\u542B\u91CF ${last.ocfNp === null ? "\u2014" : last.ocfNp}`);
+  const reason = `${last.period}\uFF5C\u5355\u5B63 ${parts.join("\u3001")} \xB7 \u5411\u597D ${good} / \u653E\u7F13 ${slow} / \u8F6C\u5F31 ${weak}`;
+  if (weak >= 4) return { code: "S5", label: "\u5168\u9762\u627F\u538B", hint: "\u56DB\u9879\u4FE1\u53F7\u5168\u90E8\u8F6C\u5F31\uFF0C\u7ECF\u8425\u4E0E\u76C8\u5229\u540C\u6B65\u8D70\u5F31", reason };
+  if (weak >= 2 && good <= 1) return { code: "S4", label: "\u627F\u538B", hint: "\u8F6C\u5F31\u9879\u5360\u591A\u6570\uFF0C\u9700\u5173\u6CE8\u76C8\u5229\u8D28\u91CF", reason };
+  if (good === 4) return { code: "S1", label: "\u5168\u9762\u5411\u597D", hint: "\u56DB\u9879\u4FE1\u53F7\u5168\u90E8\u5411\u597D", reason };
+  if (good === 3) return { code: "S2", label: "\u591A\u6570\u5411\u597D", hint: "\u591A\u6570\u4FE1\u53F7\u5411\u597D\uFF0C\u4E2A\u522B\u9879\u8D70\u5F31", reason };
+  return { code: "S3", label: "\u597D\u574F\u53C2\u534A", hint: "\u4FE1\u53F7\u65B9\u5411\u4E0D\u4E00\u81F4\uFF0C\u4E0D\u505A\u5355\u8FB9\u5224\u65AD", reason };
+}
+function metricsOf(input) {
+  const fin = input.fin;
+  const last = fin.at(-1);
+  const closes = input.closes;
+  const price = input.price;
+  const ratio = (numerator, denominator, scale = 1) => {
+    if (numerator === null || denominator === null || denominator === 0) return null;
+    return round2(numerator / denominator * scale, 2);
+  };
+  const change = (value, base) => {
+    if (value === null || base === null || base <= 0) return null;
+    return round2(value / base * 100 - 100, 2);
+  };
+  let negStreak = null;
+  if (last) {
+    negStreak = 0;
+    for (let index = fin.length - 1; index >= 0; index -= 1) {
+      const value = fin[index].sinRevYoy;
+      if (value !== null && value < 0) negStreak += 1;
+      else break;
+    }
+  }
+  const gmChg4 = last?.gm !== null && last?.gm !== void 0 && fin.at(-5)?.gm !== null && fin.at(-5)?.gm !== void 0 ? round2(last.gm - fin.at(-5).gm, 2) : null;
+  const cashSeries = fin.slice(-4).map((row) => row.cashToRev).filter((value) => value !== null);
+  const cashAvg4 = cashSeries.length === 0 ? null : round2(cashSeries.reduce((sum, value) => sum + value, 0) / cashSeries.length, 2);
+  const cashLast = last?.cashToRev ?? null;
+  const invChg4 = last?.invDays !== null && last?.invDays !== void 0 && fin.at(-5)?.invDays !== null && fin.at(-5)?.invDays !== void 0 && fin.at(-5).invDays > 0 ? round2(last.invDays / fin.at(-5).invDays * 100 - 100, 1) : null;
+  const window60 = closes.slice(-60);
+  const ma = (days) => {
+    if (closes.length < days) return null;
+    const slice = closes.slice(-days);
+    return round2(slice.reduce((sum, value) => sum + value, 0) / slice.length, 2);
+  };
+  const ret = (days) => {
+    if (closes.length <= days) return null;
+    return change(closes[closes.length - 1], closes[closes.length - 1 - days]);
+  };
+  let downStreak = 0;
+  for (let index = closes.length - 1; index > 0; index -= 1) {
+    if (closes[index] < closes[index - 1]) downStreak += 1;
+    else break;
+  }
+  const peak = closes.length > 0 ? Math.max(...closes) : null;
+  const ma20 = ma(20);
+  const ma60 = ma(60);
+  const mainRatio = input.flow?.main !== null && input.flow?.main !== void 0 && input.amount !== null ? round2(input.flow.main / (input.amount * 100), 2) : null;
+  const main5Mv = input.flow?.main5 !== null && input.flow?.main5 !== void 0 && input.mv !== null ? round2(input.flow.main5 / (input.mv * 100), 3) : null;
+  return {
+    sinRevYoy: last?.sinRevYoy ?? null,
+    sinNpYoy: last?.sinNpYoy ?? null,
+    negStreak,
+    revNpGap: last?.sinRevYoy !== null && last?.sinRevYoy !== void 0 && last?.sinNpYoy !== null && last?.sinNpYoy !== void 0 ? round2(last.sinRevYoy - last.sinNpYoy, 1) : null,
+    gm: last?.gm ?? null,
+    gmChg4,
+    ocfNp: last?.ocfNp ?? null,
+    cashAvg4,
+    cashLast,
+    artDays: last?.artDays ?? null,
+    invChg4,
+    debt: last?.debt ?? null,
+    mainRatio,
+    main5Mv,
+    ret5: ret(5),
+    ret20: ret(20),
+    ma60Gap: price !== null && ma60 !== null ? round2((price / ma60 - 1) * 100, 2) : null,
+    hi60Gap: price !== null && window60.length > 0 ? round2((price / Math.max(...window60) - 1) * 100, 2) : null,
+    lo60Gap: price !== null && window60.length > 0 ? round2((price / Math.min(...window60) - 1) * 100, 2) : null,
+    ddHigh: price !== null && peak !== null && peak > 0 ? round2((price / peak - 1) * 100, 2) : null,
+    downStreak,
+    pe: input.pe,
+    pb: input.pb,
+    ma20Gap: price !== null && ma20 !== null ? round2((price / ma20 - 1) * 100, 2) : null,
+    ret1y: closes.length > 0 && price !== null ? change(closes[closes.length - 1], closes[0]) : null,
+    mv: input.mv
+  };
+}
+function serverOf(config, tail) {
+  return config.servers.find((server) => server.url.replace(/\/+$/, "").endsWith(`/${tail}`));
+}
+async function callOne(ctx, config, tail, tool, args, signal) {
+  const tools = ctx.tools;
+  if (typeof tools.execute !== "function") return { ok: false, reason: "\u5BBF\u4E3B\u6CA1\u6709 tools.execute \u5165\u53E3" };
+  const server = serverOf(config, tail);
+  if (!server) return { ok: false, reason: `\u914D\u7F6E\u91CC\u6CA1\u6709 ${tail} \u7F51\u5173` };
+  try {
+    const batch = await tools.execute({
+      calls: [{
+        type: "tool-call",
+        id: `${tool}-${Math.random().toString(36).slice(2, 8)}`,
+        name: `mcp__${server.name}__${tool}`,
+        arguments: JSON.stringify(args)
+      }],
+      signal
+    });
+    const first = batch.results[0];
+    if (!first) return { ok: false, reason: "\u8C03\u7528\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C" };
+    if (first.result.isError) return { ok: false, reason: brief(first.result.value) ?? "\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF" };
+    return { ok: true, value: first.result.value };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+function brief(value) {
+  if (typeof value === "string" && value.trim() !== "") return value.trim().slice(0, 120);
+  if (typeof value === "object" && value !== null) {
+    const record = value;
+    const text2 = record.message ?? record.error ?? record.msg;
+    if (typeof text2 === "string") return text2.slice(0, 120);
+  }
+  return null;
+}
+async function pool(tasks, limit) {
+  const results = new Array(tasks.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (cursor < tasks.length) {
+      const index = cursor;
+      cursor += 1;
+      const task = tasks[index];
+      if (task) results[index] = await task();
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+async function buildSnapshot(ctx, config, options) {
+  const started = Date.now();
+  const total = 2;
+  const errors = [];
+  let done = 0;
+  const report = (stage, expected2) => {
+    options.onProgress?.(stage, done, expected2);
+  };
+  report("\u8BFB\u53D6\u81EA\u9009\u80A1\u6E05\u5355", total);
+  const listResult = await callOne(ctx, config, "optional-stock", "get_optional_stock_list", { group: "all" }, options.signal);
+  done += 1;
+  if (!listResult.ok) {
+    throw new Error(`\u8BFB\u53D6\u81EA\u9009\u80A1\u5931\u8D25\uFF1A${listResult.reason}`);
+  }
+  const rawList = rows(listResult.value);
+  if (rawList.length === 0) {
+    throw new Error("\u8D26\u53F7\u4E0B\u7684\u81EA\u9009\u80A1\u662F\u7A7A\u7684\uFF1A\u5148\u5728\u5BA2\u6237\u7AEF\u91CC\u52A0\u51E0\u53EA\u80A1\u7968\uFF0C\u518D\u6765\u751F\u6210\u5DE5\u4F5C\u53F0\u3002");
+  }
+  const truncated = rawList.length > POOL_LIMIT;
+  const pool0 = rawList.slice(0, POOL_LIMIT);
+  const expected = done + pool0.length * CALLS.length + 1;
+  report(`\u8BFB\u53D6\u81EA\u9009\u80A1\u6E05\u5355\uFF1A${pool0.length} \u53EA`, expected);
+  const raws = await pool(
+    pool0.map((item) => async () => {
+      const code = String(item.code ?? "").trim();
+      const raw = {
+        code,
+        name: String(item.name ?? item.stockLongName ?? code),
+        market: String(item.market ?? ""),
+        isStop: Number(item.isStop ?? 0) === 1 || item.isStop === true,
+        realtime: {},
+        detail: {},
+        history: [],
+        flow: {},
+        blocks: [],
+        indicators: [],
+        cashflow: [],
+        research: [],
+        announcement: [],
+        errors: []
+      };
+      const localErrors = [];
+      const run = async (call) => {
+        const result = await callOne(ctx, config, call.tail, call.tool, { code, ...call.args }, options.signal);
+        done += 1;
+        if (!result.ok) {
+          localErrors.push(`${call.label}\uFF1A${result.reason}`);
+          report(`\u53D6\u6570\u4E2D ${raw.name}\uFF08${code}\uFF09`, expected);
+          return null;
+        }
+        report(`\u53D6\u6570\u4E2D ${raw.name}\uFF08${code}\uFF09`, expected);
+        return result.value;
+      };
+      const [
+        realtime,
+        detail,
+        history,
+        flow,
+        blocks,
+        indicators,
+        cashflow,
+        research,
+        announcement
+      ] = await Promise.all(CALLS.map(run));
+      raw.realtime = object(realtime);
+      raw.detail = object(detail);
+      raw.history = rows(history);
+      raw.flow = object(flow);
+      raw.blocks = rows(blocks);
+      raw.indicators = rows(indicators);
+      raw.cashflow = rows(cashflow);
+      raw.research = rows(research);
+      raw.announcement = rows(announcement);
+      raw.errors = localErrors;
+      return raw;
+    }),
+    CONCURRENCY
+  );
+  report("\u6C47\u603B\u5238\u5546\u6668\u4F1A", expected);
+  const morningResult = await callOne(ctx, config, "news", "get_market_research", { queryName: "\u6668\u4F1A" }, options.signal);
+  done += 1;
+  report("\u6C47\u603B\u5238\u5546\u6668\u4F1A", expected);
+  const morning = morningResult.ok ? rows(morningResult.value).slice(0, 12).map((item) => ({
+    date: dateText(item.infoPubDate),
+    media: String(item.media ?? ""),
+    title: String(item.title ?? "\u6668\u4F1A\u7EAA\u8981"),
+    content: String(item.content ?? "").replace(/\s+/g, " ").trim().slice(0, 260),
+    url: String(item.h5JumpUrl ?? "")
+  })).filter((item) => item.title !== "") : [];
+  if (!morningResult.ok) errors.push(`\u6668\u4F1A\uFF1A${morningResult.reason}`);
+  const stocks = raws.map(toStockRow);
+  const hits = stocks.reduce((sum, stock) => sum + stock.cards.length, 0);
+  const coreHits = stocks.reduce((sum, stock) => sum + stock.cards.filter((card) => card.core).length, 0);
+  const covered = stocks.filter((stock) => stock.status === "full").length;
+  const quoteOnly = stocks.filter((stock) => stock.status === "quote").length;
+  const missing = stocks.length - covered - quoteOnly;
+  const now = /* @__PURE__ */ new Date();
+  const tradeDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const weekday = now.getDay();
+  const intraday = weekday >= 1 && weekday <= 5 && now.getHours() < 15;
+  const snapshot = {
+    version: 1,
+    generatedAt: now.toISOString(),
+    tradeDate,
+    session: intraday ? "intraday" : "close",
+    tookMs: Date.now() - started,
+    baseUrl: config.baseUrl,
+    stats: {
+      pool: stocks.length,
+      covered,
+      quoteOnly,
+      missing,
+      hits,
+      coreHits,
+      cardsEvaluated: stocks.filter((stock) => stock.fin.length > 0).length,
+      morning: morning.length,
+      errors: errors.length + rawWithErrors(raws),
+      truncated
+    },
+    stocks,
+    morning,
+    errors: [...errors, ...raws.flatMap((raw) => raw.errors.map((message) => `${raw.code} ${message}`))].slice(0, 20)
+  };
+  if (truncated) {
+    snapshot.errors.push(`\u81EA\u9009\u80A1\u5171 ${rawList.length} \u53EA\uFF0C\u672C\u6B21\u53EA\u53D6\u4E86\u524D ${POOL_LIMIT} \u53EA`);
+  }
+  return snapshot;
+}
+function rawWithErrors(raws) {
+  return raws.filter((raw) => raw.errors.length > 0).length;
+}
+function toStockRow(raw) {
+  const realtime = raw.realtime;
+  const detail = raw.detail;
+  const marketLabel = MARKET_LABEL[raw.market] ?? (raw.market === "" ? "\u672A\u77E5" : `\u5E02\u573A ${raw.market}`);
+  const rawPrice = num2(realtime.currentPrice) ?? num2(detail.currentPrice);
+  const zeroQuote = rawPrice !== null && rawPrice <= 0;
+  const price = rawPrice !== null && rawPrice > 0 ? round2(rawPrice, 2) : null;
+  const pct = price === null ? null : round2((num2(realtime.changePriceRate) ?? 0) * 100, 2);
+  const amount = round2((num2(realtime.totalAmount) ?? 0) / 1e8, 2);
+  const fin = buildFin(raw.indicators);
+  const hasFin = fin.length > 0;
+  const hasQuote = price !== null;
+  const status = hasQuote && hasFin ? "full" : hasQuote ? "quote" : "none";
+  let note = "";
+  if (!hasQuote) {
+    if (raw.isStop) note = "\u8BE5\u6807\u7684\u5DF2\u505C\u724C\u6216\u9000\u5E02\uFF0C\u884C\u60C5\u63A5\u53E3\u8FD4\u56DE\u7A7A\u503C";
+    else if (zeroQuote) note = `\u884C\u60C5\u63A5\u53E3\u8FD4\u56DE\u96F6\u4EF7\uFF08${String(realtime.stockLongName ?? "\u65E0\u6210\u4EA4")}\uFF09\uFF0C\u5C5E\u4EE3\u7801\u53D8\u66F4\u6216\u957F\u671F\u65E0\u6210\u4EA4\uFF0C\u672A\u91C7\u4FE1\u4E3A\u6709\u6548\u62A5\u4EF7`;
+    else if (raw.market === "7183") note = "\u5317\u4EA4\u6240\u4E2A\u80A1\u884C\u60C5\u63A5\u53E3\u672A\u8FD4\u56DE\u6570\u636E\uFF08\u4EE3\u7801\u6620\u5C04\u6216\u677F\u5757\u9002\u914D\u95EE\u9898\uFF0C\u4E0D\u662F\u5E02\u573A\u4E0D\u8986\u76D6\uFF09";
+    else if (raw.market === "8448") note = "\u6E2F\u80A1\u4EC5\u63D0\u4F9B\u5B9E\u65F6\u62A5\u4EF7\uFF0C\u65E0\u5386\u53F2\u884C\u60C5\u4E0E\u8D22\u52A1\u62A5\u8868\u63A5\u53E3";
+    else if (raw.market === "4361" || raw.market === "7172") note = "\u8BE5\u54C1\u79CD\u7C7B\u578B\uFF08ETF\uFF0F\u503A\u5238\uFF09\u4E0D\u5728\u4E2A\u80A1\u57FA\u672C\u9762\u7814\u5224\u7684\u8986\u76D6\u8303\u56F4";
+    else note = "\u884C\u60C5\u63A5\u53E3\u672A\u8FD4\u56DE\u6570\u636E\uFF0C\u5177\u4F53\u539F\u56E0\u5F85\u6838";
+  } else if (!hasFin) {
+    note = `\u4EC5\u63D0\u4F9B\u5B9E\u65F6\u884C\u60C5\uFF1B\u8D22\u52A1\u63A5\u53E3\u672A\u8986\u76D6\u8BE5\u54C1\u79CD\uFF08${marketLabel}\uFF09`;
+  }
+  const bars = [];
+  for (const item of raw.history) {
+    const date = dateText(item.tradingDate);
+    const close = num2(item.closePrice);
+    if (date === "" || close === null) continue;
+    const rounded = round2(close, 2);
+    if (rounded > 0) bars.push({ date, close: rounded });
+  }
+  bars.sort((a, b) => a.date.localeCompare(b.date));
+  const closes = bars.map((bar) => bar.close);
+  const win = bars.length > 0 ? { from: bars[0].date, to: bars[bars.length - 1].date, days: bars.length } : null;
+  let ret1y = null;
+  let mdd1y = null;
+  let vol1y = null;
+  let high1y = null;
+  let low1y = null;
+  if (closes.length >= 60) {
+    const first = closes[0];
+    const lastClose = closes[closes.length - 1];
+    let peak = first;
+    let drawdown = 0;
+    for (const close of closes) {
+      peak = Math.max(peak, close);
+      drawdown = Math.min(drawdown, close / peak - 1);
+    }
+    const returns = [];
+    for (let index = 1; index < closes.length; index += 1) {
+      const previous = closes[index - 1];
+      returns.push(closes[index] / previous - 1);
+    }
+    const mean = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+    const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
+    ret1y = round2((lastClose / first - 1) * 100, 1);
+    mdd1y = round2(drawdown * 100, 1);
+    vol1y = round2(Math.sqrt(variance) * Math.sqrt(250) * 100, 1);
+    high1y = Math.max(...closes);
+    low1y = Math.min(...closes);
+  }
+  const ma = (days) => {
+    if (closes.length < days) return null;
+    const window = closes.slice(-days);
+    return round2(window.reduce((sum, value) => sum + value, 0) / window.length, 2);
+  };
+  const flowRaw = raw.flow;
+  const group = (key) => {
+    const node = flowRaw[key];
+    if (typeof node !== "object" || node === null) return 0;
+    const record = node;
+    return (num2(record.turnover_in) ?? 0) - (num2(record.turnover_out) ?? 0);
+  };
+  const flow = Object.keys(flowRaw).length === 0 ? null : {
+    date: String(flowRaw.date ?? ""),
+    main: round2((group("super_grp") + group("large_grp")) / 1e4, 0),
+    super: round2(group("super_grp") / 1e4, 0),
+    large: round2(group("large_grp") / 1e4, 0),
+    main5: round2((group("super5_grp") + group("large5_grp")) / 1e4, 0)
+  };
+  const events = [];
+  for (const item of raw.research) {
+    const date = dateText(item.infoPubDate);
+    if (date === "") continue;
+    events.push({
+      date,
+      type: "\u7814\u62A5",
+      title: String(item.infoTitle ?? "").slice(0, 60),
+      org: String(item.media ?? ""),
+      rating: String(item.currentRatingName ?? ""),
+      url: String(item.jumpUrl ?? "")
+    });
+  }
+  for (const item of raw.announcement) {
+    const date = dateText(item.infoPubDate ?? item.pubDate);
+    if (date === "") continue;
+    events.push({
+      date,
+      type: "\u516C\u544A",
+      title: String(item.infoTitle ?? item.title ?? "").slice(0, 60),
+      org: "",
+      rating: "",
+      url: String(item.jumpUrl ?? "")
+    });
+  }
+  events.sort((a, b) => b.date.localeCompare(a.date));
+  const pe = num2(detail.pe);
+  const pb = num2(detail.pb);
+  const mv = round2((num2(detail.totalMV) ?? 0) / 1e4, 0) || null;
+  const metrics = metricsOf({ fin, closes, price, pe, pb, amount: amount > 0 ? amount : null, mv, flow });
+  const row = {
+    code: raw.code,
+    name: raw.name,
+    market: raw.market,
+    marketLabel,
+    price,
+    pct,
+    amount: amount > 0 ? amount : null,
+    pe,
+    pb,
+    mv,
+    eps: num2(detail.eps),
+    bps: num2(detail.naps),
+    industry: String(detail.industry ?? ""),
+    city: String(detail.city ?? ""),
+    controller: String(detail.actualController ?? ""),
+    business: String(detail.businessMajor ?? "").slice(0, 120),
+    status,
+    note,
+    quoteState: zeroQuote ? "zero" : price !== null ? "ok" : "empty",
+    flow,
+    blocks: raw.blocks.map((item) => Array.isArray(item) ? String(item[1] ?? "") : "").filter((item) => item !== "").slice(0, 8),
+    fin: fin.slice(-8),
+    trend: closes.slice(-TREND_POINTS),
+    win,
+    ret1y,
+    mdd1y,
+    vol1y,
+    high1y,
+    low1y,
+    ma20: ma(20),
+    ma5: ma(5),
+    ma60: ma(60),
+    metrics,
+    strength: strengthOf(fin),
+    events: events.slice(0, 6),
+    cards: evaluate(metrics)
+  };
+  return row;
+}
+function dataDir() {
+  const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
+  return join(home, "research-workbench");
+}
+var SNAPSHOT_FILE = "snapshot.json";
+function readSnapshot() {
+  try {
+    const text2 = readFileSync(join(dataDir(), SNAPSHOT_FILE), "utf8");
+    const value = JSON.parse(text2);
+    return value.version === 1 && Array.isArray(value.stocks) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function writeSnapshot(snapshot) {
+  try {
+    const dir = dataDir();
+    mkdirSync(dir, { recursive: true });
+    const target = join(dir, SNAPSHOT_FILE);
+    const temp = `${target}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify(snapshot), { mode: 384 });
+    renameSync(temp, target);
+  } catch (error) {
+    console.warn(`${TAG} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    try {
+      unlinkSync(join(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
+    } catch {
+    }
+  }
+}
+var progress = {
+  state: "idle",
+  stage: "",
+  done: 0,
+  total: 0,
+  startedAt: null,
+  finishedAt: null,
+  error: null
+};
+var running = null;
+function buildProgress() {
+  return progress;
+}
+function startBuild(ctx, config) {
+  if (running) return progress;
+  progress = { state: "running", stage: "\u51C6\u5907\u53D6\u6570", done: 0, total: 0, startedAt: (/* @__PURE__ */ new Date()).toISOString(), finishedAt: null, error: null };
+  const controller = new AbortController();
+  running = (async () => {
+    try {
+      const snapshot = await buildSnapshot(ctx, config, {
+        signal: controller.signal,
+        onProgress: (stage, done, total) => {
+          progress = { ...progress, state: "running", stage, done, total };
+        }
+      });
+      writeSnapshot(snapshot);
+      progress = {
+        ...progress,
+        state: "done",
+        stage: `\u5DF2\u751F\u6210 ${snapshot.stats.pool} \u53EA\u6807\u7684`,
+        done: progress.total,
+        finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        error: null
+      };
+      console.info(`${TAG} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      progress = { ...progress, state: "error", stage: "\u751F\u6210\u5931\u8D25", finishedAt: (/* @__PURE__ */ new Date()).toISOString(), error: message };
+      console.warn(`${TAG} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
+    } finally {
+      running = null;
+    }
+  })();
+  return progress;
+}
+
 // src/panel.ts
 var STATUS_PATH = "/api/dsh-research-workbench/status";
-var TAG = "[research-workbench]";
+var SNAPSHOT_PATH = "/api/dsh-research-workbench/snapshot";
+var BUILD_PATH = "/api/dsh-research-workbench/build";
+var TAG2 = "[research-workbench]";
+var NO_STORE = { "cache-control": "no-store" };
 function mountPanel(ctx, config, mount) {
   ctx.inject(["connection"], (inner) => {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+      console.warn(`${TAG2} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
       return;
     }
-    inner.effect(
-      () => register({
+    const routes = [
+      {
         path: STATUS_PATH,
         methods: ["GET"],
         requestBody: "buffered",
         fetch: async () => {
           try {
             const value = await collectStatus(inner, config, mount);
-            return Response.json({ ok: true, value }, { headers: { "cache-control": "no-store" } });
+            return Response.json({ ok: true, value }, { headers: NO_STORE });
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            return Response.json({ ok: false, error: message }, { status: 500 });
+            return fail(error);
           }
         }
-      }),
-      "research-workbench: panel status route"
-    );
-    console.info(`${TAG} \u5DE5\u4F5C\u53F0\u9762\u677F\u6570\u636E\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}`);
+      },
+      {
+        path: SNAPSHOT_PATH,
+        methods: ["GET"],
+        requestBody: "buffered",
+        fetch: async () => {
+          try {
+            return Response.json(
+              { ok: true, value: readSnapshot(), build: buildProgress() },
+              { headers: NO_STORE }
+            );
+          } catch (error) {
+            return fail(error);
+          }
+        }
+      },
+      {
+        path: BUILD_PATH,
+        methods: ["POST"],
+        requestBody: "buffered",
+        fetch: async () => {
+          try {
+            return Response.json({ ok: true, build: startBuild(inner, config) }, { headers: NO_STORE });
+          } catch (error) {
+            return fail(error);
+          }
+        }
+      }
+    ];
+    for (const route of routes) {
+      inner.effect(() => register(route), `research-workbench: panel route ${route.path}`);
+    }
+    console.info(`${TAG2} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}`);
   });
+}
+function fail(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return Response.json({ ok: false, error: message }, { status: 500, headers: NO_STORE });
 }
 
 // src/settings.ts
 var KEY_PATH = "/api/dsh-research-workbench/key";
-var TAG2 = "[research-workbench]";
+var TAG3 = "[research-workbench]";
 var MIN_KEY_LENGTH = 8;
 var MAX_KEY_LENGTH = 512;
 var EXPECTED_PREFIX = "CXZQ_";
@@ -1014,7 +2237,7 @@ function mountKeyRoute(ctx, config) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG2} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
+      console.warn(`${TAG3} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
       return;
     }
     inner.effect(
@@ -1027,7 +2250,7 @@ function mountKeyRoute(ctx, config) {
       }),
       "research-workbench: panel key route"
     );
-    console.info(`${TAG2} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
+    console.info(`${TAG3} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
   });
 }
 async function handleKey(request, ctx, config) {
@@ -1071,7 +2294,7 @@ async function handleKey(request, ctx, config) {
     warnings.push(`\u8FD9\u4E2A key \u4E0D\u4EE5 ${EXPECTED_PREFIX} \u5F00\u5934\uFF0C\u82E5\u7F51\u5173\u62A5 401 \u8BF7\u786E\u8BA4\u662F\u4E0D\u662F cxzq \u7684 key\u3002`);
   }
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG2} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG3} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: {
@@ -1094,7 +2317,7 @@ async function clearKey(ctx, config, credentials) {
   }
   const warnings = ["\u5DF2\u6E05\u9664\u51ED\u8BC1\u5E93\u91CC\u7684 key\u3002\u5982\u679C shell \u73AF\u5883\u53D8\u91CF\u6216 ~/.dsh/.env \u91CC\u8FD8\u6709\u540C\u540D key\uFF0C\u5B83\u4F1A\u7EE7\u7EED\u751F\u6548\u3002"];
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG2} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG3} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: { ref: config.apiKeyRef, saved: false, cleared: true, restart, warnings }
@@ -1111,10 +2334,10 @@ function scheduleRestart(ctx, config, warnings) {
       try {
         await manager.restart?.(server.name);
       } catch (error) {
-        console.warn(`${TAG2} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
+        console.warn(`${TAG3} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
       }
     }
-    console.info(`${TAG2} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
+    console.info(`${TAG3} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
   })();
   return "scheduled";
 }
@@ -1131,10 +2354,10 @@ function messageOf3(error) {
 // src/index.ts
 var name = "research-workbench";
 var inject = ["tools"];
-var TAG3 = "[research-workbench]";
+var TAG4 = "[research-workbench]";
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
-  console.info(`${TAG3} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
+  console.info(`${TAG4} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
   mountGate(ctx, resolved);
   const state = attach(ctx, resolved, reportMount);
   if (!resolved.disablePromptSection) mountPrompt(ctx, resolved);
@@ -1143,22 +2366,22 @@ function apply(ctx, config = {}) {
   mountPanel(ctx, resolved, state);
   mountKeyRoute(ctx, resolved);
   console.info(
-    `${TAG3} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
+    `${TAG4} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
   );
-  console.info(`${TAG3} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
-  console.info(`${TAG3} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
+  console.info(`${TAG4} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
+  console.info(`${TAG4} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
 }
 function reportMount(state) {
   if (!state.managerAvailable) {
-    console.info(`${TAG3} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
+    console.info(`${TAG4} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
     return;
   }
   const registered = state.outcomes.filter((item) => item.registered);
   const failed = state.outcomes.filter((item) => !item.registered);
   console.info(
-    `${TAG3} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
+    `${TAG4} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
   );
-  for (const item of failed) console.warn(`${TAG3} ${item.message}`);
+  for (const item of failed) console.warn(`${TAG4} ${item.message}`);
 }
 export {
   apply,

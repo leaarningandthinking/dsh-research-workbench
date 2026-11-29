@@ -1,9 +1,15 @@
 /**
  * 工作台面板的数据出口。
  *
- * 面板是纯前端渲染，「这四个网关现在连上没有、key 绑了没、工具进来几个」这些事实
- * 只能在宿主进程里拿到。所以这里开一条只读路由，把 research_status 的同一份
- * 采集结果交给页面——页面不重新推断任何东西，避免两处口径分裂。
+ * 面板是纯前端渲染，三件事只能在宿主进程里做，所以这里开三条路由：
+ *
+ *   GET  /status    四个网关连上没有、key 绑了没、工具进来几个（与 research_status 同源）
+ *   GET  /snapshot  已经生成好的工作台快照 + 当前生成进度
+ *   POST /build     点一下开始生成（立即返回，页面靠轮询看进度）
+ *
+ * 为什么生成不在浏览器里做：取数要走 MCP 客户端（密钥在那边），浏览器拿不到工具。
+ * 为什么 POST 立刻返回：15 只 × 9 接口要二十秒上下，同步等会把请求挂死，
+ * 中途切走页面也拿不到进度。
  *
  * 路由注册走宿主的 connection 服务（`connection.fetch.register`）。它是 `dsh-web-app`
  * 组合包的一部分，精简 profile 里可能没有；拿不到就只打一行警告，面板显示「无数据」，
@@ -13,9 +19,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
 import type { MountResult } from './mcp.ts'
 import { collectStatus } from './tools.ts'
+import { buildProgress, readSnapshot, startBuild } from './workbench.ts'
 
-/** 与 client 侧 `api/dsh-research-workbench/status`（相对路径）对应。 */
+/** 与 client 侧同名相对路径。 */
 export const STATUS_PATH = '/api/dsh-research-workbench/status'
+export const SNAPSHOT_PATH = '/api/dsh-research-workbench/snapshot'
+export const BUILD_PATH = '/api/dsh-research-workbench/build'
 
 interface FetchRoute {
   path: string
@@ -30,6 +39,8 @@ interface ConnectionLike {
 
 const TAG = '[research-workbench]'
 
+const NO_STORE = { 'cache-control': 'no-store' }
+
 export function mountPanel(ctx: Context, config: ResolvedConfig, mount: MountResult): void {
   // connection 由 dsh-web-app 提供，激活晚于本插件；订阅式注入才能等到它。
   ctx.inject(['connection'], (inner) => {
@@ -40,24 +51,58 @@ export function mountPanel(ctx: Context, config: ResolvedConfig, mount: MountRes
       return
     }
 
-    inner.effect(
-      () => register({
+    const routes = [
+      {
         path: STATUS_PATH,
         methods: ['GET'],
         requestBody: 'buffered',
         fetch: async (): Promise<Response> => {
           try {
             const value = await collectStatus(inner, config, mount)
-            return Response.json({ ok: true, value }, { headers: { 'cache-control': 'no-store' } })
+            return Response.json({ ok: true, value }, { headers: NO_STORE })
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            return Response.json({ ok: false, error: message }, { status: 500 })
+            return fail(error)
           }
         },
-      }),
-      'research-workbench: panel status route',
-    )
+      },
+      {
+        path: SNAPSHOT_PATH,
+        methods: ['GET'],
+        requestBody: 'buffered',
+        fetch: async (): Promise<Response> => {
+          try {
+            return Response.json(
+              { ok: true, value: readSnapshot(), build: buildProgress() },
+              { headers: NO_STORE },
+            )
+          } catch (error) {
+            return fail(error)
+          }
+        },
+      },
+      {
+        path: BUILD_PATH,
+        methods: ['POST'],
+        requestBody: 'buffered',
+        fetch: async (): Promise<Response> => {
+          try {
+            return Response.json({ ok: true, build: startBuild(inner, config) }, { headers: NO_STORE })
+          } catch (error) {
+            return fail(error)
+          }
+        },
+      },
+    ] satisfies FetchRoute[]
 
-    console.info(`${TAG} 工作台面板数据已就绪：GET ${STATUS_PATH}`)
+    for (const route of routes) {
+      inner.effect(() => register(route), `research-workbench: panel route ${route.path}`)
+    }
+
+    console.info(`${TAG} 工作台面板已就绪：GET ${STATUS_PATH}、GET ${SNAPSHOT_PATH}、POST ${BUILD_PATH}`)
   })
+}
+
+function fail(error: unknown): Response {
+  const message = error instanceof Error ? error.message : String(error)
+  return Response.json({ ok: false, error: message }, { status: 500, headers: NO_STORE })
 }

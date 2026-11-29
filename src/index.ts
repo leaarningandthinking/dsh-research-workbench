@@ -1,14 +1,16 @@
 /**
  * dsh-research-workbench —— 投研工作台的 DSH 插件入口。
  *
- * 装完只做三件事，全部围绕「绑一个 cxzq API key 就能用」：
+ * 装完做四件事，全部围绕「绑一个 cxzq API key 就能用」：
  *   1) 把 cxzq 的四个 MCP 网关挂进当前 profile（密钥走凭证模板，不落代码）
  *   2) 注入取数口径 + 投顾表述约束，让模型知道工具在哪、参数怎么传、哪些坑不能踩
  *   3) 给 research_status / research_audit 两个入口，让「装好了没」「数据能不能用」
  *      变成两句可验证的话，而不是靠日志猜
+ *   4) 侧栏开一个「智投工作台」：绑 key、一键取数、五个 tab 看研判
+ *      （取数在宿主侧跑，走 tools.execute 借 MCP 客户端的密钥，插件本身不碰凭证）
  *
- * 不含存储、不含前端：这两块是失败面最大、对「能不能用」贡献最小的部分，
- * 见 README 的路线图。
+ * 快照落在 $DSH_HOME/research-workbench/snapshot.json，重装插件不丢；
+ * 没有快照时面板只是一张引导卡，不影响插件本体。
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { type Config, resolveConfig } from './config.ts'
