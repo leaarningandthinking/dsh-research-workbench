@@ -18,8 +18,9 @@ https://cdn.jsdelivr.net/gh/leaarningandthinking/dsh-research-workbench@main/ind
 
 这是本仓库自带的插件市场索引（format 1，由 DSH 官方 `@deepseek-ai/dsh-plugin-market-index` 校验通过），安装目标固定到提交，**不需要发 npm、不需要进公开收录列表、不需要构建授权**。
 
-> 索引更新有缓存：jsDelivr 的 `@main` 最长 12 小时。刚发新版就想要新的，换用
-> `https://raw.githubusercontent.com/leaarningandthinking/dsh-research-workbench/main/index.json`。
+> 索引更新有缓存：jsDelivr 的 `@main` 最长 12 小时。刚发新版想让索引立刻指向新提交，
+> 访问一次 `https://purge.jsdelivr.net/gh/leaarningandthinking/dsh-research-workbench@main/index.json`
+> 即可刷新（CDN 与各镜像同时失效）。
 
 ### 方式 B：一条命令
 
