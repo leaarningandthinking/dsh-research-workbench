@@ -50,12 +50,12 @@
       },
       "versions": [
         {
-          "version": "0.5.0",
-          "publishTimestamp": 1795934466,
+          "version": "0.6.0",
+          "publishTimestamp": 1795936133,
           "source": {
             "type": "git",
             "url": "https://github.com/leaarningandthinking/dsh-research-workbench",
-            "commit": "8bec9a09e17e5fca067e4b6c18fabca2b7893fcc"
+            "commit": "2b39b775001776b1c33fd895cceb76b5b60f43a6"
           },
           "engines": {
             "dsh": ">=0.2.0-rc.2 <0.3.0-0"
