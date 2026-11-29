@@ -1,11 +1,11 @@
 # 投研工作台 · DeepSeek Harness 插件系统方案
 
-> 版本 v0.2（已发布：`github:leaarningandthinking/dsh-research-workbench`，见 §0）· 2026-11-29
+> 版本 v0.3（已发布：`github:leaarningandthinking/dsh-research-workbench`，见 §0）· 2026-11-29
 > 目标读者：投研工作台维护者、参加 2026 AI 应用竞赛的评审
 
 ---
 
-## 0. 发布形态（0.2 已发布，与后文分层的差异）
+## 0. 发布形态（0.3 已发布，与后文分层的差异）
 
 后文描述的是**设计分层**（core / data / agent / ops / board / bundle 六个包）。实际
 发布给同事的是**一个包、一个入口**：`dsh-research-workbench`。
@@ -16,7 +16,7 @@
 |---|---|
 | DSH 从 git 安装拉的是源码，不跑 build，除非用户为 `prepare` 授权 | 发布物必须是**预构建产物**，`dist/` 随仓库提交 |
 | pnpm 安装 git 依赖时不会解析 `workspace:*` | 六包 monorepo 不能作为单个 git 包安装，必须收成一个入口 |
-| 存储后端只有 json、且领域表要 `storageDomain` 注入 | 存储层会在「装上能不能用」上增加失败面，0.2 仍不引入 |
+| 存储后端只有 json、且领域表要 `storageDomain` 注入 | 存储层会在「装上能不能用」上增加失败面，0.3 仍不引入 |
 
 于是发布版只保留四件事（`src/`）：MCP 接入 + 密钥绑定 + 状态自检 + 口径/门禁。
 六包原型完整保留在 `prototype/`，作为设计对照与后续复用来源。
@@ -259,11 +259,12 @@ DSH 官方标注 developer preview，会有破坏性变更。**升级时先跑�
 | 阶段 | 交付 | 验收标准 |
 |---|---|---|
 | **M0（已完成）** | bundle 骨架 + core 领域 + data 双源 + 1 个工具 + 门禁 | `dsh web --patch ./cordis.yml` 启动，问一句「看下 300750」能返回带 stale 标注的结果 |
-| M1 | lz-* 四源真实接入 | 拔掉 mcp 配置，链路仍出数并标 stale；台账 status=degraded |
-| M2 | 6 个工具 + 报告产出 + 发布门禁生效 | 一段话出完整研判；发布动作被拦截且要求审批 |
-| M3 | 侧栏看板 + `domain/changed` 实时刷新 | 写表后 2 秒内看板变化 |
-| M4 | 三条定时（盘前/晨会/周度） | 连续失败自动降级告警，不再每日空跑 |
-| M5 | 打包分发 + 安装文档 | 同事机器一条命令装齐，`--dump-config` 可见配置层 |
+| **M1（已完成，0.2）** | lz-* 四源真实接入（四网关、`apiKey` 裸 key、20 工具） | 真机启动后 4/4 网关连接、`tools/list` 20 个工具；单网关失败不连坐 |
+| **M2（部分完成，0.3）** | 状态自检 + 财务体检 + 口径注入 + 写操作门禁 | `research_status` 全绿；`research_audit(600519)` 返回 fail 并给出替代口径；加删自选股转人工确认 |
+| M3 | 报告产出与对客发布审批（`research_publish` 骨架已有门禁） | 一段话出完整研判；发布动作被拦截且要求审批 |
+| M4 | 侧栏看板 + `domain/changed` 实时刷新 | 写表后 2 秒内看板变化 |
+| M5 | 三条定时（盘前/晨会/周度）+ 运行台账 | 连续失败自动降级告警，不再每日空跑 |
+| **M6（已完成，0.1~0.3）** | 打包分发 + 安装文档 | 同事机器一条命令装齐，`--dump-config` 可见配置层 |
 
 ---
 
@@ -288,12 +289,42 @@ M0 骨架不是「照文档写完就交」，而是对着**官方发布包**做�
 - **TypeScript 必须 7.x**。TS 5.6 在 zod v4 + `defineDomain` 的泛型推导上会吃满 2 GB 堆直接 OOM，TS 7 秒过。
 - **zod 只能有一份**。装出版本不一致时会出两份 zod 副本，报「类型实例化过深」这种看似无解的错，实为类型身份不匹配。
 
-### 仍未验证（需要真机启动才能确认）
+### 0.2 / 0.3 真机验证（已从「未验证」转为「已实测」）
 
-1. **运行时能否真正起来**：本机 `dsh` 不在 PATH，桌面端 `node_modules` 符号链接已失效，无法执行 `dsh web --patch`。配置层 YAML 已语法校验，但插件树的实际加载未跑过。
-2. **lz-* 四个 MCP 的连接形态**：stdio 命令名 / HTTP 端点 / 鉴权方式都未知，`DEFAULT_SERVERS` 全部 `enabled: false`，不阻塞启动。
-3. **审批 `ask` 之后落到哪个通道**：取决于公司 profile 是否挂了权限/审批插件；未挂时表现为「无法确认即不执行」，方向是安全的。
-4. **Client runtime 版本线**：客户端包是 0.1.x，Host 侧是 0.2.x，`board` 因此用结构类型断言取 `slots`，M3 接入时按实装版本校准。
+上一版这里列了四条「需要真机启动才能确认」，现在全部有了结论——办法是找到桌面端自带的 CLI
+（`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`，0.2.2-rc.3），
+用临时 profile 装、再真启动一次，并用一个临时探针插件在运行时里调用本插件工具。
+
+| 原未验证项 | 结论 |
+|---|---|
+| 运行时能否真正起来 | **能**。`dsh plugin add` 5.3 秒装完、无构建授权，`--dump-config` 出现本插件层，启动无报错 |
+| 插件树是否真的加载 | **加载**。启动日志依次出现「已加载 → 已挂载 4/4 个网关 → 工具清单」 |
+| lz-* 四个 MCP 的连接形态 | **HTTP streamable-http + `apiKey` 裸 key 头**，`initialize` 返回 `protocolVersion 2025-06-18`，`tools/list` 共 20 个工具 |
+| 审批 `ask` 落到哪个通道 | 未挂审批插件时表现为「无法确认即不执行」，方向安全；挂上后由审批 UI 接管，本插件不感知 |
+
+运行时实测数据（web profile，`--no-open --port 0`，密钥经环境变量注入）：
+
+```
+[research-workbench] 已挂载 4/4 个网关：lz-market、lz-finance、lz-news、lz-optional-stock
+[probe] 已注册工具 30 个；MCP 20 个；本插件 research_status,research_audit
+[probe] status -> ready=true key=true(env) 网关=4/4 工具=20
+[probe] audit  -> completed=true verdict=fail source=mcp 期数=8
+```
+
+**这一轮抓到的真问题（只有真跑才会暴露）**：`mcp-manager` 自己 `inject` 了 `credentials`，
+激活是异步的，而本插件只 `inject tools`，两者没有依赖边，loader 会并行激活——
+于是 `apply` 时 `ctx.get('mcpManager')` 是 `undefined`，四个网关一个都没挂上，
+而日志仍显示「已加载」。修法是 `ctx.inject(['mcpManager'], …)` 订阅：服务一出现就挂载，
+且随插件卸载。`systemPrompt` 同理——错过它等于悄悄丢掉整段投顾约束，这类失败最危险，
+因为插件看起来一切正常。
+
+### 仍未验证
+
+1. **模型在主循环里调 `research_audit` 时的嵌套 dispatch**：探针是在无 agent 上下文里调的，
+   走的是同一个 `ctx.tools.execute` 批量入口；若某些组合里嵌套批量被拒，工具会退化为
+   「请模型先取数再把数组传进来」，提示词里已写清这条退路。
+2. **生产网关地址**：当前默认值指向测试环境（host 含 `stocktest`），生产确认后覆盖一行 config。
+3. **Client runtime 版本线**：看板（`prototype/board`）仍未接入，M3 时按实装版本校准。
 
 ### 结构性风险
 

@@ -52,7 +52,25 @@ const INVENTORY: Record<string, string[]> = {
   ],
 }
 
-export function mountPrompt(ctx: Context, config: ResolvedConfig): boolean {
+/**
+ * 注入口径提示词。
+ *
+ * 与 mcp 一样处理「服务晚到」：systemPrompt 也可能在本插件 apply 之后才注册，
+ * 直接 `ctx.get()` 会静默丢掉整段投顾约束——那是最危险的一种失败，因为插件
+ * 看起来一切正常，只是模型不再受口径约束。
+ */
+export function mountPrompt(ctx: Context, config: ResolvedConfig): void {
+  if (installSection(ctx, config)) return
+
+  const inject = (ctx as { inject?: (deps: string[], callback: (inner: Context) => void) => unknown }).inject
+  if (typeof inject === 'function') {
+    inject.call(ctx, ['systemPrompt'], inner => {
+      installSection(inner, config)
+    })
+  }
+}
+
+function installSection(ctx: Context, config: ResolvedConfig): boolean {
   const systemPrompt = ctx.get('systemPrompt') as SystemPromptLike | undefined
   if (!systemPrompt) return false
 
@@ -78,6 +96,15 @@ export function mountPrompt(ctx: Context, config: ResolvedConfig): boolean {
     '6. 返回零价（`currentPrice <= 0`）不等于没有数据：那是代码变更或长期无成交。此时价格与涨跌幅一起置空并写明原因，绝不要算出 -100% 这种假跌幅。',
     '7. 市场码含义：7183 北交所、8448 港股（仅实时报价，无历史与财报）、4361/7172 为 ETF／债券，不在个股基本面研判范围。',
     '8. 某接口报错时，如实说明是哪个网关哪个工具失败、失败原因；不要用别的接口数据顶替，也不要静默降级成「无数据」。',
+    '',
+    '【先体检，再下结论】',
+    '1. 个股研判前先调 `research_audit`（只传代码，插件会自动取财务数据），不要自己目测勾稽关系。',
+    '2. `verdict=pass`：数据可直接用，正文标注报告期即可。',
+    '3. `verdict=warn`：可用，但要把提示项的幅度写进结论，不要给精确到小数点后两位的说法。',
+    '4. `verdict=fail`：相关口径必须替换。勾稽 fail 时本期经营现金流不可用，「含金量」改用「销售收现 ÷ 营业收入」并在正文写明原因。',
+    '5. 阈值只有一套，不要自己另定：现金流勾稽差额占归母净利 ≤5% 通过、5%~15% 标注不确定度、>15% 或形态背离判不可用；',
+    '   收现比看近 4 期均值 ≥0.90 且最新一期 ≥0.88（两条同时低于才算弱）；报告期相邻间隔应在 60~100 天。',
+    '6. 用户问「为什么拿不到数据 / 插件装好了吗」时，先调 `research_status`，按它的待办项回答，不要猜。',
     '',
     '【投顾口径】',
     '1. 只陈述数据与事实，不承诺收益、不预测点位，不使用「必涨」「稳赚」「保证」这类表述。',

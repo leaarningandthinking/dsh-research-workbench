@@ -6,11 +6,15 @@
  *   4) research_status 在全通 / 未绑密钥 / 部分网关失败 三种情况下的判断
  */
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { apply } from '../dist/index.js'
+
+const fixture = code => JSON.parse(fs.readFileSync(new URL(`../test/fixtures/${code}.json`, import.meta.url), 'utf8'))
+const SIGNAL = new AbortController().signal
 
 const BASE = 'https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp'
 
-function makeCtx({ keyValue, readyNames } = {}) {
+function makeCtx({ keyValue, readyNames, executeStub } = {}) {
   const tools = []
   const sections = []
   const registered = new Map()
@@ -31,6 +35,10 @@ function makeCtx({ keyValue, readyNames } = {}) {
         return () => {}
       },
       definitions: () => [...mcpTools, ...tools],
+      execute: async input => {
+        if (!executeStub) throw new Error('本 profile 没有可用的执行器')
+        return executeStub(input)
+      },
     },
     get: name => {
       if (name === 'credentials') {
@@ -160,6 +168,86 @@ function makeCtx({ keyValue, readyNames } = {}) {
   const list = await gate({ name: 'mcp__lz-optional-stock__get_optional_stock_list', arguments: {} }, next)
   assert.equal(list.kind, 'allow', '查自选股不应被打断')
   console.log('✓ 场景6 门禁：add/delete 转确认，get_* 放行')
+}
+
+/* ---- 场景 7：research_audit 传入数据（模型取数后回传） ---- */
+{
+  const { ctx, tools } = makeCtx({ keyValue: 'k' })
+  apply(ctx, {})
+  const audit = tools.find(tool => tool.name === 'research_audit')
+  assert.ok(audit, '必须注册 research_audit')
+
+  const mao = fixture('600519')
+  const value = await audit.execute(
+    { code: '600519', indicators: mao.indicators, cashflow: mao.cashflow },
+    { signal: SIGNAL },
+  )
+  assert.equal(value.completed, true)
+  assert.equal(value.verdict, 'fail', '茅台 2026Q3 勾稽应判 fail')
+  assert.equal(value.source, 'input')
+  const tie = value.checks.find(check => check.id === '勾稽-现金流')
+  assert.equal(tie.status, 'fail')
+  assert.ok(tie.note.includes('不可用'), 'fail 说明里必须写明经营现金流不可用')
+  assert.ok(value.hint.includes('销售收现'), 'fail 时应给出替代口径')
+
+  const wly = fixture('000858')
+  const ok = await audit.execute(
+    { code: '000858', indicators: wly.indicators, cashflow: wly.cashflow },
+    { signal: SIGNAL },
+  )
+  assert.equal(ok.verdict, 'pass', '五粮液应通过')
+  assert.equal(ok.checks.length, 4, '四项体检都要产出')
+  assert.ok((ok.evidence.cashAvg ?? 0) > 0.9, '收现比均值应在健康区间')
+  console.log('✓ 场景7 传入数据：600519', value.verdict, '| 000858', ok.verdict)
+}
+
+/* ---- 场景 8：research_audit 自动取数（插件经宿主发起 MCP 调用） ---- */
+{
+  const calls = []
+  const { ctx, tools } = makeCtx({
+    keyValue: 'k',
+    executeStub: async input => {
+      calls.push(...input.calls)
+      const mao = fixture('600519')
+      return {
+        results: [
+          { callId: input.calls[0].id, result: { isError: false, value: mao.indicators } },
+          { callId: input.calls[1].id, result: { isError: false, value: mao.cashflow } },
+        ],
+      }
+    },
+  })
+  apply(ctx, {})
+  const audit = tools.find(tool => tool.name === 'research_audit')
+  const value = await audit.execute({ code: '600519' }, { signal: SIGNAL })
+
+  assert.equal(calls.length, 2, '应发起两条批量调用')
+  assert.equal(calls[0].name, 'mcp__lz-finance__get_finance_indicators')
+  assert.equal(calls[1].name, 'mcp__lz-finance__get_finance_cashflow')
+  const args = JSON.parse(calls[0].arguments)
+  assert.equal(args.code, '600519')
+  assert.equal(args.reType, '1', '财务接口必须带 reType')
+  assert.equal(value.source, 'mcp')
+  assert.equal(value.verdict, 'fail')
+  console.log('✓ 场景8 自动取数：', calls.map(call => call.name).join('、'), '->', value.verdict)
+}
+
+/* ---- 场景 9：自动取数失败 —— 要退化成「按指令手动取数」，不能假装成功 ---- */
+{
+  const { ctx, tools } = makeCtx({
+    keyValue: 'k',
+    executeStub: async input => ({
+      results: input.calls.map(call => ({ callId: call.id, result: { isError: true } })),
+    }),
+  })
+  apply(ctx, {})
+  const audit = tools.find(tool => tool.name === 'research_audit')
+  const value = await audit.execute({ code: '600519' }, { signal: SIGNAL })
+  assert.equal(value.completed, false)
+  assert.equal(value.verdict, 'unknown')
+  assert.match(value.hint, /get_finance_indicators/)
+  assert.match(value.hint, /indicators/, '要告诉模型把结果传回哪个参数')
+  console.log('✓ 场景9 取数失败：completed =', value.completed, '| 已给出补数指令')
 }
 
 console.log('\n全部冒烟用例通过')

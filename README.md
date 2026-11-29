@@ -83,6 +83,58 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 
 没就绪时直接列待办（密钥没绑 / 某网关没连上 / 连上了但没工具），不用翻日志。
 
+## 财务体检：`research_audit`
+
+研判前先调它，一只票一次调用：
+
+> 帮我体检一下 600519 的财务数据
+
+插件自己通过宿主取数（`ctx.tools.execute` 调 MCP 工具，密钥仍不经过插件进程），返回四项判定：
+
+| 项 | 判据 | 阈值 |
+|---|---|---|
+| 勾稽-现金流 | 明细加总 − 流出小计，占同期归母净利 | ≤5% 通过 / 5~15% 标注 / >15% 或形态背离不可用 |
+| 回款-收现比 | 销售收现 ÷ 累计营收，4 期均值 + 最新一期 | 均值 <0.90 **且** 最新 <0.88 才算弱 |
+| 完整-报告期 | 近 8 期相邻间隔 | 应在 60~100 天，缺期要人工复核同比 |
+| 口径-单季字段 | 接口单季营收 vs 累计差分 | 偏差 >1% 则不采信该字段 |
+
+实测输出（600519，2026Q3）：
+
+```
+600519 数据体检：fail　（8 期，最新 2026-09-30；来源 mcp）
+　✗ 勾稽-现金流　2026-09-30 明细加总 856.95 亿 > 流出小计 648.05 亿，差 208.90 亿，
+     且流出小计同比 -34.2% 而营收 +2.0%，方向背离，判定为报告期数据断点；本期经营现金流不可用
+　✓ 回款-收现比〔信号〕　近 4 期均值 1.08，最新一期 1.10
+　✓ 完整-报告期　近 8 期间隔 92/90/91/92 天，连续无缺期
+　✓ 口径-单季字段　近 8 期接口单季营收与累计差分一致
+```
+
+`verdict` 只看「数据能不能用」三项；回款质量是业务信号，单列标注，不拉低 verdict——
+「数据没问题但公司回款弱」和「数据本身有错」是两种完全不同的处理方式。
+
+阈值只有一份（`src/thresholds.ts`），每个数字都带「为什么是这个数」的推导，
+提示词、工具说明、结论措辞都读同一份，不允许各写一遍。
+
+## 真机验证记录
+
+不是「应该能跑」，是在本机桌面端实测过的：
+
+| 验证 | 结果 |
+|---|---|
+| `dsh plugin --profile <t> add github:...` | 5.3 秒装完，无构建授权提示，`--dump-config` 出现本插件层 |
+| 真实启动（web profile，`--no-open --port 0`） | 插件加载、注入口径、**4/4 网关挂载成功** |
+| 工具注册 | 全库 30 个工具，其中 MCP 20 个，本插件 2 个 |
+| `research_status` | `ready=true`，密钥来源 `env`，网关 4/4，工具 20 个 |
+| `research_audit('600519')` | `completed=true`、`source=mcp`、8 期、`verdict=fail`（见上） |
+| `node scripts/smoke.mjs` | 9 组用例全通过 |
+| `test/audit.test.mts` | 7 组断言全通过（真实样本 600519/000858） |
+
+**过程中修掉一个只有真跑才会暴露的 bug**：`mcp-manager` 自己 inject 了 `credentials`，
+激活是异步的，而本插件只 inject `tools`，loader 会并行激活——于是 `apply` 时
+`ctx.get('mcpManager')` 是 `undefined`，四个网关一个都没挂上，日志却显示「已加载」。
+现在改成先试一次、拿不到就用 `ctx.inject(['mcpManager'])` 订阅，服务一到就挂载。
+`systemPrompt` 同理（错过它就等于悄悄丢掉整段投顾约束）。
+
 ## 接进来的数据（20 个工具，实测 tools/list）
 
 | 命名空间 | 工具 |
@@ -102,6 +154,7 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 | 密钥走 `${credential:REF}` 模板 | 建连时才展开，插件全程不读不缓存不打印；代码与配置里只有引用名 |
 | 注入 20 个工具的清单与取数口径 | 模型最容易犯的错是编工具名、传错参（带 `.SH` 后缀、财务不传 `reType`），把清单和口径写死比让它试错便宜 |
 | 对客动作 + 账户改动门禁 | 发布/推送、**加删自选股**从 `tools/pre-execute` 返回 `{ kind: 'ask' }`，交人确认——提示词能被说服，决策不能 |
+| 财务体检工具 | 勾稽 / 收现比 / 报告期 / 单季口径四条确定性判定，阈值单点维护；不让模型每轮现算，避免同一只票今天 pass 明天 warn |
 
 ## 配置项
 
@@ -136,39 +189,47 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 这个插件是从 `touyan-wb`（Python + 资料库方案）演化来的，复用与未复用见
 [`docs/源码复用评估.md`](docs/源码复用评估.md)。一句话版本：
 
-- **已复用**：四网关配置与鉴权、20 个工具的调用口径、单季差分/零价/晨会等踩坑规则、对客与写操作门禁
-- **未复用但值得做**：10 张表 schema → 本地缓存与运行台账；`thresholds.py` 阈值表 → 体检工具；`build_page.py` → 侧栏看板
+- **已复用**：四网关配置与鉴权、20 个工具的调用口径、单季差分/零价/晨会等踩坑规则、对客与写操作门禁、
+  `thresholds.py` 的阈值与推导、`etl.py` 的四项数据体检
+- **未复用但值得做**：10 张表 schema → 本地缓存与运行台账；`triggers.py` 30 条规则 → 跟踪卡片；`build_page.py` → 侧栏看板
 - **不再需要**：`state.py` 跨期状态（DSH 有存储）、资料库落表与发布（DSH 有产物与链接）、`_lib.zip` 导入接口
 
 ## 开发
 
 ```bash
 npm install
-npm run typecheck
-npm run build          # esbuild → dist/index.js（外部化 @deepseek-ai/*）
-node scripts/smoke.mjs # 假 ctx 跑 6 组用例：四网关、凭证模板、地址归一、状态判断、门禁
+npm run typecheck                    # tsc，需要 TypeScript 7.x + 只能有一份 zod
+npm run build                        # esbuild → dist/index.js（外部化 @deepseek-ai/*）
+node scripts/smoke.mjs               # 9 组：四网关、凭证模板、地址归一、状态、门禁、体检（含自动取数）
+node --experimental-strip-types test/audit.test.mts   # 体检测试，吃真实接口样本
 ```
 
 `dist/` 要跟着源码一起提交——原因写在 `scripts/build.mjs` 顶部。
 
 ```
-src/config.ts   配置与默认值（网关地址、路径、头名都在这里）
-src/mcp.ts      四网关注册、状态读取与翻译
-src/tools.ts    research_status
-src/prompt.ts   20 个工具清单 + 取数口径 + 投顾表述约束
-src/gate.ts     对客动作与账户改动门禁
-src/index.ts    入口
-prototype/      M0 架构原型（六包分接缝版，不参与发布）
-docs/           设计文档与源码复用评估
+src/config.ts       配置与默认值（网关地址、路径、头名都在这里）
+src/mcp.ts          四网关注册（含服务晚到的订阅）、状态读取与翻译
+src/tools.ts        research_status
+src/audit-tool.ts   research_audit（工具定义与渲染）
+src/audit.ts        体检的纯函数：归一化 + 四项判定
+src/fetch.ts        经宿主批量取数（不碰密钥）
+src/thresholds.ts   判定阈值单一事实源，每个数字带推导
+src/prompt.ts       20 个工具清单 + 取数口径 + 体检口径 + 投顾表述约束
+src/gate.ts         对客动作与账户改动门禁
+src/index.ts        入口
+test/               真实样本与体检测试
+prototype/          M0 架构原型（六包分接缝版，不参与发布）
+docs/               设计文档与源码复用评估
 ```
 
 ## 路线图
 
 - **0.1** MCP 接入 + 密钥绑定 + 状态自检
-- **0.2（当前）** 四网关真实配置 + 20 工具口径 + 加删自选股门禁
-- **0.3** 自选股本地缓存与 `runs` 运行台账（10 表 schema 已在 `prototype/core/src/domain.ts` 备好）
-- **0.4** 口径体检工具：把 `etl.py` 的三态判定与 `thresholds.py` 阈值搬成确定性代码
-- **0.5** 侧栏看板：`build_page.py` 的版式与配色可复用，逻辑要重写成 React
+- **0.2** 四网关真实配置 + 20 工具口径 + 加删自选股门禁
+- **0.3（当前）** 财务体检：`thresholds.ts` 阈值表 + 四项确定性判定 + `research_audit`
+- **0.4** 自选股本地缓存与 `runs` 运行台账（10 表 schema 已在 `prototype/core/src/domain.ts` 备好）
+- **0.5** 跟踪规则：`triggers.py` 的 30 条（F1-F11 / M1-M4 / P1-P8 / V1-V3），阈值已在 `thresholds.ts` 备好
+- **0.6** 侧栏看板：`build_page.py` 的版式与配色可复用，逻辑要重写成 React
 
 ## 安全
 

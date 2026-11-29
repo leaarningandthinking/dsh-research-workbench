@@ -1,0 +1,288 @@
+{
+ "code": "600519",
+ "fetchedAt": "2026-11-29T04:55:27.509Z",
+ "indicators": [
+  {
+   "endDate": 1790697600000,
+   "quarter": 3,
+   "operatingReenue": 130970743649.04,
+   "npFromParentCompanyOwners": 64467425981.95,
+   "goodsSaleServiceRenderCash": 143522752519.23,
+   "netOperateCashFlow": 84058979832.29,
+   "operatingRevenueGrowRate": 1.9595,
+   "quarterOperatingRevenue": 40267482684.56,
+   "operatingRevenue": 40267482684.56
+  },
+  {
+   "endDate": 1782748800000,
+   "quarter": 2,
+   "operatingReenue": 90703260964.48,
+   "npFromParentCompanyOwners": 44516880421.86,
+   "goodsSaleServiceRenderCash": 98421697395.39,
+   "netOperateCashFlow": 70690750119.06,
+   "operatingRevenueGrowRate": 1.4699,
+   "quarterOperatingRevenue": 36794008743.97,
+   "operatingRevenue": 36794008743.97
+  },
+  {
+   "endDate": 1774886400000,
+   "quarter": 1,
+   "operatingReenue": 53909252220.51,
+   "npFromParentCompanyOwners": 27242512886.45,
+   "goodsSaleServiceRenderCash": 56392589148.92,
+   "netOperateCashFlow": 26909891269.13,
+   "operatingRevenueGrowRate": 6.538,
+   "quarterOperatingRevenue": 53909252220.51,
+   "operatingRevenue": 53909252220.51
+  },
+  {
+   "endDate": 1767110400000,
+   "quarter": 4,
+   "operatingReenue": 168838102514.79,
+   "npFromParentCompanyOwners": 82320067101.68,
+   "goodsSaleServiceRenderCash": 183990403487.8,
+   "netOperateCashFlow": 61522204989.35,
+   "operatingRevenueGrowRate": -1.206,
+   "quarterOperatingRevenue": 40384394858.93,
+   "operatingRevenue": 40384394858.93
+  },
+  {
+   "endDate": 1759161600000,
+   "quarter": 3,
+   "operatingReenue": 128453707655.86,
+   "npFromParentCompanyOwners": 64626746712.18,
+   "goodsSaleServiceRenderCash": 138791719991.59,
+   "netOperateCashFlow": 38196802155.27,
+   "operatingRevenueGrowRate": 6.3569,
+   "quarterOperatingRevenue": 39064353239.02,
+   "operatingRevenue": 39064353239.02
+  },
+  {
+   "endDate": 1751212800000,
+   "quarter": 2,
+   "operatingReenue": 89389354416.84,
+   "npFromParentCompanyOwners": 45402962298.1,
+   "goodsSaleServiceRenderCash": 95086614960.23,
+   "netOperateCashFlow": 13119061031.33,
+   "operatingRevenueGrowRate": 9.1032,
+   "quarterOperatingRevenue": 38788396531.06,
+   "operatingRevenue": 38788396531.06
+  },
+  {
+   "endDate": 1743350400000,
+   "quarter": 1,
+   "operatingReenue": 50600957885.78,
+   "npFromParentCompanyOwners": 26847474238.76,
+   "goodsSaleServiceRenderCash": 56144062118.93,
+   "netOperateCashFlow": 8809195646.38,
+   "operatingRevenueGrowRate": 10.5415,
+   "quarterOperatingRevenue": 50600957885.78,
+   "operatingRevenue": 50600957885.78
+  },
+  {
+   "endDate": 1735574400000,
+   "quarter": 4,
+   "operatingReenue": 170899152276.34,
+   "npFromParentCompanyOwners": 86228146421.62,
+   "goodsSaleServiceRenderCash": 182645203339.89,
+   "netOperateCashFlow": 92463692168.43,
+   "operatingRevenueGrowRate": 15.712,
+   "quarterOperatingRevenue": 50123020401.65,
+   "operatingRevenue": 50123020401.65
+  },
+  {
+   "endDate": 1727625600000,
+   "quarter": 3,
+   "operatingReenue": 120776131874.69,
+   "npFromParentCompanyOwners": 60827552118.51,
+   "goodsSaleServiceRenderCash": 129685318970.82,
+   "netOperateCashFlow": 44421386217.45,
+   "operatingRevenueGrowRate": 16.9537,
+   "quarterOperatingRevenue": 38845154206.94,
+   "operatingRevenue": 38845154206.94
+  },
+  {
+   "endDate": 1719676800000,
+   "quarter": 2,
+   "operatingReenue": 81930977667.75,
+   "npFromParentCompanyOwners": 41695610983.37,
+   "goodsSaleServiceRenderCash": 87093638361.68,
+   "netOperateCashFlow": 36621833812.63,
+   "operatingRevenueGrowRate": 17.7575,
+   "quarterOperatingRevenue": 36155460624.46,
+   "operatingRevenue": 36155460624.46
+  },
+  {
+   "endDate": 1711814400000,
+   "quarter": 1,
+   "operatingReenue": 45775517043.29,
+   "npFromParentCompanyOwners": 24065262374.15,
+   "goodsSaleServiceRenderCash": 46257239517.26,
+   "netOperateCashFlow": 9187422415.09,
+   "operatingRevenueGrowRate": 18.1127,
+   "quarterOperatingRevenue": 45775517043.29,
+   "operatingRevenue": 45775517043.29
+  },
+  {
+   "endDate": 1703952000000,
+   "quarter": 4,
+   "operatingReenue": 147693604994.14,
+   "npFromParentCompanyOwners": 74734071550.75,
+   "goodsSaleServiceRenderCash": 163699909417.62,
+   "netOperateCashFlow": 66593247721.09,
+   "operatingRevenueGrowRate": 19.0119,
+   "quarterOperatingRevenue": 44425250305.7,
+   "operatingRevenue": 44425250305.7
+  },
+  {
+   "endDate": 1696003200000,
+   "quarter": 3,
+   "operatingReenue": 103268354688.44,
+   "npFromParentCompanyOwners": 52876217064.12,
+   "goodsSaleServiceRenderCash": 111254177296.75,
+   "netOperateCashFlow": 50002007018.66,
+   "operatingRevenueGrowRate": 18.481,
+   "quarterOperatingRevenue": 33692335242.67,
+   "operatingRevenue": 33692335242.67
+  },
+  {
+   "endDate": 1688054400000,
+   "quarter": 2,
+   "operatingReenue": 69576019445.77,
+   "npFromParentCompanyOwners": 35980415090.77,
+   "goodsSaleServiceRenderCash": 69072814324.04,
+   "netOperateCashFlow": 30387178194.96,
+   "operatingRevenueGrowRate": 20.7563,
+   "quarterOperatingRevenue": 30820207348.88,
+   "operatingRevenue": 30820207348.88
+  }
+ ],
+ "cashflow": [
+  {
+   "endDate": 1790697600000,
+   "quarter": 3,
+   "subtotalOperateCashOutflow": 64805422481.33,
+   "goodsServicesCashPaid": 9524884395.52,
+   "allTaxesPaid": 59516946774.62,
+   "staffBehalfPaid": 12810808834.13,
+   "otherCashInRelatedOperate": 3842589265.32
+  },
+  {
+   "endDate": 1782748800000,
+   "quarter": 2,
+   "subtotalOperateCashOutflow": 38554978181.96,
+   "goodsServicesCashPaid": 6118893646.05,
+   "allTaxesPaid": 42263192495.42,
+   "staffBehalfPaid": 10296088177.23,
+   "otherCashInRelatedOperate": 1997932646.37
+  },
+  {
+   "endDate": 1774886400000,
+   "quarter": 1,
+   "subtotalOperateCashOutflow": 29271072953.29,
+   "goodsServicesCashPaid": 3211261659.41,
+   "allTaxesPaid": 24030967427.8,
+   "staffBehalfPaid": 7351815319.98,
+   "otherCashInRelatedOperate": 415433867.42
+  },
+  {
+   "endDate": 1767110400000,
+   "quarter": 4,
+   "subtotalOperateCashOutflow": 124606593776.59,
+   "goodsServicesCashPaid": 11450143940.22,
+   "allTaxesPaid": 77430597986.28,
+   "staffBehalfPaid": 15473458699.7,
+   "otherCashInRelatedOperate": 4712295194.89
+  },
+  {
+   "endDate": 1759161600000,
+   "quarter": 3,
+   "subtotalOperateCashOutflow": 98536720608.97,
+   "goodsServicesCashPaid": 8595277757.58,
+   "allTaxesPaid": 59108713942.04,
+   "staffBehalfPaid": 12393481128.92,
+   "otherCashInRelatedOperate": 4429717886.39
+  },
+  {
+   "endDate": 1751212800000,
+   "quarter": 2,
+   "subtotalOperateCashOutflow": 84883469143.85,
+   "goodsServicesCashPaid": 6076043334.62,
+   "allTaxesPaid": 41669889456.55,
+   "staffBehalfPaid": 9965785368,
+   "otherCashInRelatedOperate": 3959173739.04
+  },
+  {
+   "endDate": 1743350400000,
+   "quarter": 1,
+   "subtotalOperateCashOutflow": 41775055643.49,
+   "goodsServicesCashPaid": 2663148395.47,
+   "allTaxesPaid": 22168159368.57,
+   "staffBehalfPaid": 7662338317.82,
+   "otherCashInRelatedOperate": 1689179261.8
+  },
+  {
+   "endDate": 1735574400000,
+   "quarter": 4,
+   "subtotalOperateCashOutflow": 107622642492.13,
+   "goodsServicesCashPaid": 10824874163.03,
+   "allTaxesPaid": 77055621533.11,
+   "staffBehalfPaid": 15352541000.17,
+   "otherCashInRelatedOperate": 3258097705.14
+  },
+  {
+   "endDate": 1727625600000,
+   "quarter": 3,
+   "subtotalOperateCashOutflow": 90216926307.65,
+   "goodsServicesCashPaid": 8148825214.67,
+   "allTaxesPaid": 56721478607.21,
+   "staffBehalfPaid": 12669415741.48,
+   "otherCashInRelatedOperate": 2374170205.15
+  },
+  {
+   "endDate": 1719676800000,
+   "quarter": 2,
+   "subtotalOperateCashOutflow": 65620312858.43,
+   "goodsServicesCashPaid": 4959765138.84,
+   "allTaxesPaid": 38982312154.27,
+   "staffBehalfPaid": 10031971465.62,
+   "otherCashInRelatedOperate": 2259241541.83
+  },
+  {
+   "endDate": 1711814400000,
+   "quarter": 1,
+   "subtotalOperateCashOutflow": 35358250621.53,
+   "goodsServicesCashPaid": 1515871851.97,
+   "allTaxesPaid": 20727491111.84,
+   "staffBehalfPaid": 7199768652.65,
+   "otherCashInRelatedOperate": 1228034207.29
+  },
+  {
+   "endDate": 1703952000000,
+   "quarter": 4,
+   "subtotalOperateCashOutflow": 101662921234.86,
+   "goodsServicesCashPaid": 11029476036.21,
+   "allTaxesPaid": 66683472509.22,
+   "staffBehalfPaid": 13845293907.26,
+   "otherCashInRelatedOperate": 2346196470.63
+  },
+  {
+   "endDate": 1696003200000,
+   "quarter": 3,
+   "subtotalOperateCashOutflow": 62508458329.09,
+   "goodsServicesCashPaid": 7831989952.73,
+   "allTaxesPaid": 49076873862.34,
+   "staffBehalfPaid": 11136061054.97,
+   "otherCashInRelatedOperate": 2281538381.49
+  },
+  {
+   "endDate": 1688054400000,
+   "quarter": 2,
+   "subtotalOperateCashOutflow": 38402316836.49,
+   "goodsServicesCashPaid": 6073709514.8,
+   "allTaxesPaid": 32876326545.86,
+   "staffBehalfPaid": 9000043619.79,
+   "otherCashInRelatedOperate": 1541745123.98
+  }
+ ]
+}

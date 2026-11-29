@@ -45,10 +45,19 @@ export interface MountOutcome {
   message: string
 }
 
-export interface MountResult {
+/**
+ * 挂载状态。必须是**活对象**而不是快照：
+ * mcp-manager 的激活要等 credentials 解析，服务注册晚于本插件 apply，
+ * 所以状态会在启动后几百毫秒才从「无管理器」变成「已注册」。
+ * `research_status` 每次执行都读这个对象，才能拿到真实状态。
+ */
+export interface MountState {
   managerAvailable: boolean
   outcomes: MountOutcome[]
 }
+
+/** 单测里同步调用时的返回值，与活状态同形。 */
+export type MountResult = MountState
 
 /** 拼出交给 mcp-manager 的条目。headers 里只有模板，没有密钥。 */
 export function buildEntry(config: ResolvedConfig, server: ServerSpec): McpServerEntry {
@@ -61,18 +70,13 @@ export function buildEntry(config: ResolvedConfig, server: ServerSpec): McpServe
   }
 }
 
-/**
- * 把四个网关挂进当前 profile。
- *
- * 刻意不写 `inject: ['mcpManager']`：精简组合（只装 dsh-base、没有 dsh-web-app 覆盖层）
- * 里没有 mcp-manager 这一行，缺席时应降级并如实报告，而不是让整个插件不激活。
- *
- * 单个网关注册失败不连坐其他三个——四个网关是独立实例，一个 401 不该让行情也一起没。
- */
-export function mount(ctx: Context, config: ResolvedConfig): MountResult {
+/** 在给定上下文里注册四个网关，把结果写进活状态。 */
+function mountInto(ctx: Context, config: ResolvedConfig, state: MountState): void {
   const manager = ctx.get('mcpManager') as McpManagerLike | undefined
   if (!manager) {
-    return { managerAvailable: false, outcomes: [] }
+    state.managerAvailable = false
+    state.outcomes = []
+    return
   }
 
   const outcomes: MountOutcome[] = []
@@ -84,7 +88,44 @@ export function mount(ctx: Context, config: ResolvedConfig): MountResult {
       outcomes.push({ server, registered: false, message: `注册 ${server.name} 失败：${messageOf(error)}` })
     }
   }
-  return { managerAvailable: true, outcomes }
+  state.managerAvailable = true
+  state.outcomes = outcomes
+}
+
+/**
+ * 把四个网关挂进当前 profile，并处理「服务晚到」。
+ *
+ * 这里踩过一个真机的坑：`mcp-manager` 自己 inject 了 credentials，激活是异步的，
+ * 而本插件只 inject tools，两者没有依赖边，loader 会并行激活——于是 apply 时
+ * `ctx.get('mcpManager')` 是 undefined，四个网关一个都没挂上，日志还显示「已加载」。
+ * 所以先试一次，拿不到就用 `ctx.inject()` 订阅：服务一出现就挂，且随本插件卸载。
+ *
+ * 仍然不写 `inject: ['mcpManager']` 作为硬依赖：精简组合（只有 dsh-base）里
+ * 根本没有这一行，硬依赖会让整个插件不激活，那样连 research_status 都用不了。
+ */
+export function attach(
+  ctx: Context,
+  config: ResolvedConfig,
+  report?: (state: MountState) => void,
+): MountState {
+  const state: MountState = { managerAvailable: false, outcomes: [] }
+  mountInto(ctx, config, state)
+  report?.(state)
+
+  if (!state.managerAvailable) {
+    ctx.inject(['mcpManager'], inner => {
+      mountInto(inner, config, state)
+      report?.(state)
+    })
+  }
+  return state
+}
+
+/** 兼容旧调用：同步挂载一次（用于单测）。 */
+export function mount(ctx: Context, config: ResolvedConfig): MountResult {
+  const state: MountState = { managerAvailable: false, outcomes: [] }
+  mountInto(ctx, config, state)
+  return { ...state }
 }
 
 /** 读某个 server 的运行时状态；未注册时返回 undefined。 */
