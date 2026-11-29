@@ -1,11 +1,17 @@
 /**
  * 投顾口径与工具使用指引。
  *
- * 两件事写进系统提示词：
- *   1) 数据在 cxzq 的 MCP 命名空间里，别去猜、别编，先调工具
- *   2) 投顾对客表述的硬约束（不承诺收益、标数据时间、不构成投资建议）
+ * 工具清单不是猜的：2026-11-29 用真实密钥对四个网关做过 MCP 握手 + tools/list，
+ * 共 20 个工具。把名字和关键参数写进提示词，是因为模型最容易犯的错就是
+ * 「编一个听起来对的工具名」，而不是不会用工具。
  *
- * 用 interpolate: false 关掉模板插值——提示词里会出现 `${…}` 这类字面量，
+ * 其余每一条都来自原工作台踩过的坑（lz.py / etl.py / morning.py 的注释）：
+ *   · 代码传纯数字 —— 带 .SH/.SZ 网关认不到
+ *   · 财务接口要 reType —— 不传拿到的是另一套口径
+ *   · 晨会只走 get_market_research + queryName="晨会" —— 掺个股研报会混进噪声
+ *   · 零价 ≠ 缺失 —— 价格不采信时涨跌幅必须一起置空，否则渲染成 -100% 假跌幅
+ *
+ * 用 interpolate: false 关掉模板插值：提示词里会出现 `${…}` 这类字面量，
  * 一旦被当成插值就会报错或吞字。
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -15,22 +21,69 @@ interface SystemPromptLike {
   section(input: Record<string, unknown>): () => void
 }
 
+/** 各命名空间的工具与关键参数（来自实测 tools/list）。 */
+const INVENTORY: Record<string, string[]> = {
+  market: [
+    '`get_stock_realtime(code)` 实时价、涨跌幅、成交额',
+    '`get_stock_detail_info(code)` 行业、PE、PB、总市值、EPS',
+    '`get_stock_history(code, days)` 日线，算均线/回撤用',
+    '`get_stock_fund_flow(code)` 主力/超大单/大单净额',
+    '`get_stock_related_blocks(code)` 所属板块',
+  ],
+  finance: [
+    '`get_finance_indicators(code, reType)` 毛利率、ROE、负债率等指标',
+    '`get_finance_income(code, reType)` 利润表',
+    '`get_finance_cashflow(code, reType)` 现金流量表',
+    '`get_finance_balance(code, reType)` 资产负债表',
+  ],
+  news: [
+    '`get_stock_announcement(code, page_num, page_size)` 个股公告',
+    '`get_stock_research(code, page_num, page_size)` 个股研报',
+    '`get_stock_news(code, page_num, page_size)` 个股新闻',
+    '`get_news_information(date, page_num, page_size)` 按日资讯',
+    '`get_hot_news(page_size)` / `get_hot_topic(page_num, page_size)` 热点',
+    '`get_market_announcement(queryName)` 按关键词找市场公告',
+    '`get_market_research(queryName)` 券商晨会/市场研报，晨会用 queryName="晨会"',
+  ],
+  'optional-stock': [
+    '`get_optional_stock_list(group)` 账号下的自选股（group="all" 取全部）',
+    '`add_optional_stock(code, codeType, group)` 加自选，**须先经用户同意**',
+    '`delete_optional_stock(code, codeType)` 删自选，**须先经用户同意**',
+  ],
+}
+
 export function mountPrompt(ctx: Context, config: ResolvedConfig): boolean {
   const systemPrompt = ctx.get('systemPrompt') as SystemPromptLike | undefined
   if (!systemPrompt) return false
 
-  const namespace = `mcp__${config.serverName}__`
+  const sections: string[] = []
+  for (const server of config.servers) {
+    // 用 url 末段认网关（服务名可被配置改，路径末段是接口本身）
+    const tail = server.url.split('/').pop() ?? ''
+    const lines = INVENTORY[tail] ?? []
+    sections.push(`· \`mcp__${server.name}__*\`　${server.label}`)
+    for (const line of lines) sections.push(`　- ${line}`)
+  }
+
   const text = [
-    `【投研数据接入】cxzq 的数据以 MCP 工具形式提供，工具名统一形如 \`${namespace}<工具名>\`。`,
-    '取行情、财务、资金流、自选股这类数据时，必须先调用对应工具。工具清单每次都不同，靠工具描述判断用途，不要凭名字猜参数。',
-    '自选股优先调用名字里含 watchlist / optional / portfolio 的工具；若确实没有这类工具，如实说明「当前接入未提供自选股接口」，不要用搜索结果拼一份名单。',
-    '工具返回错误时，先看一眼错误是否指向鉴权（密钥未配置）或端点问题，把这条事实直接告诉用户，不要重试到超时。',
+    '【投研数据接入】行情与基本面数据以 MCP 工具提供，四个命名空间共 20 个工具：',
+    ...sections,
+    '',
+    '【取数口径（照做，别自己发挥）】',
+    '1. 股票代码传纯数字（`600519`、`02400`），不要带 `.SH`/`.SZ`/`.HK` 后缀。',
+    '2. 财务四个接口都要 `reType`（按报告期口径传 `"1"`）；不传会拿到另一套口径。',
+    '3. 单季数据由累计值差分还原；接口若同时给了单季字段，只用来交叉校验，不一致时以差分值为准并标注。',
+    '4. 券商晨会只用 `get_market_research`（`queryName: "晨会"`），不要掺个股研报或全量资讯；它只含接口当日可检索到的券商，不等于全市场。',
+    '5. 自选股用 `get_optional_stock_list`（`group: "all"`），取账号下的清单，不要手写、不要用搜索结果拼。增删自选股属于改动用户账户，必须先说明并得到同意再调。',
+    '6. 返回零价（`currentPrice <= 0`）不等于没有数据：那是代码变更或长期无成交。此时价格与涨跌幅一起置空并写明原因，绝不要算出 -100% 这种假跌幅。',
+    '7. 市场码含义：7183 北交所、8448 港股（仅实时报价，无历史与财报）、4361/7172 为 ETF／债券，不在个股基本面研判范围。',
+    '8. 某接口报错时，如实说明是哪个网关哪个工具失败、失败原因；不要用别的接口数据顶替，也不要静默降级成「无数据」。',
     '',
     '【投顾口径】',
     '1. 只陈述数据与事实，不承诺收益、不预测点位，不使用「必涨」「稳赚」「保证」这类表述。',
-    '2. 每个结论都要能追溯到数据来源；引用行情时带上数据时间，标明是否为实时。',
+    '2. 每个结论都要能追溯到数据来源与数据时间；行情要标明是盘中实时还是收盘。',
     '3. 涉及个股的观点标注「不构成投资建议」。',
-    '4. 引用晨会纪要或研报时注明来源，不得改写原意。',
+    '4. 引用晨会纪要或研报时注明来源机构，不得改写原意。',
     '5. 数据缺失就说缺失，不要用「大概」「预计」填补空白。',
   ].join('\n')
 

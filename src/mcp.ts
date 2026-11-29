@@ -1,16 +1,19 @@
 /**
- * cxzq MCP 挂载。
+ * cxzq（lz-*）四个 MCP 网关的挂载。
  *
- * 关键在 headers 里的 `${credential:REF}` 模板：DSH 的 mcp-manager 在
- * 建连时用凭证缝把 REF 展开成真实密钥，并在诊断信息里把值涂掉。
- * 插件本身从不读取、不缓存、不打印这个密钥。
+ * 关键在 headers 里的 `${credential:REF}` 模板：mcp-manager 建连时用凭证缝
+ * 把它展开成真实密钥，并在诊断信息里涂掉。插件本身从不读取、不缓存、不打印密钥。
  *
- * 这个行为不是从文档推测的：mcp-manager 组装 mcp-client 配置时硬编码了
- * `expandTemplates: true`（dsh-mcp-manager lib/index.js），mcp-client 的
- * 模板正则要求整段恰好是 `${credential:[A-Za-z_][A-Za-z0-9_]*}`。
+ * 头名是 `apiKey`、值是裸 key —— 这是 cxzq 网关的实际约定（见原工作台 lz.py 的
+ * `_auth()`：它认 apiKey / api_key / X-Api-Key / x-api-key / Authorization，
+ * 默认回落到 apiKey）。写成 Authorization: Bearer 会直接 401。
+ *
+ * 模板能被展开这件事也不是推测：mcp-manager 组装 mcp-client 配置时硬编码了
+ * `expandTemplates: true`，而 mcp-client 的模板正则要求整段恰好是
+ * `${credential:[A-Za-z_][A-Za-z0-9_]*}`。
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ResolvedConfig } from './config.ts'
+import type { ResolvedConfig, ServerSpec } from './config.ts'
 
 export interface McpServerEntry {
   transport: 'streamable-http'
@@ -36,18 +39,22 @@ export interface McpManagerLike {
   list(): McpServerView[]
 }
 
-export type MountState = 'registered' | 'no-endpoint' | 'no-manager' | 'failed'
-
-export interface MountResult {
-  state: MountState
+export interface MountOutcome {
+  server: ServerSpec
+  registered: boolean
   message: string
 }
 
-/** 拼出要交给 mcp-manager 的条目。headers 里只放模板，不放密钥。 */
-export function buildEntry(config: ResolvedConfig): McpServerEntry {
+export interface MountResult {
+  managerAvailable: boolean
+  outcomes: MountOutcome[]
+}
+
+/** 拼出交给 mcp-manager 的条目。headers 里只有模板，没有密钥。 */
+export function buildEntry(config: ResolvedConfig, server: ServerSpec): McpServerEntry {
   return {
     transport: 'streamable-http',
-    url: config.endpoint,
+    url: server.url,
     headers: {
       [config.authHeader]: `${config.authScheme}\${credential:${config.apiKeyRef}}`,
     },
@@ -55,40 +62,32 @@ export function buildEntry(config: ResolvedConfig): McpServerEntry {
 }
 
 /**
- * 把 cxzq 挂进当前 profile。
+ * 把四个网关挂进当前 profile。
  *
- * 刻意不用 `inject: ['mcpManager']`：某些精简组合（纯 CLI、无 web-app 覆盖层）
- * 没有 mcp-manager 这一行。那种情况下插件仍应启动，只是报告「没挂上」，
- * 而不是整条链路因为缺一个服务而告警。
+ * 刻意不写 `inject: ['mcpManager']`：精简组合（只装 dsh-base、没有 dsh-web-app 覆盖层）
+ * 里没有 mcp-manager 这一行，缺席时应降级并如实报告，而不是让整个插件不激活。
+ *
+ * 单个网关注册失败不连坐其他三个——四个网关是独立实例，一个 401 不该让行情也一起没。
  */
 export function mount(ctx: Context, config: ResolvedConfig): MountResult {
   const manager = ctx.get('mcpManager') as McpManagerLike | undefined
-
   if (!manager) {
-    return {
-      state: 'no-manager',
-      message: '当前 profile 未加载 mcp-manager，无法接入 cxzq。请在 profile 的 bundles 里启用 @deepseek-ai/dsh-web-app（它带 mcp-manager 这一行）。',
-    }
-  }
-  if (config.endpoint === '') {
-    return {
-      state: 'no-endpoint',
-      message: 'cxzq 的 MCP 端点未配置。请在 profile 的 cordis.patch.yml 里给本插件设 endpoint（如 https://<cxzq-host>/mcp）。',
-    }
+    return { managerAvailable: false, outcomes: [] }
   }
 
-  try {
-    ctx.effect(() => manager.register(config.serverName, buildEntry(config)))
-    return {
-      state: 'registered',
-      message: `已注册 MCP server「${config.serverName}」，密钥引用 ${config.apiKeyRef}。`,
+  const outcomes: MountOutcome[] = []
+  for (const server of config.servers) {
+    try {
+      ctx.effect(() => manager.register(server.name, buildEntry(config, server)))
+      outcomes.push({ server, registered: true, message: `已注册 ${server.name}（${server.label}）` })
+    } catch (error) {
+      outcomes.push({ server, registered: false, message: `注册 ${server.name} 失败：${messageOf(error)}` })
     }
-  } catch (error) {
-    return { state: 'failed', message: `注册 cxzq MCP 失败：${messageOf(error)}` }
   }
+  return { managerAvailable: true, outcomes }
 }
 
-/** 读当前 server 的运行时状态；未挂载或未注册时返回 undefined。 */
+/** 读某个 server 的运行时状态；未注册时返回 undefined。 */
 export function readStatus(ctx: Context, serverName: string): McpStatus | undefined {
   const manager = ctx.get('mcpManager') as McpManagerLike | undefined
   if (!manager) return undefined
@@ -101,14 +100,17 @@ export function readStatus(ctx: Context, serverName: string): McpStatus | undefi
 
 /** 把 MCP 状态翻译成一句人话，供状态工具与启动日志共用。 */
 export function describeStatus(status: McpStatus | undefined): string {
-  if (!status) return '尚未挂载（server 未注册）'
+  if (!status) return '未注册'
   if (status.state === 'ready' || status.state === 'connected') return '已连接'
   if (status.state === 'connecting') return '连接中'
   if (status.state === 'disabled') return '已禁用'
   if (status.state === 'failed') {
     const detail = status.lastError ?? status.reason ?? '未知原因'
     if (/not configured|MissingTemplateValue/i.test(detail)) {
-      return `鉴权失败：密钥未绑定。请设置环境变量或写入 DSH 凭证库（详见 research_status 输出）。`
+      return '鉴权失败：密钥未绑定'
+    }
+    if (/401|403|unauthor/i.test(detail)) {
+      return `鉴权被拒：${detail}`
     }
     return `连接失败：${detail}`
   }

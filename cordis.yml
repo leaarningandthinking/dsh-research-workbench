@@ -6,8 +6,8 @@
 # 它按包名引用 dist 产物，与正式安装走同一条路径——这样「本地能跑」和
 # 「同事装完能跑」验证的是同一份代码，不会出现只有源码模式才成立的假象。
 #
-# 想换端点又不改文件：
-#   CXZQ_MCP_ENDPOINT=https://... dsh web --patch ./cordis.yml
+# 想换网关又不改文件（沿用原工作台的环境变量名）：
+#   LZ_GATEWAY=https://<域名>/ai-gateway/mcp dsh web --patch ./cordis.yml
 #
 # 注意：patch 是整行 config 替换（不是深度合并），覆盖时下面每个键都要重述。
 
@@ -15,8 +15,12 @@
     - id: research-workbench
       name: dsh-research-workbench
       config:
-        endpoint: !!js process.env.CXZQ_MCP_ENDPOINT ?? ''
+        baseUrl: !!js process.env.LZ_GATEWAY ?? 'https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp'
         apiKeyRef: CXZQ_API_KEY
-        authHeader: Authorization
-        authScheme: 'Bearer '
-        serverName: cxzq
+        authHeader: apiKey
+        authScheme: ''
+        paths:
+          - market
+          - finance
+          - news
+          - optional-stock

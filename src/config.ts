@@ -1,57 +1,74 @@
 /**
  * 插件配置与默认值。
  *
- * 设计原则：装完不改任何配置就能跑起来，唯一的必填项是「绑一个 cxzq API key」——
- * 而那个 key 不走这里，走 DSH 的凭证缝（见 mcp.ts 的 `${credential:…}` 模板）。
- * 这样密钥永远不会出现在代码、配置文件或对话记录里。
+ * 默认值来自原工作台分发包里的 `data/mcp.local.json` 与 `lz.py`（不是猜的）：
+ * 四个网关同 host 同 key，只差路径末段；鉴权头是 `apiKey`，值就是裸 key，没有 Bearer 前缀。
+ * 所以装完只需要绑一个 key——端点、头名、路径都已经是默认值。
  */
 
 /**
- * cxzq 的 MCP 端点。
+ * 网关根地址（去掉末段 /market 等之后的部分）。
  *
- * 不猜：留空时插件不会注册 MCP server，`research_status` 会明确报
- * 「endpoint 未配置」而不是静默 401。拿到真实地址后改这一行，或在
- * profile 的 cordis.patch.yml 里给本行配置 `endpoint`。
+ * 注意这是**测试环境**（host 里带 stocktest）。生产网关地址确认后改这一行，
+ * 或在 profile 的 cordis.patch.yml 里给本插件配 baseUrl。
  */
-export const DEFAULT_ENDPOINT = ''
+export const DEFAULT_BASE_URL = 'https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp'
 
-/** DSH 凭证缝里引用密钥的环境变量名（`$DSH_HOME/.credentials.yaml` 或进程环境）。 */
+/** DSH 凭证缝里的密钥引用名；环境变量同名即可绑定。 */
 export const DEFAULT_API_KEY_REF = 'CXZQ_API_KEY'
 
-/** MCP server 名，也是工具命名空间：工具会以 `mcp__<serverName>__<tool>` 出现。 */
-export const DEFAULT_SERVER_NAME = 'cxzq'
-
 /**
- * 默认拦截的对客动作。这些工具名在别的插件里可能不存在——不存在就不拦截，
- * 这是 fail-safe 而不是 fail-closed 的反面：门禁只对「确实存在且是对客动作」的工具生效。
+ * 四个子网关的路径末段，顺序即注册顺序。
+ * 取自 lz.py 的 PATH_OF：改这里 = 改全部，不要在别处再写一遍路径。
  */
+export const DEFAULT_PATHS = ['market', 'finance', 'news', 'optional-stock'] as const
+
+/** server 名前缀，最终工具命名空间形如 mcp__lz-market__get_stock_realtime。 */
+export const DEFAULT_SERVER_PREFIX = 'lz'
+
+/** 各网关干什么用——提示词与 status 输出都用这一份，避免两处口径分裂。 */
+export const PATH_LABEL: Record<string, string> = {
+  market: '行情、日线、资金流、板块',
+  finance: '利润表、资产负债表、现金流、财务指标',
+  news: '公告、研报、资讯、券商晨会',
+  'optional-stock': '自选股列表',
+}
+
 export const DEFAULT_GUARDED_TOOLS = ['research_publish', 'research_push', 'research_send']
 
 export interface Config {
-  /** cxzq MCP 端点（streamable-http）。留空即视为未配置。 */
-  endpoint?: string
+  /** 网关根地址，默认测试环境。 */
+  baseUrl?: string
   /** 密钥引用名，默认 CXZQ_API_KEY。 */
   apiKeyRef?: string
-  /** 鉴权头名，默认 Authorization。 */
+  /** 鉴权头名，默认 apiKey（cxzq 网关的约定，不是 Authorization）。 */
   authHeader?: string
-  /** 鉴权前缀，默认 "Bearer "（含尾空格）；若对方用 X-API-Key 就把它置空串。 */
+  /** 鉴权前缀，默认空串；若对方要 Bearer 就写 'Bearer '。 */
   authScheme?: string
-  /** MCP server 名 / 工具命名空间，默认 cxzq。 */
-  serverName?: string
-  /** 需要人工放行的对客工具名列表。 */
+  /** 子网关路径末段，默认 market/finance/news/optional-stock。 */
+  paths?: string[]
+  /** server 名前缀，默认 lz。 */
+  serverPrefix?: string
+  /** 需要人工放行的对客工具名前缀。 */
   guardedTools?: string[]
-  /** 关掉投顾口径提示词注入（一般不需要）。 */
+  /** 关掉投顾口径提示词注入。 */
   disablePromptSection?: boolean
-  /** 关掉对客发布门禁（一般不需要）。 */
+  /** 关掉对客发布门禁。 */
   disableGuard?: boolean
 }
 
+export interface ServerSpec {
+  name: string
+  url: string
+  label: string
+}
+
 export interface ResolvedConfig {
-  endpoint: string
+  baseUrl: string
   apiKeyRef: string
   authHeader: string
   authScheme: string
-  serverName: string
+  servers: ServerSpec[]
   guardedTools: string[]
   disablePromptSection: boolean
   disableGuard: boolean
@@ -61,15 +78,44 @@ function text(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback
 }
 
-/** 把可选的用户配置补齐成确定值；非法输入回落到默认值，不抛错（装完必须能启动）。 */
+/** 把网关根地址归一：去掉末尾斜杠，也容忍用户直接粘了带 /market 的完整地址。 */
+function normalizeBase(value: string): string {
+  let base = value.trim().replace(/\/+$/, '')
+  for (const path of DEFAULT_PATHS) {
+    if (base.endsWith('/' + path)) base = base.slice(0, -(path.length + 1))
+  }
+  return base
+}
+
+/** 补齐配置；非法输入回落默认值，不抛错——装完必须能启动。 */
 export function resolveConfig(config: Config | undefined): ResolvedConfig {
+  const baseUrl = normalizeBase(text(config?.baseUrl, DEFAULT_BASE_URL))
+  const apiKeyRef = text(config?.apiKeyRef, DEFAULT_API_KEY_REF)
+  const authHeader = text(config?.authHeader, 'apiKey')
+  // 前缀允许显式置空（cxzq 就是裸 key），所以不能走 text() 的「空即默认」逻辑。
+  const authScheme = typeof config?.authScheme === 'string' ? config.authScheme : ''
+  const prefix = text(config?.serverPrefix, DEFAULT_SERVER_PREFIX).replace(/[^A-Za-z0-9_-]/g, '')
+
+  const paths =
+    Array.isArray(config?.paths) && config.paths.length > 0
+      ? config.paths.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+      : [...DEFAULT_PATHS]
+
+  const servers: ServerSpec[] = paths.map(rawPath => {
+    const path = rawPath.trim().replace(/^\/+|\/+$/g, '')
+    return {
+      name: `${prefix}-${path}`.slice(0, 32),
+      url: `${baseUrl}/${path}`,
+      label: PATH_LABEL[path] ?? path,
+    }
+  })
+
   return {
-    endpoint: text(config?.endpoint, DEFAULT_ENDPOINT).replace(/\/+$/, ''),
-    apiKeyRef: text(config?.apiKeyRef, DEFAULT_API_KEY_REF),
-    authHeader: text(config?.authHeader, 'Authorization'),
-    // 前缀允许显式置空，因此不能走 text() 的「空即默认」逻辑。
-    authScheme: typeof config?.authScheme === 'string' ? config.authScheme : 'Bearer ',
-    serverName: text(config?.serverName, DEFAULT_SERVER_NAME).replace(/[^A-Za-z0-9_-]/g, '') || DEFAULT_SERVER_NAME,
+    baseUrl,
+    apiKeyRef,
+    authHeader,
+    authScheme,
+    servers,
     guardedTools:
       Array.isArray(config?.guardedTools) && config.guardedTools.length > 0
         ? config.guardedTools.filter((item): item is string => typeof item === 'string')

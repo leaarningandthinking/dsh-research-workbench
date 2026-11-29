@@ -1,13 +1,13 @@
 # 投研工作台 · DeepSeek Harness 插件系统方案
 
-> 版本 v0.1（已发布：`github:leaarningandthinking/dsh-research-workbench`，见 §0）· 2026-11-29
+> 版本 v0.2（已发布：`github:leaarningandthinking/dsh-research-workbench`，见 §0）· 2026-11-29
 > 目标读者：投研工作台维护者、参加 2026 AI 应用竞赛的评审
 
 ---
 
-## 0. 发布形态（0.1 已发布，与后文分层的差异）
+## 0. 发布形态（0.2 已发布，与后文分层的差异）
 
-后文描述的是**设计分层**（core / data / agent / ops / board / bundle 六个包）。0.1 实际
+后文描述的是**设计分层**（core / data / agent / ops / board / bundle 六个包）。实际
 发布给同事的是**一个包、一个入口**：`dsh-research-workbench`。
 
 差异不是我改了主意，而是分发现实决定的：
@@ -16,26 +16,36 @@
 |---|---|
 | DSH 从 git 安装拉的是源码，不跑 build，除非用户为 `prepare` 授权 | 发布物必须是**预构建产物**，`dist/` 随仓库提交 |
 | pnpm 安装 git 依赖时不会解析 `workspace:*` | 六包 monorepo 不能作为单个 git 包安装，必须收成一个入口 |
-| 存储后端只有 json、且领域表要 `storageDomain` 注入 | 存储层会在「装上能不能用」上增加失败面，0.1 不引入 |
+| 存储后端只有 json、且领域表要 `storageDomain` 注入 | 存储层会在「装上能不能用」上增加失败面，0.2 仍不引入 |
 
 于是发布版只保留四件事（`src/`）：MCP 接入 + 密钥绑定 + 状态自检 + 口径/门禁。
-六包原型完整保留在 `prototype/`，作为设计对照与 0.2 之后的复用来源（`prototype/core/src/domain.ts`
-的 8 张表 schema 仍然有效）。
+六包原型完整保留在 `prototype/`，作为设计对照与后续复用来源。
 
-**0.1 的实际交付清单**
+**0.2 相对 0.1 的实质变化**
+
+0.1 的「单端点 + `Authorization: Bearer`」是错的假设。拿到原工作台分发包（`touyan-wb`）后按实测纠正：
+
+| 项 | 0.1（错） | 0.2（实测） |
+|---|---|---|
+| 网关数 | 1 个 | **4 个**：`/market` `/finance` `/news` `/optional-stock` |
+| 鉴权头 | `Authorization: Bearer <key>` | **`apiKey: <裸 key>`**（无前缀） |
+| 端点 | 需用户手填 | 内置默认（测试环境 `stocktest`），末端不用配 |
+| 工具面 | 未知 | **20 个**（MCP `initialize` + `tools/list` 实测） |
+| 提示词 | 通用建议 | 20 工具清单 + 7 条取数口径（代码格式、`reType`、单季差分、晨会入口、零价语义、市场码） |
+| 门禁 | 只拦对客动作 | 增加「加/删自选股」写操作 → `ask` |
 
 ```
 dsh plugin --profile desktop add github:leaarningandthinking/dsh-research-workbench
-echo 'CXZQ_API_KEY=…' >> ~/.env          # 唯一必填
-# profile 的 cordis.patch.yml 里配 endpoint，然后问模型「查一下投研工作台状态」
+echo 'CXZQ_API_KEY=CXZQ_…' >> ~/.env          # 唯一必填
 ```
 
-已实测（非推测）：从 GitHub 真实安装后包能按名解析、`apply` 正常挂载、MCP 条目的
-header 是 `${credential:CXZQ_API_KEY}` 模板而非明文、`research_status` 在「已就绪 /
-未配置 / 自定义鉴权头」三条路径下均返回预期结果。
+已实测（非推测）：真实 GitHub 安装 → 临时 profile 装成功且 `--dump-config` 出现组合层；
+用真实 key 对四网关做 MCP 握手（protocolVersion 2025-06-18）+ `tools/list` 全通，
+`get_stock_realtime(600519)` 返回实时价；6 组冒烟用例覆盖四网关、凭证模板、地址归一、
+状态判断、门禁。
 
-**唯一未决项**：cxzq 的 MCP 端点地址与鉴权头形态（Bearer 还是 X-API-Key），
-拿到后改 profile patch 一行即可，不需改代码。
+**遗留项**：默认端点是测试环境，生产地址确认后改 `baseUrl` 一行。
+源码复用/不复用清单见 [`源码复用评估.md`](./源码复用评估.md)。
 
 ---
 

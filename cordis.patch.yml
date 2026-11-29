@@ -9,14 +9,17 @@
     - id: research-workbench
       name: dsh-research-workbench
       config:
-        # cxzq 的 MCP 端点（streamable-http）。留空时插件正常加载，但不会注册
-        # MCP server，research_status 会明确报「端点未配置」。
-        endpoint: ''
-        # API key 的引用名，不是密钥。密钥请放进环境变量或 DSH 凭证库。
+        # 网关根地址（去掉末段 /market 等之后的部分）。当前指向测试环境；
+        # 生产网关地址确认后改这里，或在 profile 的 patch 里覆盖。
+        baseUrl: https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
+        # API key 的引用名，不是密钥。密钥放进环境变量或 DSH 凭证库。
         apiKeyRef: CXZQ_API_KEY
-        # 鉴权头：默认为 Authorization: Bearer <key>。
-        # 若 cxzq 用 X-API-Key: <key>，改成 authHeader: X-API-Key 且 authScheme: ''
-        authHeader: Authorization
-        authScheme: 'Bearer '
-        # MCP server 名，也是工具命名空间（工具名形如 mcp__cxzq__xxx）
-        serverName: cxzq
+        # cxzq 网关的约定：头名 apiKey，值是裸 key（无 Bearer 前缀）。
+        authHeader: apiKey
+        authScheme: ''
+        # 四个子网关的路径末段；改这里 = 改全部
+        paths:
+          - market
+          - finance
+          - news
+          - optional-stock

@@ -1,8 +1,8 @@
 /**
  * research_status —— 装完之后第一个该调的工具。
  *
- * 存在的理由很具体：这套东西最容易失败的地方不是逻辑，而是「端点填了没、
- * 密钥绑了没、MCP 连上没有」这三件事，而它们失败时通常只留一条日志。
+ * 存在的理由很具体：这套东西最容易失败的地方不是逻辑，而是「密钥绑了没、
+ * 四个网关各连上没有、工具到底有没有注册进来」这三件事，而它们失败时通常只留一条日志。
  * 把这三件事做成模型可调用的工具，用户问一句「投研工作台好了没」就能自查。
  */
 import type { Context } from '@deepseek-ai/cordis'
@@ -10,16 +10,23 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.ts'
 import { describeStatus, readStatus, type MountResult } from './mcp.ts'
 
+export interface ServerStatus {
+  name: string
+  label: string
+  url: string
+  state: string
+  detail: string
+  toolCount: number
+}
+
 export interface StatusValue {
   ready: boolean
-  endpoint: string
-  serverName: string
+  baseUrl: string
   keyRef: string
   keyConfigured: boolean
   keySource: string
-  mcpState: string
-  mcpDetail: string
-  toolCount: number
+  connectedCount: number
+  servers: ServerStatus[]
   tools: string[]
   watchlistLikeTools: string[]
   todo: string[]
@@ -27,10 +34,6 @@ export interface StatusValue {
 
 interface CredentialsLike {
   resolve(ref: string): Promise<{ value: string; source: string } | undefined>
-}
-
-interface SystemPromptLike {
-  section(input: Record<string, unknown>): () => void
 }
 
 interface ToolDefinitionLike {
@@ -45,101 +48,116 @@ interface ToolsLike {
 /** 从工具名里认出「像自选股」的那些，省得用户自己翻工具列表。 */
 const WATCHLIST_PATTERN = /watch|optional|自选|portfolio|holding/i
 
-export function registerStatusTool(
-  ctx: Context,
-  config: ResolvedConfig,
-  mount: MountResult,
-  promptMounted: boolean,
-): void {
+export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: MountResult): void {
   const tools = ctx.tools as unknown as ToolsLike
 
   tools.register(
     defineTool({
       name: 'research_status',
       description:
-        '检查投研工作台插件的接入状态：cxzq MCP 端点是否配置、API key 是否已绑定、MCP 是否连通、可用工具清单。用户问「插件装好了吗」「为什么拿不到数据」时先调这个。',
+        '检查投研工作台插件接入状态：cxzq 四个 MCP 网关（行情/财务/资讯/自选股）各自的连接状态、API key 是否已绑定、已注册的工具清单。用户问「插件装好了吗」「为什么拿不到数据」时先调这个。',
       parameters: {},
       output: {
         schema: {
           type: 'object',
           additionalProperties: false,
           properties: {
-            ready: { type: 'boolean', description: '端点在、密钥在、MCP 连上，三者同时成立才为 true' },
-            endpoint: { type: 'string', description: '当前配置的 MCP 端点，空串表示未配置' },
-            serverName: { type: 'string', description: 'MCP server 名与工具命名空间' },
+            ready: { type: 'boolean', description: '密钥已绑定且四个网关全部连上才为 true' },
+            baseUrl: { type: 'string', description: '网关根地址' },
             keyRef: { type: 'string', description: '密钥引用名（不是密钥本身）' },
-            keyConfigured: { type: 'boolean', description: '凭证缝里能否解析到该密钥' },
+            keyConfigured: { type: 'boolean', description: '凭证缝能否解析到该密钥' },
             keySource: { type: 'string', description: '密钥来源层，例如 env / file / user-env' },
-            mcpState: { type: 'string', description: 'MCP 运行时状态' },
-            mcpDetail: { type: 'string', description: '状态的人话说明' },
-            toolCount: { type: 'number', description: 'cxzq 命名空间下已注册的工具数' },
-            tools: { type: 'array', items: { type: 'string' }, description: 'cxzq 工具名清单' },
+            connectedCount: { type: 'number', description: '已连接成功的网关数' },
+            servers: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  name: { type: 'string', description: 'MCP server 名，也是工具命名空间' },
+                  label: { type: 'string', description: '该网关的用途' },
+                  url: { type: 'string' },
+                  state: { type: 'string', description: '运行时状态' },
+                  detail: { type: 'string', description: '状态的人话说明' },
+                  toolCount: { type: 'number', description: '该命名空间下已注册的工具数' },
+                },
+              },
+            },
+            tools: { type: 'array', items: { type: 'string' }, description: '全部已注册的 MCP 工具名' },
             watchlistLikeTools: {
               type: 'array',
               items: { type: 'string' },
-              description: '名字里像「自选股 / 持仓」的工具，通常就是取自选股该调的',
+              description: '名字里像「自选股 / 持仓」的工具，取自选股该调的就是它',
             },
-            todo: {
-              type: 'array',
-              items: { type: 'string' },
-              description: '待办项；空数组表示一切就绪',
-            },
+            todo: { type: 'array', items: { type: 'string' }, description: '待办项；空数组表示一切就绪' },
           },
         },
         render: (_args, value) => [{ type: 'text', text: renderStatus(value) }],
       },
       async execute(): Promise<StatusValue> {
-        const prefix = `mcp__${config.serverName}__`
-        const registered = safeTools(tools)
-          .filter(tool => tool.name.startsWith(prefix))
-          .map(tool => tool.name)
+        const all = safeTools(tools)
+        const mcpTools = all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name)
 
         const key = await probeKey(ctx, config.apiKeyRef)
-        const status = readStatus(ctx, config.serverName)
-        const detail = status ? describeStatus(status) : mount.message
-        const connected = status?.state === 'ready' || status?.state === 'connected'
+        const servers: ServerStatus[] = config.servers.map(spec => {
+          const status = readStatus(ctx, spec.name)
+          const prefix = `mcp__${spec.name}__`
+          const own = mcpTools.filter(name => name.startsWith(prefix))
+          return {
+            name: spec.name,
+            label: spec.label,
+            url: spec.url,
+            state: status?.state ?? (mount.managerAvailable ? 'unregistered' : 'no-manager'),
+            detail: describeStatus(status),
+            toolCount: own.length,
+          }
+        })
+
+        const connected = servers.filter(item => item.detail === '已连接')
+        const ready = key.configured && connected.length === servers.length && servers.length > 0
 
         const todo: string[] = []
-        if (config.endpoint === '') todo.push('配置 cxzq MCP 端点：在 profile 的 cordis.patch.yml 里给 research-workbench 设 endpoint。')
-        if (!key.configured) todo.push(`绑定 API key：设置环境变量 ${config.apiKeyRef}，或写入 DSH 凭证库后重启。`)
-        if (mount.state === 'no-manager') todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包。')
-        if (mount.state === 'registered' && !connected && key.configured) todo.push(`MCP 未连上：${detail}`)
-        if (connected && registered.length === 0) todo.push('MCP 已连上但未发现工具：确认 cxzq 端点暴露的是 MCP 协议，而不是普通 REST。')
+        if (!mount.managerAvailable) {
+          todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
+        }
+        if (!key.configured) {
+          todo.push(`绑定 API key：设置环境变量 ${config.apiKeyRef}（或写进 ~/.env / DSH 凭证库）后重启。`)
+        }
+        if (key.configured && connected.length === 0) {
+          todo.push('密钥解析到了但四个网关都没连上：检查网关地址与网络，或确认这个 key 没被限额/停用。')
+        } else if (connected.length > 0 && connected.length < servers.length) {
+          const down = servers.filter(item => item.detail !== '已连接')
+          todo.push(`部分网关未连上：${down.map(item => `${item.name}（${item.detail}）`).join('、')}。其余网关可正常使用。`)
+        }
+        if (connected.length > 0 && mcpTools.length === 0) {
+          todo.push('网关已连上但没有发现工具：确认地址指向的是 MCP 端点（…/ai-gateway/mcp/market），而不是普通 REST 地址。')
+        }
 
         return {
-          ready: config.endpoint !== '' && key.configured && connected,
-          endpoint: config.endpoint,
-          serverName: config.serverName,
+          ready,
+          baseUrl: config.baseUrl,
           keyRef: config.apiKeyRef,
           keyConfigured: key.configured,
           keySource: key.source,
-          mcpState: status?.state ?? mount.state,
-          mcpDetail: detail,
-          toolCount: registered.length,
-          tools: registered.sort(),
-          watchlistLikeTools: registered.filter(name => WATCHLIST_PATTERN.test(name)).sort(),
+          connectedCount: connected.length,
+          servers,
+          tools: mcpTools.sort(),
+          watchlistLikeTools: mcpTools.filter(name => WATCHLIST_PATTERN.test(name)).sort(),
           todo,
         }
       },
     }),
   )
-
-  void promptMounted
 }
 
-async function probeKey(
-  ctx: Context,
-  ref: string,
-): Promise<{ configured: boolean; source: string }> {
+async function probeKey(ctx: Context, ref: string): Promise<{ configured: boolean; source: string }> {
   const credentials = ctx.get('credentials') as CredentialsLike | undefined
   if (!credentials) return { configured: false, source: 'credentials 服务未挂载' }
   try {
     const resolved = await credentials.resolve(ref)
-    return resolved
-      ? { configured: true, source: resolved.source }
-      : { configured: false, source: '未绑定' }
+    return resolved ? { configured: true, source: resolved.source } : { configured: false, source: '未绑定' }
   } catch (error) {
-    // 引用名不合语法时凭证缝会抛错，此时按「未绑定」处理并说明原因。
+    // 引用名不合语法时凭证缝会抛错，按「未绑定」处理并说明原因。
     return { configured: false, source: messageOf(error) }
   }
 }
@@ -152,18 +170,35 @@ function safeTools(tools: ToolsLike): readonly ToolDefinitionLike[] {
   }
 }
 
-/** 渲染只依赖规范值的「读」面：schema 推断出的字段都可能是 undefined，一律给默认值。 */
-function renderStatus(value: Partial<StatusValue>): string {
+/** 渲染只依赖规范值的「读」面：schema 推断出的字段（含嵌套）都可能是 undefined，一律给默认值。 */
+type StatusView = {
+  ready?: boolean
+  baseUrl?: string
+  keyRef?: string
+  keyConfigured?: boolean
+  keySource?: string
+  connectedCount?: number
+  servers?: ReadonlyArray<Partial<ServerStatus>>
+  tools?: string[]
+  watchlistLikeTools?: string[]
+  todo?: string[]
+}
+
+function renderStatus(value: StatusView): string {
+  const servers = value.servers ?? []
   const tools = value.tools ?? []
   const watchlist = value.watchlistLikeTools ?? []
   const todo = value.todo ?? []
   const lines = [
-    `投研工作台：${value.ready === true ? '✅ 就绪' : '⚠️ 未就绪'}`,
-    `端点　${value.endpoint ? value.endpoint : '（未配置）'}`,
+    `投研工作台：${value.ready === true ? '✅ 就绪' : '⚠️ 未就绪'}（网关 ${value.connectedCount ?? 0}/${servers.length} 已连接）`,
+    `地址　${value.baseUrl ?? '-'}`,
     `密钥　${value.keyRef ?? '-'} ${value.keyConfigured === true ? `已绑定（来源 ${value.keySource ?? '未知'}）` : '未绑定'}`,
-    `MCP　 ${value.mcpDetail ?? '未知'}`,
-    `工具　${tools.length} 个${tools.length > 0 ? `：${tools.join('、')}` : ''}`,
+    '网关',
   ]
+  for (const item of servers) {
+    lines.push(`　${item.state === 'ready' ? '✓' : '✗'} ${item.name}　${item.detail}　${item.toolCount} 个工具　${item.label}`)
+  }
+  lines.push(`工具　共 ${tools.length} 个${tools.length > 0 ? `：${tools.join('、')}` : ''}`)
   if (watchlist.length > 0) {
     lines.push(`自选股相关工具：${watchlist.join('、')}`)
   }
@@ -177,5 +212,3 @@ function renderStatus(value: Partial<StatusValue>): string {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
-
-export type { SystemPromptLike }
