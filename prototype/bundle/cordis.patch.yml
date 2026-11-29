@@ -1,0 +1,41 @@
+# 投研工作台组合包配置层
+#
+# 说明：
+# - 这里只 insert 本插件自己的行；storage / tools / systemPrompt / mcpManager
+#   由 @deepseek-ai/dsh-base 与 dsh-web-app 提供，不重复插入。
+# - 行的先后顺序不重要：插件靠 inject 声明依赖，Cordis 会等依赖就绪后再激活。
+# - board（Client UI）在 M3 前不启用，故此处没有 research-board 行。
+
+- insert:
+    - id: research-core
+      name: dsh-research-core
+
+    - id: research-data
+      name: dsh-research-data
+      config:
+        enableLiveSource: false
+        mcpServers:
+          - name: lz-market
+            enabled: false
+            transport: stdio
+            command: lz-market-mcp
+          - name: lz-news
+            enabled: false
+            transport: stdio
+            command: lz-news-mcp
+          - name: lz-finance
+            enabled: false
+            transport: stdio
+            command: lz-finance-mcp
+          - name: lz-optional-stock
+            enabled: false
+            transport: stdio
+            command: lz-optional-stock-mcp
+
+    - id: research-agent
+      name: dsh-research-agent
+
+    - id: research-ops
+      name: dsh-research-ops
+      config:
+        requireApproval: true

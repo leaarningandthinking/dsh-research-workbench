@@ -1,0 +1,9 @@
+node_modules/
+*.tgz
+lib/
+.DS_Store
+.workbuddy/
+
+# dist/ 是刻意提交的构建产物：DSH 从 git 安装插件时不会跑 build，
+# 提交产物才能让 `dsh plugin add github:...` 一步装好、无需构建授权。
+# 详见 scripts/build.mjs 顶部注释。

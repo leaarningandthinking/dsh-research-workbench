@@ -1,0 +1,24 @@
+{
+  "name": "dsh-research-bundle",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "投研工作台 DSH 组合包：一条命令装齐 core/data/agent/ops",
+  "files": ["cordis.patch.yml", "README.md"],
+  "dependencies": {
+    "dsh-research-agent": "workspace:*",
+    "dsh-research-core": "workspace:*",
+    "dsh-research-data": "workspace:*",
+    "dsh-research-ops": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+  }
+}

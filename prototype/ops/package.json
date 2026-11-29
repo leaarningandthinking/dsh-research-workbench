@@ -1,0 +1,14 @@
+{
+  "name": "dsh-research-ops",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "投研工作台：对客发布审批门禁 + 运行台账",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "dsh-research-core": "workspace:*"
+  }
+}

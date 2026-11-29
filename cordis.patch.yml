@@ -1,0 +1,22 @@
+# dsh-research-workbench 组合包配置层。
+#
+# 这一层会被 profile 按 bundles 顺序应用；用户在 profile 自己的
+# cordis.patch.yml 里可以按 id 覆盖本行。
+#
+# 注意：patch 是「整行 config 替换」而不是深度合并 —— 覆盖时要把下面每个键都重述一遍。
+
+- insert:
+    - id: research-workbench
+      name: dsh-research-workbench
+      config:
+        # cxzq 的 MCP 端点（streamable-http）。留空时插件正常加载，但不会注册
+        # MCP server，research_status 会明确报「端点未配置」。
+        endpoint: ''
+        # API key 的引用名，不是密钥。密钥请放进环境变量或 DSH 凭证库。
+        apiKeyRef: CXZQ_API_KEY
+        # 鉴权头：默认为 Authorization: Bearer <key>。
+        # 若 cxzq 用 X-API-Key: <key>，改成 authHeader: X-API-Key 且 authScheme: ''
+        authHeader: Authorization
+        authScheme: 'Bearer '
+        # MCP server 名，也是工具命名空间（工具名形如 mcp__cxzq__xxx）
+        serverName: cxzq

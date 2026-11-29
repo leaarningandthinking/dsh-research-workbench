@@ -1,0 +1,16 @@
+{
+  "name": "dsh-research-core",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "投研工作台：领域模型与服务定义（8 张表 + research 服务）",
+  "exports": {
+    ".": "./src/index.ts",
+    "./domain": "./src/domain.ts"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-storage-domain": "^0.2.2-rc.5",
+    "zod": "^4.6.6"
+  }
+}

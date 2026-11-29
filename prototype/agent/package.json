@@ -1,0 +1,16 @@
+{
+  "name": "dsh-research-agent",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "投研工作台：面向模型的工具集 + 投顾口径提示词节",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-system-prompt": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
+    "dsh-research-core": "workspace:*"
+  }
+}

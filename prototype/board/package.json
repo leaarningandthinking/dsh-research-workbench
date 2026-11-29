@@ -1,0 +1,16 @@
+{
+  "name": "dsh-research-board",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "投研工作台：侧栏看板（Client UI 插件，M3 落地）",
+  "exports": {
+    "./client": "./src/client/index.tsx"
+  },
+  "files": ["src"],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-client-ui-sidebar": "^0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.5",
+    "react": "^19.0.0"
+  }
+}
