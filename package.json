@@ -1,6 +1,6 @@
 {
   "name": "dsh-research-workbench",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "投研工作台 · 把 cxzq 的 MCP 数据接进 DeepSeek Harness：只绑一个 API key，自选股、行情、财务即刻可用，并附财务体检与客户端工作台面板",
   "keywords": [

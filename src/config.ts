@@ -28,10 +28,10 @@ export const DEFAULT_SERVER_PREFIX = 'lz'
 
 /** 各网关干什么用——提示词与 status 输出都用这一份，避免两处口径分裂。 */
 export const PATH_LABEL: Record<string, string> = {
-  market: '行情、日线、资金流、板块',
-  finance: '利润表、资产负债表、现金流、财务指标',
-  news: '公告、研报、资讯、券商晨会',
-  'optional-stock': '自选股列表',
+  market: '日线、资金流、板块',
+  finance: '利润表、资产负债表、现金流',
+  news: '公告、研报、券商晨会',
+  'optional-stock': '收藏的股票与持仓',
 }
 
 export const DEFAULT_GUARDED_TOOLS = ['research_publish', 'research_push', 'research_send']

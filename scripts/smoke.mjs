@@ -19,6 +19,7 @@ function makeCtx({ keyValue, readyNames, executeStub } = {}) {
   const sections = []
   const registered = new Map()
   const handlers = []
+  const injected = []
   const mcpTools = [
     { name: 'mcp__lz-market__get_stock_realtime' },
     { name: 'mcp__lz-market__get_stock_history' },
@@ -71,8 +72,15 @@ function makeCtx({ keyValue, readyNames, executeStub } = {}) {
       fn()
       return () => {}
     },
+    // 面板与密钥路由靠订阅式注入等 connection 服务；冒烟环境没有它，
+    // 回调不该被调用（插件本体必须照样工作）。这里只记录，不执行。
+    inject: (deps, callback) => {
+      injected.push([...deps])
+      if (deps.every(dep => dep === 'connection')) return () => {}
+      return callback?.(ctx)
+    },
   }
-  return { ctx, tools, sections, registered, handlers }
+  return { ctx, tools, sections, registered, handlers, injected }
 }
 
 /* ---- 场景 1：默认配置只用绑一个 key ---- */

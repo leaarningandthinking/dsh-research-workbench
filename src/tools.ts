@@ -139,7 +139,7 @@ export async function collectStatus(ctx: Context, config: ResolvedConfig, mount:
     todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
   }
   if (!key.configured) {
-    todo.push(`绑定 API key：把 ${config.apiKeyRef}=<key> 写进 ~/.dsh/.env 或 ~/.dsh/.credentials.yaml 的 refs 下（文件被监听，写完即时生效）。`)
+    todo.push(`绑定 API key：打开左侧「智投工作台」，把 key 粘进页面顶部的输入框保存即可（也可把 ${config.apiKeyRef}=<key> 写进 ~/.dsh/.env 或 ~/.dsh/.credentials.yaml 的 refs 下）。`)
   }
   if (key.configured && connected.length === 0) {
     todo.push('密钥解析到了但四个网关都没连上：检查网关地址与网络，或确认这个 key 没被限额/停用。')

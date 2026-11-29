@@ -6,6 +6,10 @@
  *   2) 点它时在右侧主区域渲染仪表盘 —— `main` keyed slot，key 与 id 必须同名
  *   3) 面板里直接绑 API key —— 装完最卡人的一步，不再需要用户去改文件
  *
+ * 版面按「用户此刻要做什么」排，不按「我们有几块数据」排：
+ *   未绑 key —— 整块首要操作区占第一屏，输入框整行铺开，按钮独立成块；
+ *   已绑 key —— 收成一条窄状态带，把版面让给网关与工具。
+ *
  * 数据只认宿主那两条路由（`api/dsh-research-workbench/status` 读、
  * `.../key` 写），页面自己不做任何关于「连没连上」的推断 —— 否则面板和
  * research_status 会出现两套口径。
@@ -22,85 +26,134 @@ const KEY_URL = 'api/dsh-research-workbench/key'
 
 /* ── 样式 ─────────────────────────────────────────────────────────────────
  * 全部走宿主的别名变量（--dsw-alias-*），深浅主题自动跟随；括号里是兜底值，
- * 万一变量改名也不会变成透明字。品牌蓝是唯一硬编码色，深浅底上都够对比。
+ * 万一变量改名也不会变成透明字。
+ *
+ * 两条硬规矩，都是踩过坑写下的：
+ *   · 宽度一律用 grid 的 minmax(0,1fr) 定，不靠 flex-basis。宿主的全局样式
+ *     会把 flex 子项的基准宽度压掉，输入框会缩成一百多像素。
+ *   · 任何 `...children` 展开前先归一化成数组，否则单个子节点会抛
+ *     "Spread syntax requires ...iterable"。
  */
-const CSS = `
-.rw-root{height:100%;overflow:auto;padding:26px 30px 48px;color:var(--dsw-alias-label-primary,#1a1a1a);font-family:inherit;box-sizing:border-box}
-.rw-inner{max-width:1120px;margin:0 auto}
-.rw-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-.rw-brand{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#0B3D91,#1B62D6);box-shadow:0 8px 18px -8px rgba(11,61,145,.55);flex:0 0 auto}
-.rw-title{font-size:21px;font-weight:600;line-height:1.25;margin:0;letter-spacing:-.01em}
-.rw-sub{color:var(--dsw-alias-label-tertiary,#8a8a8a);font-size:12.5px;margin:0 0 20px;line-height:1.6}
-.rw-spacer{flex:1}
-.rw-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l,#e3e3e3);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13px;cursor:pointer}
-.rw-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f2f2f2)}
-.rw-btn[disabled]{opacity:.5;cursor:default}
-.rw-badge{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid transparent;flex:0 0 auto;white-space:nowrap}
-.rw-badge.ok{color:var(--dsw-alias-state-success-primary,#0a7f4b);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 10%,transparent)}
-.rw-badge.warn{color:var(--dsw-alias-state-warn-primary,#a86400);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 12%,transparent)}
-.rw-badge.idle{color:var(--dsw-alias-label-secondary,#6b6b6b);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#6b6b6b) 10%,transparent)}
-.rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+const BRAND_DEEP = '#0B3D91'
+const BRAND = '#1B62D6'
 
-/* ── 绑 key 卡片：未绑定时是页面上第一块该动的东西 ── */
-.rw-key{position:relative;border-radius:14px;padding:18px 20px 18px 22px;margin-bottom:14px;border:1px solid var(--dsw-alias-border-l,#e6e6e6);background:
-linear-gradient(100deg,color-mix(in srgb,#0B3D91 7%,transparent),transparent 62%),var(--dsw-alias-bg-layer-1,#fff);overflow:hidden}
-.rw-key::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,#0B3D91,#3B82F6)}
-.rw-key.done{background:linear-gradient(100deg,color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 8%,transparent),transparent 62%),var(--dsw-alias-bg-layer-1,#fff)}
-.rw-key.done::before{background:linear-gradient(180deg,#0A7F4B,#22B573)}
-.rw-key.compact{padding:13px 18px 13px 22px}
-.rw-key-head{display:flex;align-items:center;gap:10px;margin-bottom:7px}
-.rw-key-icon{width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:color-mix(in srgb,#0B3D91 11%,transparent);color:#1552C4}
-.rw-key.done .rw-key-icon{background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 13%,transparent);color:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-key-title{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
-.rw-key-desc{font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary,#606060);margin:0 0 14px;max-width:780px}
-.rw-key-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.rw-input-wrap{position:relative;flex:1 1 340px;min-width:220px;display:flex;align-items:center}
-.rw-input{width:100%;height:40px;padding:0 42px 0 13px;border-radius:10px;border:1px solid var(--dsw-alias-border-l,#dcdcdc);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13.5px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);outline:none;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
-.rw-input:focus{border-color:#2E7BEA;box-shadow:0 0 0 3px color-mix(in srgb,#2E7BEA 18%,transparent)}
-.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:inherit}
-.rw-eye{position:absolute;right:5px;width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#707070);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.rw-eye:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f0f0)}
-.rw-primary{height:40px;padding:0 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#0B3D91,#1B62D6);color:#fff;font-size:13.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;box-shadow:0 6px 14px -8px rgba(11,61,145,.75)}
-.rw-primary:hover{filter:brightness(1.09)}
-.rw-primary[disabled]{opacity:.62;cursor:default;filter:none;box-shadow:none}
-.rw-key-hint{margin-top:11px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.6}
-.rw-key-msg{margin-top:11px;font-size:12.5px;line-height:1.6;display:flex;gap:7px;align-items:flex-start}
-.rw-key-msg.error{color:var(--dsw-alias-state-error-primary,#c0392b)}
-.rw-key-msg.success{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-key-msg.warn{color:var(--dsw-alias-state-warn-primary,#a86400)}
-.rw-key-line{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--dsw-alias-label-secondary,#606060);flex:1 1 auto;flex-wrap:wrap;line-height:1.5}
-.rw-key-line b{color:var(--dsw-alias-label-primary,#1a1a1a);font-weight:600}
-.rw-chip{font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#f2f2f2);color:var(--dsw-alias-label-tertiary,#8a8a8a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace)}
-.rw-link{background:none;border:0;padding:0 2px;color:#1552C4;font-size:13px;cursor:pointer;white-space:nowrap}
+const CSS = `
+.rw-root{height:100%;overflow:auto;box-sizing:border-box;padding:22px 28px 64px;color:var(--dsw-alias-label-primary,#1a1a1a);font-family:inherit;-webkit-font-smoothing:antialiased;text-align:left}
+.rw-shell{max-width:1080px;margin:0 auto}
+
+/* ── 顶栏 ── */
+.rw-top{display:flex;align-items:flex-start;gap:13px;margin-bottom:20px}
+.rw-mark{width:44px;height:44px;border-radius:13px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(140deg,${BRAND_DEEP},${BRAND} 68%,#3B82F6);box-shadow:0 10px 24px -13px rgba(11,61,145,.95)}
+.rw-toptext{min-width:0;padding-top:1px}
+.rw-h1{margin:0;font-size:19px;line-height:1.28;font-weight:600;letter-spacing:-.012em;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.rw-tagline{margin:6px 0 0;font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-tertiary,#8a8a8a)}
+.rw-actions{display:flex;align-items:center;gap:8px;margin-left:auto;flex:0 0 auto;padding-top:3px}
+
+/* ── 通用件 ── */
+.rw-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--dsw-alias-border-l,#e3e3e3);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-secondary,#5f5f5f);font-size:12.5px;font-family:inherit;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.rw-btn:hover{background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-primary,#1a1a1a)}
+.rw-btn[disabled]{opacity:.5;cursor:default}
+.rw-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11.8px;font-weight:500;white-space:nowrap;flex:0 0 auto}
+.rw-badge.ok{color:var(--dsw-alias-state-success-primary,#0a7f4b);background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 11%,transparent)}
+.rw-badge.warn{color:var(--dsw-alias-state-warn-primary,#a86400);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 13%,transparent)}
+.rw-badge.idle{color:var(--dsw-alias-label-secondary,#6b6b6b);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#6b6b6b) 10%,transparent)}
+.rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.rw-dot.live{box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
+.rw-link{background:none;border:0;padding:0 2px;color:color-mix(in srgb,#2E7BEA 86%,var(--dsw-alias-label-primary,#1a1a1a));font-size:12.8px;font-family:inherit;cursor:pointer;white-space:nowrap}
 .rw-link:hover{text-decoration:underline}
-.rw-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.42);border-top-color:#fff;animation:rw-rot .7s linear infinite}
+
+/* ── 首要操作区：未绑 key 时占第一屏 ── */
+.rw-setup{position:relative;border-radius:16px;padding:20px 22px 19px;margin-bottom:24px;overflow:hidden;
+border:1px solid color-mix(in srgb,${BRAND} 32%,var(--dsw-alias-border-l,#e3e3e3));
+background:linear-gradient(135deg,color-mix(in srgb,${BRAND} 10%,var(--dsw-alias-bg-layer-1,#fff)) 0%,var(--dsw-alias-bg-layer-1,#fff) 56%);
+box-shadow:0 14px 34px -26px rgba(11,61,145,.85)}
+.rw-setup::after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,${BRAND_DEEP},${BRAND} 55%,#3B82F6)}
+.rw-setup-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:15px}
+.rw-setup-icon{width:36px;height:36px;border-radius:11px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+background:color-mix(in srgb,${BRAND} 15%,transparent);color:color-mix(in srgb,#2E7BEA 82%,var(--dsw-alias-label-primary,#1a1a1a))}
+.rw-setup-title{margin:0 0 5px;font-size:15.5px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
+.rw-setup-desc{margin:0;font-size:12.8px;line-height:1.65;color:var(--dsw-alias-label-secondary,#5f5f5f);max-width:740px}
+
+.rw-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:stretch}
+@media (max-width:620px){.rw-form{grid-template-columns:minmax(0,1fr)}}
+.rw-field{position:relative;display:flex;align-items:center;min-width:0}
+.rw-input{width:100%;height:46px;box-sizing:border-box;padding:0 76px 0 15px;border-radius:11px;
+border:1px solid var(--dsw-alias-border-l,#dcdcdc);background:var(--dsw-alias-bg-layer-1,#fff);
+color:var(--dsw-alias-label-primary,#1a1a1a);font-size:13.5px;letter-spacing:.02em;
+font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);outline:none;
+transition:border-color .15s,box-shadow .15s}
+.rw-input:focus{border-color:#2E7BEA;box-shadow:0 0 0 3px color-mix(in srgb,#2E7BEA 20%,transparent)}
+.rw-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);letter-spacing:0}
+.rw-field-tools{position:absolute;right:6px;display:flex;align-items:center;gap:1px}
+.rw-iconbtn{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--dsw-alias-label-secondary,#707070);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rw-iconbtn:hover{background:var(--dsw-alias-bg-layer-2,#f0f0f0);color:var(--dsw-alias-label-primary,#1a1a1a)}
+.rw-submit{height:46px;padding:0 22px;border-radius:11px;border:0;cursor:pointer;white-space:nowrap;
+background:linear-gradient(135deg,${BRAND_DEEP},${BRAND});color:#fff;font-size:13.5px;font-weight:500;font-family:inherit;
+display:inline-flex;align-items:center;justify-content:center;gap:7px;
+box-shadow:0 8px 18px -11px rgba(11,61,145,.95);transition:filter .15s,box-shadow .15s}
+.rw-submit:hover{filter:brightness(1.08)}
+.rw-submit[disabled]{opacity:.6;cursor:default;filter:none;box-shadow:none}
+.rw-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:rw-rot .7s linear infinite;flex:0 0 auto}
 @keyframes rw-rot{to{transform:rotate(360deg)}}
 
-/* ── 指标与网关 ── */
-.rw-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
-.rw-card{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:15px 17px}
-.rw-metric-label{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);margin-bottom:8px}
-.rw-metric-value{font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.rw-metric-note{font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);margin-top:6px;line-height:1.5}
-.rw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}
-.rw-server{position:relative;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:15px 17px 15px 19px;display:flex;flex-direction:column;gap:10px;min-height:146px;box-sizing:border-box;overflow:hidden;transition:border-color .2s}
+.rw-steps{display:flex;align-items:center;gap:7px 20px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.5}
+.rw-step{display:inline-flex;align-items:center;gap:7px}
+.rw-step-n{width:16px;height:16px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;
+background:color-mix(in srgb,${BRAND} 15%,transparent);color:color-mix(in srgb,#2E7BEA 80%,var(--dsw-alias-label-primary,#1a1a1a))}
+.rw-msg{display:flex;align-items:flex-start;gap:7px;margin-top:12px;font-size:12.5px;line-height:1.6}
+.rw-msg svg{flex:0 0 auto;margin-top:2px}
+.rw-msg.error{color:var(--dsw-alias-state-error-primary,#c0392b)}
+.rw-msg.success{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-msg.warn{color:var(--dsw-alias-state-warn-primary,#a86400)}
+
+/* ── 已绑定：收成一条窄带 ── */
+.rw-bound{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;
+border-radius:14px;padding:12px 16px;margin-bottom:22px;
+border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 26%,var(--dsw-alias-border-l,#e3e3e3));
+background:color-mix(in srgb,var(--dsw-alias-state-success-primary,#0a7f4b) 6%,var(--dsw-alias-bg-layer-1,#fff))}
+.rw-bound-mark{width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+background:var(--dsw-alias-state-success-primary,#0a7f4b);color:#fff}
+.rw-bound-main{min-width:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12.8px;color:var(--dsw-alias-label-secondary,#5f5f5f);line-height:1.5}
+.rw-bound-main b{color:var(--dsw-alias-label-primary,#1a1a1a);font-weight:600;font-size:13px}
+.rw-bound-live{display:inline-flex;align-items:center;gap:5px;color:var(--dsw-alias-state-warn-primary,#a86400);font-size:12px}
+
+/* ── 区块 ── */
+.rw-block{margin-bottom:24px}
+.rw-block-head{display:flex;align-items:center;gap:9px;margin-bottom:10px;min-height:20px}
+.rw-block-title{margin:0;font-size:13px;font-weight:600;letter-spacing:.005em;color:var(--dsw-alias-label-primary,#1a1a1a)}
+.rw-block-note{margin-left:auto;font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);font-variant-numeric:tabular-nums}
+
+/* 网关卡 */
+.rw-servers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:780px){.rw-servers{grid-template-columns:minmax(0,1fr)}}
+.rw-server{position:relative;display:grid;grid-template-rows:auto auto auto;gap:7px;min-height:0;
+background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:14px;
+padding:14px 16px 13px 18px;overflow:hidden;transition:border-color .2s,box-shadow .2s}
 .rw-server::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dsw-alias-border-l,#e0e0e0);transition:background .3s}
 .rw-server.is-ok::before{background:var(--dsw-alias-state-success-primary,#0a7f4b)}
-.rw-server.is-bad::before{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 70%,transparent)}
-.rw-server-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.rw-server-name{font-size:14px;font-weight:600;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);white-space:nowrap}
-.rw-server-role{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);line-height:1.55}
-.rw-server-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--dsw-alias-label-secondary,#6b6b6b);border-top:1px solid var(--dsw-alias-border-l,#efefef);padding-top:10px;margin-top:auto}
-.rw-pill{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-secondary,#6b6b6b)}
-.rw-todo{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:12px;padding:16px 18px;margin-bottom:12px}
-.rw-todo h3{margin:0 0 10px;font-size:13px;font-weight:600}
-.rw-todo ol{margin:0;padding-left:18px;font-size:13px;line-height:1.8;color:var(--dsw-alias-label-secondary,#555)}
-.rw-empty{color:var(--dsw-alias-state-success-primary,#0a7f4b);font-size:13px}
-.rw-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
-.rw-tool{font-size:11.5px;font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);padding:2px 7px;border-radius:6px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);color:var(--dsw-alias-label-secondary,#555)}
-.rw-foot{font-size:12px;color:var(--dsw-alias-label-tertiary,#8a8a8a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);word-break:break-all}
-.rw-skel{height:96px;border-radius:12px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);animation:rw-pulse 1.4s ease-in-out infinite}
-@keyframes rw-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.rw-server.is-bad::before{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 68%,transparent)}
+.rw-server-head{display:flex;align-items:center;gap:8px;min-width:0}
+.rw-server-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw-server-state{margin-left:auto;flex:0 0 auto;font-size:11.5px;color:var(--dsw-alias-label-tertiary,#8a8a8a);font-variant-numeric:tabular-nums}
+.rw-server.is-ok .rw-server-state{color:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-server.is-bad .rw-server-state{color:var(--dsw-alias-state-warn-primary,#a86400)}
+.rw-server-role{font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary,#5f5f5f)}
+
+/* 待办 */
+.rw-todo{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l,#e8e8e8);border-radius:14px;padding:15px 18px 16px}
+.rw-todo-list{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+.rw-todo-item{display:grid;grid-template-columns:18px minmax(0,1fr);gap:9px;font-size:12.8px;line-height:1.62;color:var(--dsw-alias-label-secondary,#4f4f4f)}
+.rw-todo-n{width:18px;height:18px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;
+margin-top:1px;background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#a86400) 14%,transparent);color:var(--dsw-alias-state-warn-primary,#a86400);font-variant-numeric:tabular-nums}
+.rw-ready{display:flex;align-items:center;gap:8px;font-size:12.8px;line-height:1.6;color:var(--dsw-alias-state-success-primary,#0a7f4b)}
+.rw-ready svg{flex:0 0 auto}
+
+/* 只有排障页用得上的等宽块（渲染崩溃时的堆栈） */
+.rw-foot{margin-top:22px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;
+color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:var(--ds-font-family-code,ui-monospace,Menlo,monospace);word-break:break-all;line-height:1.6}
+.rw-skel{height:104px;border-radius:14px;background:var(--dsw-alias-bg-layer-2,#f4f4f4);animation:rw-pulse 1.4s ease-in-out infinite}
+@keyframes rw-pulse{0%,100%{opacity:.5}50%{opacity:1}}
 `
 
 let stylesInjected = false
@@ -144,9 +197,9 @@ export function WorkbenchIcon(props) {
   )
 }
 
-function Glyph({ size = 16, children }) {
+function Glyph({ size = 16, strokeWidth = 1.5, children }) {
   // 只有一个子节点时 React 给的是元素本身而不是数组，直接展开会抛
-  // “Spread syntax requires ...iterable”。统一成数组再铺。
+  // "Spread syntax requires ...iterable"。统一成数组再铺。
   const parts = Array.isArray(children) ? children : children === undefined ? [] : [children]
   return h(
     'svg',
@@ -156,7 +209,7 @@ function Glyph({ size = 16, children }) {
       viewBox: '0 0 16 16',
       fill: 'none',
       stroke: 'currentColor',
-      strokeWidth: 1.5,
+      strokeWidth,
       strokeLinecap: 'round',
       strokeLinejoin: 'round',
       'aria-hidden': 'true',
@@ -181,6 +234,30 @@ const EyeOffIcon = props => h(Glyph, props,
   h('path', { d: 'M2 8s2.4-4.1 6-4.1c1 0 1.9.2 2.7.6' }),
   h('path', { d: 'M13.4 6.1c.6.9.9 1.9.9 1.9S12 12.1 8 12.1c-1 0-1.9-.2-2.7-.6' }),
   h('path', { d: 'M3 3l10 10' }),
+)
+
+const PasteIcon = props => h(Glyph, props,
+  h('rect', { x: 5.2, y: 3.2, width: 7.4, height: 10, rx: 1.4 }),
+  h('path', { d: 'M6.6 3.2V2.3a1 1 0 0 1 1-1' }),
+  h('path', { d: 'M8.4 1.3a1 1 0 0 1 1 1v.9' }),
+  h('path', { d: 'M3.4 5.4v8.2a1.2 1.2 0 0 0 1.2 1.2h1' }),
+)
+
+const RefreshIcon = props => h(Glyph, props,
+  h('path', { d: 'M13.2 7.4a5.2 5.2 0 1 0-1.3 3.6' }),
+  h('path', { d: 'M13.4 2.9v4.5H8.9' }),
+)
+
+const WarnIcon = props => h(Glyph, props,
+  h('path', { d: 'M8 2.4 14.2 13H1.8L8 2.4Z' }),
+  h('path', { d: 'M8 6.4v3.1' }),
+  h('path', { d: 'M8 11.3h.01' }),
+)
+
+const InfoIcon = props => h(Glyph, props,
+  h('circle', { cx: 8, cy: 8, r: 6.2 }),
+  h('path', { d: 'M8 7.2v4' }),
+  h('path', { d: 'M8 4.9h.01' }),
 )
 
 /* ── 数据 ────────────────────────────────────────────────────────────────── */
@@ -217,20 +294,11 @@ function useStatus() {
   return { state, reload: load }
 }
 
-const SOURCE_LABEL = {
-  file: '本机凭证库',
-  env: '环境变量',
-  'user-env': '.env 文件',
-  'project-env': '项目 .env',
-}
-
-function sourceLabel(source) {
-  if (typeof source !== 'string' || source === '') return '未知来源'
-  return SOURCE_LABEL[source] ?? source
-}
-
-/* ── 绑 key 卡片 ─────────────────────────────────────────────────────────── */
-
+/* ── 绑 key ───────────────────────────────────────────────────────────────
+ * 两个形态：
+ *   · 未绑定 / 点了「更换」—— 首要操作区，输入框整行铺开；
+ *   · 已绑定 —— 一条 56px 高的窄带，不再抢版面。
+ */
 function KeyCard(props) {
   const { value, following, onBound } = props
   const configured = value?.keyConfigured === true
@@ -256,7 +324,8 @@ function KeyCard(props) {
     const apiKey = draft.trim()
     if (apiKey === '') {
       setPhase('error')
-      setMessage('先粘贴 API key，或者点右上角「刷新」看当前状态。')
+      setMessage('还没粘贴 key。从 cxzq 平台复制一串 CXZQ_ 开头的密钥，贴进上面的框里。')
+      inputRef.current?.focus()
       return
     }
     setPhase('saving')
@@ -282,6 +351,26 @@ function KeyCard(props) {
     }
   }, [draft, onBound])
 
+  const paste = useCallback(async () => {
+    try {
+      const text = await navigator.clipboard.readText()
+      const cleaned = String(text ?? '').trim()
+      if (cleaned === '') {
+        inputRef.current?.focus()
+        return
+      }
+      setDraft(cleaned)
+      setPhase('idle')
+      setMessage('')
+      inputRef.current?.focus()
+    } catch {
+      // 剪贴板被浏览器策略挡了：退回到「自己去按 ⌘V」，不弹错误打扰。
+      inputRef.current?.focus()
+      setPhase('warn')
+      setMessage('浏览器没让读剪贴板，点进输入框按 ⌘V 粘贴即可。')
+    }
+  }, [])
+
   const onKeyDown = event => {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -289,158 +378,219 @@ function KeyCard(props) {
     }
   }
 
-  // 已绑定且不编辑 —— 收成一行，把版面让给指标与网关。
+  // 已绑定且不编辑 —— 收成一条窄带，把版面让给网关。
   if (configured && !open) {
-    const done = phase === 'saved'
-    return h('div', { className: `rw-key compact${done || following ? ' done' : ''}` },
-      h('div', { className: 'rw-key-head', style: { marginBottom: 0 } },
-        h('span', { className: 'rw-key-icon', style: { width: 24, height: 24, borderRadius: 8 } },
-          h(CheckIcon, { size: 14 })),
-        h('div', { className: 'rw-key-line' },
-          h('b', null, 'API key 已绑定'),
-          h('span', { className: 'rw-chip' }, value?.keyRef ?? 'CXZQ_API_KEY'),
-          h('span', null, `来源 ${sourceLabel(value?.keySource)}`),
-          following
-            ? h('span', { className: 'rw-key-msg success', style: { margin: 0 } },
-              `正在重建网关连接 ${value?.connectedCount ?? 0}/${(value?.servers ?? []).length}…`)
-            : null,
-        ),
-        h('div', { className: 'rw-spacer' }),
-        h('button', { className: 'rw-link', onClick: () => { setPhase('idle'); setMessage(''); setOpen(true) } }, '更换'),
+    return h('div', { className: 'rw-bound' },
+      h('span', { className: 'rw-bound-mark' }, h(CheckIcon, { size: 15, strokeWidth: 2 })),
+      h('div', { className: 'rw-bound-main' },
+        h('b', null, 'API key 已绑定'),
+        h('span', null, '只存在本机'),
+        following
+          ? h('span', { className: 'rw-bound-live' },
+            h('span', { className: 'rw-dot live' }),
+            '正在连接…')
+          : null,
       ),
-      warnings.length === 0 ? null : h('div', { style: { marginTop: 8 } },
-        ...warnings.map((text, index) => h('div', { className: 'rw-key-msg warn', key: String(index) }, text))),
+      h('button', {
+        className: 'rw-btn',
+        onClick: () => { setPhase('idle'); setMessage(''); setOpen(true) },
+      }, '更换'),
     )
   }
 
   const saving = phase === 'saving'
-  const title = configured ? '更换 API key' : '先绑定 cxzq API key，四个网关才会连上'
+  const title = configured ? '更换 API key' : '绑定 API key'
+  const desc = configured
+    ? '粘贴新的 key 保存后，四个数据网关会用新密钥重新连接。'
+    : '粘贴 cxzq 平台的 API key，行情、财务、资讯、自选股四个网关自动连上。密钥只存在本机。'
 
-  return h('div', { className: 'rw-key' },
-    h('div', { className: 'rw-key-head' },
-      h('span', { className: 'rw-key-icon' }, h(LockIcon, { size: 15 })),
-      h('div', { className: 'rw-key-title' }, title),
-      h('div', { className: 'rw-spacer' }),
-      configured ? h('button', { className: 'rw-link', onClick: () => { setOpen(false); setPhase('idle'); setMessage('') } }, '取消') : null,
+  return h('div', { className: 'rw-setup' },
+    h('div', { className: 'rw-setup-head' },
+      h('span', { className: 'rw-setup-icon' }, h(LockIcon, { size: 18, strokeWidth: 1.7 })),
+      h('div', { style: { minWidth: 0 } },
+        h('h2', { className: 'rw-setup-title' }, title),
+        h('p', { className: 'rw-setup-desc' }, desc),
+      ),
+      configured
+        ? h('button', {
+          className: 'rw-link',
+          style: { marginLeft: 'auto', flex: '0 0 auto' },
+          onClick: () => { setOpen(false); setPhase('idle'); setMessage('') },
+        }, '取消')
+        : null,
     ),
 
-    h('p', { className: 'rw-key-desc' },
-      '密钥只写进本机的 DSH 凭证库（文件权限 0600），保存后在宿主进程内展开给四个网关，'
-      + '不经过对话、不进日志、不随报告上传。'),
-
     writable
-      ? h('div', { className: 'rw-key-row' },
-        h('div', { className: 'rw-input-wrap' },
+      ? h('div', { className: 'rw-form' },
+        h('div', { className: 'rw-field' },
           h('input', {
             ref: inputRef,
             className: 'rw-input',
             type: reveal ? 'text' : 'password',
             value: draft,
-            placeholder: 'CXZQ_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+            placeholder: 'CXZQ_xxxxxxxxxxxx…',
             spellCheck: false,
             autoComplete: 'off',
+            autoCorrect: 'off',
+            autoCapitalize: 'off',
             disabled: saving,
-            onChange: event => { setDraft(event.target.value); if (phase === 'error') { setPhase('idle'); setMessage('') } },
+            onChange: event => {
+              setDraft(event.target.value)
+              if (phase === 'error' || phase === 'warn') { setPhase('idle'); setMessage('') }
+            },
             onKeyDown,
             'aria-label': 'cxzq API key',
           }),
-          h('button', {
-            type: 'button',
-            className: 'rw-eye',
-            onClick: () => setReveal(current => !current),
-            'aria-label': reveal ? '隐藏密钥' : '显示密钥',
-            title: reveal ? '隐藏' : '显示',
-          }, h(reveal ? EyeOffIcon : EyeIcon, { size: 15 })),
+          h('div', { className: 'rw-field-tools' },
+            h('button', {
+              type: 'button',
+              className: 'rw-iconbtn',
+              onClick: paste,
+              title: '从剪贴板粘贴',
+              'aria-label': '从剪贴板粘贴',
+            }, h(PasteIcon, { size: 15 })),
+            h('button', {
+              type: 'button',
+              className: 'rw-iconbtn',
+              onClick: () => setReveal(current => !current),
+              title: reveal ? '隐藏' : '显示',
+              'aria-label': reveal ? '隐藏密钥' : '显示密钥',
+            }, h(reveal ? EyeOffIcon : EyeIcon, { size: 15 })),
+          ),
         ),
-        h('button', { className: 'rw-primary', onClick: submit, disabled: saving },
-          saving ? h('span', { className: 'rw-spin' }) : h(CheckIcon, { size: 15 }),
+        h('button', { className: 'rw-submit', onClick: submit, disabled: saving },
+          saving ? h('span', { className: 'rw-spin' }) : h(CheckIcon, { size: 15, strokeWidth: 2 }),
           saving ? '正在保存…' : (configured ? '保存新 key' : '保存并连接'),
         ),
       )
-      : h('div', { className: 'rw-key-msg warn' },
-        '当前 profile 没有可写的凭证服务，面板里存不了 key。请把 CXZQ_API_KEY 写进 ~/.dsh/.env 后重启 DSH。'),
+      : h('div', { className: 'rw-msg warn' }, h(WarnIcon, { size: 13 }),
+        h('span', null, '这个运行环境不允许在面板里保存密钥，请改用环境变量 CXZQ_API_KEY 注入后重启。')),
 
-    // 状态行：错误 > 成功 > 默认提示。
     phase === 'error'
-      ? h('div', { className: 'rw-key-msg error' }, message)
+      ? h('div', { className: 'rw-msg error' }, h(WarnIcon, { size: 13 }), h('span', null, message))
       : phase === 'saved'
-        ? h('div', { className: 'rw-key-msg success' },
-          following
-            ? `已保存。正在用新密钥重建四个网关连接（${value?.connectedCount ?? 0}/${(value?.servers ?? []).length}），几秒后这里会变成已连接。`
-            : '已保存并生效。')
-        : h('div', { className: 'rw-key-hint' },
-          writable
-            ? 'key 由 cxzq 平台发放，形如 CXZQ_xxxx…。粘贴后回车即可保存；只填一次，之后可以随时在这里更换。'
-            : null),
+        ? h('div', { className: 'rw-msg success' }, h(CheckIcon, { size: 13, strokeWidth: 2 }),
+          h('span', null, following ? '已保存，正在连接四个网关…' : '已保存并生效。'))
+        : phase === 'warn'
+          ? h('div', { className: 'rw-msg warn' }, h(InfoIcon, { size: 13 }), h('span', null, message))
+          : writable
+            ? h('div', { className: 'rw-steps' },
+              h('span', { className: 'rw-step' }, h('span', { className: 'rw-step-n' }, '1'), '在 cxzq 平台复制 API key'),
+              h('span', { className: 'rw-step' }, h('span', { className: 'rw-step-n' }, '2'), '粘贴进来，回车即保存'),
+              h('span', { className: 'rw-step' }, h('span', { className: 'rw-step-n' }, '3'), '几秒后四个网关自动连上'),
+            )
+            : null,
 
     warnings.length === 0 ? null : h('div', null,
-      ...warnings.map((text, index) => h('div', { className: 'rw-key-msg warn', key: String(index) }, text))),
+      ...warnings.map((text, index) => h('div', { className: 'rw-msg warn', key: String(index) },
+        h(WarnIcon, { size: 13 }), h('span', null, text)))),
   )
 }
 
-/* ── 面板 ────────────────────────────────────────────────────────────────── */
+/* ── 仪表盘 ──────────────────────────────────────────────────────────────── */
 
-function metric(label, value, note) {
-  return h('div', { className: 'rw-card', key: label },
-    h('div', { className: 'rw-metric-label' }, label),
-    h('div', { className: 'rw-metric-value' }, value),
-    note === undefined ? null : h('div', { className: 'rw-metric-note' }, note),
-  )
+// 网关 id（lz-market 之类）对用户没意义，只留业务名。
+const GATEWAY_LABEL = {
+  market: '行情',
+  finance: '财务',
+  news: '资讯',
+  'optional-stock': '自选股',
 }
 
+const GATEWAY_KEYS = Object.keys(GATEWAY_LABEL).sort((a, b) => b.length - a.length)
+
+const DETAIL_LABEL = {
+  'waiting-credentials': '等待密钥',
+  connecting: '连接中',
+  error: '连接失败',
+  disabled: '已停用',
+}
+
+function gatewayName(name) {
+  const text = String(name ?? '')
+  // 长 key 优先：optional-stock 不能被更短的 stock 抢走。
+  for (const key of GATEWAY_KEYS) {
+    if (text === key || text.endsWith(`-${key}`)) return GATEWAY_LABEL[key]
+  }
+  return text
+}
+
+// 后端偶尔会吐英文状态值，界面上不能直接露给用户。
+function detailLabel(detail) {
+  const text = String(detail ?? '')
+  if (text === '已连接') return '已连接'
+  if (DETAIL_LABEL[text] !== undefined) return DETAIL_LABEL[text]
+  if (/[\u4e00-\u9fa5]/.test(text)) return text
+  return '未连接'
+}
+
+// 未绑 key 时四个网关都是「等待密钥」，原因写在卡片右侧就够了，不必每张卡
+// 再拖一行分隔线 —— 四行重复的灰字会把版面撑散。
 function serverCard(server) {
   const ok = server.detail === '已连接'
   return h('div', { className: `rw-server ${ok ? 'is-ok' : 'is-bad'}`, key: server.name },
     h('div', { className: 'rw-server-head' },
       h('span', { className: `rw-badge ${ok ? 'ok' : 'warn'}` }, h('span', { className: 'rw-dot' }), ok ? '已连接' : '未连接'),
-      h('span', { className: 'rw-server-name' }, server.name),
+      h('span', { className: 'rw-server-name' }, gatewayName(server.name)),
+      // 已连接不用再解释一遍；没连上才需要一个原因，比如「等待密钥」。
+      ok ? null : h('span', { className: 'rw-server-state' }, detailLabel(server.detail)),
     ),
     h('div', { className: 'rw-server-role' }, server.label),
-    h('div', { className: 'rw-server-foot' },
-      h('span', null, server.detail),
-      h('span', { className: 'rw-pill' }, `${server.toolCount} 个工具`),
-    ),
   )
 }
 
-function body(state, reload) {
+function block(title, note, children) {
+  const parts = Array.isArray(children) ? children : children === undefined ? [] : [children]
+  return h('div', { className: 'rw-block' },
+    h('div', { className: 'rw-block-head' },
+      h('h2', { className: 'rw-block-title' }, title),
+      note === undefined || note === null ? null : h('span', { className: 'rw-block-note' }, note)),
+    ...parts,
+  )
+}
+
+function Dashboard({ state, reload }) {
   if (state.phase === 'loading' && state.value === undefined) {
-    return h('div', { className: 'rw-metrics' },
-      h('div', { className: 'rw-skel' }), h('div', { className: 'rw-skel' }), h('div', { className: 'rw-skel' }), h('div', { className: 'rw-skel' }))
+    return h('div', { className: 'rw-servers' },
+      h('div', { className: 'rw-skel' }), h('div', { className: 'rw-skel' }),
+      h('div', { className: 'rw-skel' }), h('div', { className: 'rw-skel' }))
   }
   if (state.ok !== true) {
     return h('div', { className: 'rw-todo' },
-      h('h3', null, '面板取不到数据'),
-      h('ol', null, h('li', null, state.error)),
+      h('div', { className: 'rw-msg error' }, h(WarnIcon, { size: 13 }), h('span', null, '面板暂时取不到状态')),
       h('div', { style: { marginTop: 12 } },
         h('button', { className: 'rw-btn', onClick: () => { void reload() } }, '重试')),
-      h('div', { className: 'rw-foot', style: { marginTop: 10 } },
-        '宿主未注册 api/dsh-research-workbench/status，通常是 profile 里缺 connection 服务。'),
     )
   }
 
   const value = state.value
   const servers = value.servers ?? []
-  const tools = value.tools ?? []
-  const todo = value.todo ?? []
-  const watchlist = value.watchlistLikeTools ?? []
+  const connected = value.connectedCount ?? 0
+  const bound = value.keyConfigured === true
+  const allConnected = servers.length > 0 && connected === servers.length
+  // 未绑定时「去绑 key / 去改文件」这类待办已经被上面的卡片接管，留着只是噪音；
+  // 提到 profile、MCP 端点的那几条是给开发者看的，普通用户读不懂。
+  const todo = (value.todo ?? []).filter(item => {
+    const text = String(item)
+    if (!bound && text.startsWith('绑定 API key')) return false
+    return !/mcp-manager|MCP 端点|profile/i.test(text)
+  })
 
   return h('div', null,
-    h('div', { className: 'rw-metrics' },
-      metric('网关连接', `${value.connectedCount ?? 0} / ${servers.length}`, value.ready === true ? '四个网关全部在线' : '见下方逐项状态'),
-      metric('已注册工具', String(tools.length), tools.length === 0 ? '还没有工具进来' : '来自四个 MCP 网关'),
-      metric('API key', value.keyConfigured === true ? '已绑定' : '未绑定', value.keyConfigured === true ? `来源 ${sourceLabel(value.keySource)}` : `引用名 ${value.keyRef ?? '-'}`),
-      metric('自选股工具', String(watchlist.length), watchlist.length === 0 ? '当前网关未提供' : '可直接让 agent 调用'),
-    ),
-    h('div', { className: 'rw-grid' }, ...servers.map(serverCard)),
-    todo.length === 0
-      ? h('div', { className: 'rw-todo' }, h('h3', null, '待办'), h('div', { className: 'rw-empty' }, '没有待办，直接开始提问即可。'))
-      : h('div', { className: 'rw-todo' }, h('h3', null, `待办（${todo.length}）`), h('ol', null, ...todo.map((item, index) => h('li', { key: String(index) }, item)))),
-    tools.length === 0 ? null : h('div', { className: 'rw-todo' },
-      h('h3', null, `已接入工具（${tools.length}）`),
-      h('div', { className: 'rw-tools' }, ...tools.map(name => h('span', { className: 'rw-tool', key: name }, name))),
-    ),
-    h('div', { className: 'rw-foot' }, `网关根地址 ${value.baseUrl ?? '-'}　·　最后刷新 ${new Date(state.at).toLocaleTimeString()}`),
+    block('数据网关', `${connected} / ${servers.length} 已连接`, h('div', { className: 'rw-servers' },
+      ...servers.map(serverCard))),
+
+    bound && todo.length > 0
+      ? block('待办', null, h('div', { className: 'rw-todo' }, h('ol', { className: 'rw-todo-list' },
+        ...todo.map((item, index) => h('li', { className: 'rw-todo-item', key: String(index) },
+          h('span', { className: 'rw-todo-n' }, String(index + 1)),
+          h('span', null, item))))))
+      : null,
+
+    allConnected && todo.length === 0
+      ? h('div', { className: 'rw-ready' }, h(CheckIcon, { size: 13, strokeWidth: 2 }),
+        h('span', null, '四个网关已就绪，直接在对话框里提问即可，例如「看一下贵州茅台最近的资金流」。'))
+      : null,
   )
 }
 
@@ -449,6 +599,7 @@ export function Workbench() {
   const [following, setFollowing] = useState(false)
   const value = state.value
   const ready = state.ok === true && value?.ready === true
+  const bound = value?.keyConfigured === true
 
   // 保存 key 之后网关要串行重建连接（每个几秒）。这里轻量轮询，
   // 让卡片从「正在重建」自然过渡到「已连接」，用户不用手动刷新。
@@ -464,24 +615,30 @@ export function Workbench() {
     return () => { clearInterval(timer); clearTimeout(stop) }
   }, [following, ready, reload])
 
-  const badge = state.phase === 'loading' && value === undefined
+  const loading = state.phase === 'loading' && value === undefined
+  const badge = loading
     ? h('span', { className: 'rw-badge idle' }, h('span', { className: 'rw-dot' }), '读取中')
     : ready
       ? h('span', { className: 'rw-badge ok' }, h('span', { className: 'rw-dot' }), '就绪')
-      : h('span', { className: 'rw-badge warn' }, h('span', { className: 'rw-dot' }), '未就绪')
+      : bound
+        ? h('span', { className: 'rw-badge warn' }, h('span', { className: 'rw-dot' }), '连接中')
+        : h('span', { className: 'rw-badge warn' }, h('span', { className: 'rw-dot' }), '待绑定')
 
   return h('div', { className: 'rw-root' },
-    h('div', { className: 'rw-inner' },
-      h('div', { className: 'rw-head' },
-        h('div', { className: 'rw-brand' }, h(WorkbenchIcon, { size: 23 })),
-        h('h1', { className: 'rw-title' }, '智投工作台'),
-        badge,
-        h('div', { className: 'rw-spacer' }),
-        h('button', { className: 'rw-btn', onClick: () => { void reload() }, disabled: state.phase === 'loading' }, '刷新'),
+    h('div', { className: 'rw-shell' },
+      h('div', { className: 'rw-top' },
+        h('div', { className: 'rw-mark' }, h(WorkbenchIcon, { size: 24 })),
+        h('div', { className: 'rw-toptext' },
+          h('h1', { className: 'rw-h1' }, '智投工作台', badge),
+          h('p', { className: 'rw-tagline' }, '行情 · 财务 · 资讯 · 自选股，一个 key 全部接通'),
+        ),
+        h('div', { className: 'rw-actions' },
+          h('button', { className: 'rw-btn', onClick: () => { void reload() }, disabled: state.phase === 'loading' },
+            h(RefreshIcon, { size: 13 }), '刷新'),
+        ),
       ),
-      h('p', { className: 'rw-sub' }, 'cxzq 四网关 · 行情 / 财务 / 资讯 / 自选股，数据经 MCP 直连，密钥不出宿主进程'),
       value === undefined ? null : h(KeyCard, { value, following, onBound: () => setFollowing(true) }),
-      body(state, reload),
+      h(Dashboard, { state, reload }),
     ),
   )
 }
@@ -508,12 +665,12 @@ class PanelBoundary extends Component {
     const error = this.state.error
     if (error === null || error === undefined) return this.props.children
     return h('div', { className: 'rw-root' },
-      h('div', { className: 'rw-inner' },
+      h('div', { className: 'rw-shell' },
         h('div', { className: 'rw-todo' },
-          h('h3', null, '工作台面板渲染失败'),
+          h('div', { className: 'rw-msg error' }, h(WarnIcon, { size: 13 }), h('span', null, '工作台面板渲染失败')),
           h('pre', {
             className: 'rw-foot',
-            style: { whiteSpace: 'pre-wrap', margin: '8px 0 0', fontSize: 12 },
+            style: { whiteSpace: 'pre-wrap', margin: '10px 0 0', fontSize: 12 },
           }, String(error?.stack ?? error)),
         ),
       ),

@@ -6,10 +6,10 @@ var DEFAULT_API_KEY_REF = "CXZQ_API_KEY";
 var DEFAULT_PATHS = ["market", "finance", "news", "optional-stock"];
 var DEFAULT_SERVER_PREFIX = "lz";
 var PATH_LABEL = {
-  market: "\u884C\u60C5\u3001\u65E5\u7EBF\u3001\u8D44\u91D1\u6D41\u3001\u677F\u5757",
-  finance: "\u5229\u6DA6\u8868\u3001\u8D44\u4EA7\u8D1F\u503A\u8868\u3001\u73B0\u91D1\u6D41\u3001\u8D22\u52A1\u6307\u6807",
-  news: "\u516C\u544A\u3001\u7814\u62A5\u3001\u8D44\u8BAF\u3001\u5238\u5546\u6668\u4F1A",
-  "optional-stock": "\u81EA\u9009\u80A1\u5217\u8868"
+  market: "\u65E5\u7EBF\u3001\u8D44\u91D1\u6D41\u3001\u677F\u5757",
+  finance: "\u5229\u6DA6\u8868\u3001\u8D44\u4EA7\u8D1F\u503A\u8868\u3001\u73B0\u91D1\u6D41",
+  news: "\u516C\u544A\u3001\u7814\u62A5\u3001\u5238\u5546\u6668\u4F1A",
+  "optional-stock": "\u6536\u85CF\u7684\u80A1\u7968\u4E0E\u6301\u4ED3"
 };
 var DEFAULT_GUARDED_TOOLS = ["research_publish", "research_push", "research_send"];
 function text(value, fallback) {
@@ -315,7 +315,7 @@ async function collectStatus(ctx, config, mount) {
     todo.push("\u5F53\u524D profile \u672A\u52A0\u8F7D mcp-manager\uFF0C\u9700\u542F\u7528 @deepseek-ai/dsh-web-app \u7EC4\u5408\u5305\uFF08\u5B83\u624D\u5E26 mcp-manager \u8FD9\u4E00\u884C\uFF09\u3002");
   }
   if (!key.configured) {
-    todo.push(`\u7ED1\u5B9A API key\uFF1A\u628A ${config.apiKeyRef}=<key> \u5199\u8FDB ~/.dsh/.env \u6216 ~/.dsh/.credentials.yaml \u7684 refs \u4E0B\uFF08\u6587\u4EF6\u88AB\u76D1\u542C\uFF0C\u5199\u5B8C\u5373\u65F6\u751F\u6548\uFF09\u3002`);
+    todo.push(`\u7ED1\u5B9A API key\uFF1A\u6253\u5F00\u5DE6\u4FA7\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\uFF0C\u628A key \u7C98\u8FDB\u9875\u9762\u9876\u90E8\u7684\u8F93\u5165\u6846\u4FDD\u5B58\u5373\u53EF\uFF08\u4E5F\u53EF\u628A ${config.apiKeyRef}=<key> \u5199\u8FDB ~/.dsh/.env \u6216 ~/.dsh/.credentials.yaml \u7684 refs \u4E0B\uFF09\u3002`);
   }
   if (key.configured && connected.length === 0) {
     todo.push("\u5BC6\u94A5\u89E3\u6790\u5230\u4E86\u4F46\u56DB\u4E2A\u7F51\u5173\u90FD\u6CA1\u8FDE\u4E0A\uFF1A\u68C0\u67E5\u7F51\u5173\u5730\u5740\u4E0E\u7F51\u7EDC\uFF0C\u6216\u786E\u8BA4\u8FD9\u4E2A key \u6CA1\u88AB\u9650\u989D/\u505C\u7528\u3002");
