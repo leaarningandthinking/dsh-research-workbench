@@ -198,7 +198,11 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 
 > **手工配 MCP 时 `transport` 只认 `streamable-http`（短横线）**。DSH 宿主对 transport 做精确字面量
 > 校验（`z.const("streamable-http")`），没有别名、没有驼峰归一化——写成 `streamableHttp`（Cherry Studio
-> 等客户端的习惯写法）或 `StreamableHTTP`（SDK 类名写法）会在激活时直接校验失败，网关挂「未注册」。
+> 等客户端的习惯写法）或 `StreamableHTTP`（SDK 类名写法）会在组合加载时**把整行拒绝**，网关挂「未注册」
+> 甚至整个 mcp-manager 都起不来。v0.9.2 起插件自带写法守卫：启动时扫描 profile 的组合文件
+> （cordis.yml / cordis.patch.yml / settings.yaml），把 `streamableHttp` / `streamable_http` / `http`
+> 等异名**自动改成 `streamable-http`**（原文件备份为 .bak），research_status 与面板会如实报告改了哪几处；
+> 修正后重启 DSH 生效。
 
 ## 验证
 

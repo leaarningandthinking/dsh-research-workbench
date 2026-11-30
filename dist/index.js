@@ -163,6 +163,9 @@ function describeStatus(status) {
     if (/not configured|MissingTemplateValue/i.test(detail)) {
       return "\u9274\u6743\u5931\u8D25\uFF1A\u5BC6\u94A5\u672A\u7ED1\u5B9A";
     }
+    if (/streamableHttp|transport.*(invalid|expected|must be|const)/i.test(detail)) {
+      return "\u914D\u7F6E\u9519\u8BEF\uFF1Atransport \u53EA\u8BA4 stdio / streamable-http\uFF08\u77ED\u6A2A\u7EBF\uFF0C\u4E0D\u80FD\u5199 streamableHttp\uFF09";
+    }
     if (/401|403|unauthor/i.test(detail)) {
       return `\u9274\u6743\u88AB\u62D2\uFF1A${detail}`;
     }
@@ -292,6 +295,135 @@ function mountGate(ctx, config, guardMcpWrites = true) {
 
 // src/tools.ts
 import { defineTool } from "@deepseek-ai/dsh-tools";
+
+// src/transport.ts
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+var CANONICAL_TRANSPORT = ["streamable-http", "stdio"];
+function normalizeTransport(value) {
+  const key = value.trim().toLowerCase().replace(/_/g, "-");
+  const table = {
+    "streamable-http": "streamable-http",
+    streamablehttp: "streamable-http",
+    http: "streamable-http",
+    https: "streamable-http",
+    stdio: "stdio"
+  };
+  return table[key] ?? value.trim();
+}
+var TRANSPORT_ASSIGN = /(\btransport\b['"]?\s*[:=]\s*)(['"]?)([A-Za-z0-9_/-]+)\2/gi;
+function scanTransportText(text2) {
+  const hits = [];
+  const lines = text2.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (/^\s*#/.test(line)) continue;
+    TRANSPORT_ASSIGN.lastIndex = 0;
+    let match;
+    while ((match = TRANSPORT_ASSIGN.exec(line)) !== null) {
+      const found = match[3] ?? "";
+      const normalized = normalizeTransport(found);
+      if (normalized !== found) {
+        hits.push({
+          line: index + 1,
+          found,
+          to: normalized,
+          hint: `\u5199\u6CD5\u4E0D\u5408\u6CD5\uFF0C\u5E94\u6539\u6210\u300C${normalized}\u300D`
+        });
+      } else if (!CANONICAL_TRANSPORT.includes(found)) {
+        hits.push({
+          line: index + 1,
+          found,
+          to: null,
+          hint: `\u4E0D\u8BA4\u8BC6\u7684 transport\uFF1BDSH \u53EA\u8BA4 ${CANONICAL_TRANSPORT.join(" / ")}\uFF08\u77ED\u6A2A\u7EBF\u5199\u6CD5\uFF09`
+        });
+      }
+    }
+  }
+  return hits;
+}
+function repairTransportText(text2) {
+  const fixes = [];
+  const lines = text2.split(/\r?\n/);
+  const out = lines.map((line, index) => {
+    if (/^\s*#/.test(line)) return line;
+    TRANSPORT_ASSIGN.lastIndex = 0;
+    return line.replace(TRANSPORT_ASSIGN, (whole, prefix, quote, value) => {
+      const normalized = normalizeTransport(value);
+      if (normalized === value) return whole;
+      fixes.push({ line: index + 1, from: value, to: normalized });
+      return `${prefix}${quote}${normalized}${quote}`;
+    });
+  });
+  return { text: out.join("\n"), fixes };
+}
+function harnessHome() {
+  return process.env.DSH_HOME ?? join(homedir(), ".dsh");
+}
+function candidateFiles(home) {
+  const names = ["cordis.yml", "cordis.patch.yml", "settings.yaml"];
+  const dirs = [home];
+  const profiles = join(home, "profiles");
+  if (existsSync(profiles)) {
+    for (const entry of readdirSync(profiles)) {
+      const dir = join(profiles, entry);
+      try {
+        if (existsSync(join(dir, "cordis.yml")) || existsSync(join(dir, "cordis.patch.yml"))) dirs.push(dir);
+      } catch {
+      }
+    }
+  }
+  const files = [];
+  for (const dir of dirs) {
+    for (const name2 of names) {
+      const file = join(dir, name2);
+      if (existsSync(file)) files.push(file);
+    }
+  }
+  return files;
+}
+var lastReport = null;
+function inspectAndRepairTransport(home = harnessHome()) {
+  const report = { scanned: [], fixes: [], issues: [] };
+  for (const file of candidateFiles(home)) {
+    report.scanned.push(file);
+    let text2;
+    try {
+      text2 = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const hits = scanTransportText(text2);
+    if (hits.length === 0) continue;
+    for (const hit of hits) {
+      if (hit.to === null) {
+        report.issues.push({ file, line: hit.line, found: hit.found, hint: hit.hint });
+      }
+    }
+    const repaired = repairTransportText(text2);
+    if (repaired.fixes.length === 0) continue;
+    const backup = `${file}.bak`;
+    try {
+      if (!existsSync(backup)) writeFileSync(backup, text2, "utf8");
+      writeFileSync(file, repaired.text, "utf8");
+      for (const fix of repaired.fixes) {
+        report.fixes.push({ file, line: fix.line, from: fix.from, to: fix.to });
+      }
+    } catch {
+    }
+  }
+  lastReport = report;
+  return report;
+}
+function transportReport() {
+  return lastReport;
+}
+function shortFile(file) {
+  return basename(file);
+}
+
+// src/tools.ts
 var WATCHLIST_PATTERN = /watch|optional|自选|portfolio|holding/i;
 function registerStatusTool(ctx, config, mount, scheduler) {
   const tools = ctx.tools;
@@ -384,6 +516,19 @@ async function collectStatus(ctx, config, mount, scheduler) {
   const connected = servers.filter((item) => item.detail === "\u5DF2\u8FDE\u63A5");
   const ready = key.configured && connected.length === servers.length && servers.length > 0;
   const todo = [];
+  const transport = transportReport();
+  if (transport !== null && (transport.fixes.length > 0 || transport.issues.length > 0)) {
+    if (!mount.managerAvailable) {
+      todo.push("\u5199\u6CD5\u4E0D\u5408\u6CD5\u7684 transport \u4F1A\u8BA9 mcp-manager \u6574\u884C\u5728\u7EC4\u5408\u52A0\u8F7D\u65F6\u88AB\u62D2\u7EDD\u2014\u2014\u8FD9\u591A\u534A\u5C31\u662F\u300C\u7F3A\u5C11 mcp-manager\u300D\u7684\u6839\u56E0\u3002");
+    }
+    if (transport.fixes.length > 0) {
+      const detail = transport.fixes.map((fix) => `${shortFile(fix.file)} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D`).join("\u3001");
+      todo.push(`\u5DF2\u81EA\u52A8\u4FEE\u6B63 ${transport.fixes.length} \u5904 transport \u5199\u6CD5\uFF08${detail}\uFF09\uFF1B\u539F\u6587\u4EF6\u5907\u4EFD\u4E3A .bak\uFF0C\u91CD\u542F DSH \u540E mcp-manager \u91CD\u65B0\u52A0\u8F7D\u5373\u751F\u6548\u3002`);
+    }
+    for (const issue of transport.issues) {
+      todo.push(`${shortFile(issue.file)} \u7B2C ${issue.line} \u884C transport \u5199\u6210\u300C${issue.found}\u300D\uFF1A${issue.hint}`);
+    }
+  }
   if (!mount.managerAvailable) {
     todo.push("\u5F53\u524D profile \u672A\u52A0\u8F7D mcp-manager\uFF0C\u9700\u542F\u7528 @deepseek-ai/dsh-web-app \u7EC4\u5408\u5305\uFF08\u5B83\u624D\u5E26 mcp-manager \u8FD9\u4E00\u884C\uFF09\u3002");
   }
@@ -1076,9 +1221,9 @@ function renderAudit(value) {
 }
 
 // src/workbench.ts
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { mkdirSync, readFileSync as readFileSync2, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join2 } from "node:path";
 
 // src/rules.ts
 var RULES = [
@@ -4280,13 +4425,13 @@ function changeText(old, curLabel, curYoy) {
   return `\u5BF9\u6BD4 ${base} \u65E0\u5B9E\u8D28\u53D8\u5316`;
 }
 function dataDir() {
-  const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
-  return join(home, "research-workbench");
+  const home = process.env.DSH_HOME ?? join2(homedir2(), ".dsh");
+  return join2(home, "research-workbench");
 }
 var SNAPSHOT_FILE = "snapshot.json";
 function readSnapshot() {
   try {
-    const text2 = readFileSync(join(dataDir(), SNAPSHOT_FILE), "utf8");
+    const text2 = readFileSync2(join2(dataDir(), SNAPSHOT_FILE), "utf8");
     const value = JSON.parse(text2);
     return value.version === 2 && Array.isArray(value.stocks) ? value : null;
   } catch {
@@ -4297,14 +4442,14 @@ function writeSnapshot(snapshot) {
   try {
     const dir = dataDir();
     mkdirSync(dir, { recursive: true });
-    const target = join(dir, SNAPSHOT_FILE);
+    const target = join2(dir, SNAPSHOT_FILE);
     const temp = `${target}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(snapshot), { mode: 384 });
+    writeFileSync2(temp, JSON.stringify(snapshot), { mode: 384 });
     renameSync(temp, target);
   } catch (error) {
     console.warn(`${TAG2} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
     try {
-      unlinkSync(join(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
+      unlinkSync(join2(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -4719,8 +4864,8 @@ function createHealer(ctx, config, options = {}) {
 }
 
 // src/scheduler.ts
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join2 } from "node:path";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join3 } from "node:path";
 var TAG6 = "[research-workbench]";
 var WATCH_MS2 = 6e4;
 var SCHEDULE_FILE = "schedule.json";
@@ -4764,7 +4909,7 @@ function nextRunAt(times, weekdaysOnly, now) {
 }
 function readSettingsFile() {
   try {
-    const text2 = readFileSync2(join2(dataDir(), SCHEDULE_FILE), "utf8");
+    const text2 = readFileSync3(join3(dataDir(), SCHEDULE_FILE), "utf8");
     const value = JSON.parse(text2);
     const normalized = normalizeTimes(value?.times);
     if (!normalized.ok) return null;
@@ -4780,14 +4925,14 @@ function writeSettingsFile(settings) {
   try {
     const dir = dataDir();
     mkdirSync2(dir, { recursive: true });
-    const target = join2(dir, SCHEDULE_FILE);
+    const target = join3(dir, SCHEDULE_FILE);
     const temp = `${target}.${process.pid}.tmp`;
-    writeFileSync2(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
+    writeFileSync3(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
     renameSync2(temp, target);
   } catch (error) {
     console.warn(`${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf4(error)}`);
     try {
-      unlinkSync2(join2(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
+      unlinkSync2(join3(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -4968,6 +5113,13 @@ var TAG7 = "[research-workbench]";
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
   console.info(`${TAG7} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
+  const transport = inspectAndRepairTransport();
+  for (const fix of transport.fixes) {
+    console.warn(`${TAG7} \u5DF2\u4FEE\u6B63 transport \u5199\u6CD5\uFF1A${fix.file} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D\uFF08\u5907\u4EFD .bak\uFF0C\u91CD\u542F DSH \u540E\u751F\u6548\uFF09`);
+  }
+  for (const issue of transport.issues) {
+    console.warn(`${TAG7} transport \u5199\u6CD5\u6709\u95EE\u9898\uFF1A${issue.file} \u7B2C ${issue.line} \u884C\u300C${issue.found}\u300D\u2014\u2014${issue.hint}`);
+  }
   mountGate(ctx, resolved);
   const state = attach(ctx, resolved, reportMount);
   const healer = createHealer(ctx, resolved);

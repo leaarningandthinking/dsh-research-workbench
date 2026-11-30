@@ -10,6 +10,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.ts'
 import { describeStatus, readStatus, type MountResult } from './mcp.ts'
 import type { Scheduler, SchedulerState } from './scheduler.ts'
+import { shortFile, transportReport } from './transport.ts'
 
 export interface ServerStatus {
   name: string
@@ -166,6 +167,21 @@ export async function collectStatus(
   const ready = key.configured && connected.length === servers.length && servers.length > 0
 
   const todo: string[] = []
+  // transport 写法守卫的报告（apply 启动时扫描/修正过）：写法不合法会让
+  // mcp-manager 整行在组合加载时被拒，是「缺少 mcp-manager」最常见的根因。
+  const transport = transportReport()
+  if (transport !== null && (transport.fixes.length > 0 || transport.issues.length > 0)) {
+    if (!mount.managerAvailable) {
+      todo.push('写法不合法的 transport 会让 mcp-manager 整行在组合加载时被拒绝——这多半就是「缺少 mcp-manager」的根因。')
+    }
+    if (transport.fixes.length > 0) {
+      const detail = transport.fixes.map(fix => `${shortFile(fix.file)} 第 ${fix.line} 行「${fix.from}」→「${fix.to}」`).join('、')
+      todo.push(`已自动修正 ${transport.fixes.length} 处 transport 写法（${detail}）；原文件备份为 .bak，重启 DSH 后 mcp-manager 重新加载即生效。`)
+    }
+    for (const issue of transport.issues) {
+      todo.push(`${shortFile(issue.file)} 第 ${issue.line} 行 transport 写成「${issue.found}」：${issue.hint}`)
+    }
+  }
   if (!mount.managerAvailable) {
     todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
   }

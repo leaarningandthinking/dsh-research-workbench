@@ -23,6 +23,7 @@ import { mountPanel } from './panel.ts'
 import { mountKeyRoute } from './settings.ts'
 import { createHealer } from './heal.ts'
 import { createScheduler, mountScheduleRoute } from './scheduler.ts'
+import { inspectAndRepairTransport } from './transport.ts'
 
 export const name = 'research-workbench'
 
@@ -44,6 +45,17 @@ export function apply(ctx: Context, config: Config = {}): void {
   const resolved = resolveConfig(config)
 
   console.info(`${TAG} 已加载；网关根地址 ${resolved.baseUrl}`)
+
+  // transport 写法守卫：配置里写成 streamableHttp 等驼峰/异名时，DSH 的
+  // mcp-manager 会在组合加载时把整行拒绝（表现为「缺少 mcp-manager」）。
+  // 启动时扫一遍组合文件，能修的直接改成 streamable-http（备份 .bak）。
+  const transport = inspectAndRepairTransport()
+  for (const fix of transport.fixes) {
+    console.warn(`${TAG} 已修正 transport 写法：${fix.file} 第 ${fix.line} 行「${fix.from}」→「${fix.to}」（备份 .bak，重启 DSH 后生效）`)
+  }
+  for (const issue of transport.issues) {
+    console.warn(`${TAG} transport 写法有问题：${issue.file} 第 ${issue.line} 行「${issue.found}」——${issue.hint}`)
+  }
 
   mountGate(ctx, resolved)
   const state = attach(ctx, resolved, reportMount)

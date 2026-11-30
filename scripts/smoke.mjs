@@ -7,7 +7,13 @@
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { apply } from '../dist/index.js'
+
+// 快照与 transport 写法守卫都以 DSH_HOME 为根；冒烟必须隔离到临时目录，
+// 既保证 todo 断言确定，也绝不扫描/改动真实 profile 的组合文件。
+process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-smoke-'))
 
 const fixture = code => JSON.parse(fs.readFileSync(new URL(`../test/fixtures/${code}.json`, import.meta.url), 'utf8'))
 const SIGNAL = new AbortController().signal

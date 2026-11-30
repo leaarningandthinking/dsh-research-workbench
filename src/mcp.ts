@@ -197,6 +197,9 @@ export function describeStatus(status: McpStatus | undefined): string {
     if (/not configured|MissingTemplateValue/i.test(detail)) {
       return '鉴权失败：密钥未绑定'
     }
+    if (/streamableHttp|transport.*(invalid|expected|must be|const)/i.test(detail)) {
+      return '配置错误：transport 只认 stdio / streamable-http（短横线，不能写 streamableHttp）'
+    }
     if (/401|403|unauthor/i.test(detail)) {
       return `鉴权被拒：${detail}`
     }
