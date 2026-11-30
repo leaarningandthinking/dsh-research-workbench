@@ -629,6 +629,27 @@ function useWorkbench() {
     }
   }, [load])
 
+  // 「连上会自动开始」的兑现：从「等网关连上」翻成全部就绪，且从没生成过、
+  // 也没有失败残留时，自动跑一轮。只在该过渡触发一次；失败不自动重试（交给用户）。
+  const wasWaiting = useRef(false)
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (waiting) {
+      wasWaiting.current = true
+      return
+    }
+    if (!wasWaiting.current || autoStarted.current) return
+    wasWaiting.current = false
+    const readyNow = status !== null && status.keyConfigured === true
+      && (status.connectedCount ?? 0) >= (status.servers?.length ?? 0)
+      && (status.servers?.length ?? 0) > 0
+    const fresh = snapshot === null && build?.state !== 'running' && build?.state !== 'error'
+    if (readyNow && fresh) {
+      autoStarted.current = true
+      void start()
+    }
+  }, [waiting, status, snapshot, build, start])
+
   return { status, snapshot, build, error, loading, reconnecting, reload: load, start, reconnect }
 }
 
@@ -638,6 +659,7 @@ function BindCard({ value, onDone }) {
   const [draft, setDraft] = useState('')
   const [phase, setPhase] = useState('idle')
   const [message, setMessage] = useState('')
+  const [warnings, setWarnings] = useState([])
   const input = useRef(null)
 
   const submit = async () => {
@@ -650,6 +672,7 @@ function BindCard({ value, onDone }) {
     }
     setPhase('saving')
     setMessage('')
+    setWarnings([])
     try {
       const response = await fetch(KEY_URL, {
         method: 'POST',
@@ -659,8 +682,15 @@ function BindCard({ value, onDone }) {
       const body = await response.json()
       if (body.ok !== true) throw new Error(body.error ?? '保存失败')
       setDraft('')
+      // 按后端如实汇报，别把「排上了重连」说成「正在重连」——
+      // 旧版这里写死「四个网关正在用新密钥重连」，实际可能根本没排上（unavailable）。
+      const result = body.value ?? {}
+      const warns = Array.isArray(result.warnings) ? result.warnings : []
       setPhase('saved')
-      setMessage('已保存。四个网关正在用新密钥重连，几秒后这里会自动刷新。')
+      setMessage(result.restart === 'unavailable'
+        ? '已保存。但当前客户端无法自动重连（没有 MCP 管理器）：请完全退出并重启 DSH，重启后网关会用新密钥建连。'
+        : '已保存。四个网关正在用新密钥重连，几秒后这里会自动刷新。')
+      setWarnings(warns)
       if (onDone) onDone()
     } catch (failure) {
       setPhase('error')
@@ -713,6 +743,9 @@ function BindCard({ value, onDone }) {
     ),
     phase === 'error' ? h('div', { className: 'rw-msg err' }, h(WarnIcon, { size: 13 }), h('span', null, message)) : null,
     phase === 'saved' ? h('div', { className: 'rw-msg ok' }, h(CheckIcon, { size: 13, strokeWidth: 2 }), h('span', null, message)) : null,
+    phase === 'saved' && warnings.length > 0
+      ? h('div', { className: 'rw-msg warn' }, h(WarnIcon, { size: 13 }), h('span', null, warnings.join(' ')))
+      : null,
     value?.keyWritable === false
       ? h('div', { className: 'rw-msg warn' }, h(WarnIcon, { size: 13 }),
         h('span', null, '当前 profile 没有可写的凭证服务，这里存不了 key。请把 CXZQ_API_KEY 写进 ~/.dsh/.env 后重启 DSH。'))
@@ -858,7 +891,7 @@ function GuideCard({ pool, running, ready, reconnecting, onStart, onReconnect, e
           ' 或稍等，连上会自动开始')
         : h('span', { className: 'rw-guide-hint' }, `${estimate} · 生成后可随时点右上角刷新`),
     ),
-    error ? h('div', { className: 'rw-err' }, h(WarnIcon, { size: 13 }), h('span', null, error)) : null,
+    error ? h('div', { className: 'rw-err' }, h(WarnIcon, { size: 13 }), h('span', null, `上次生成失败：${error}`)) : null,
   )
 }
 
@@ -2017,6 +2050,12 @@ function Workbench() {
                 h('span', { className: 'rw-mut' }, server.label),
                 h('span', { className: 'rw-mut', style: { marginLeft: 'auto', fontSize: 11.5 } }, `${server.toolCount} 个工具`),
               )),
+              ...norm(status?.todo).map((item, i) => h('div', {
+                key: `todo-${i}`,
+                style: { display: 'flex', gap: 6, fontSize: 12, lineHeight: 1.6, color: 'var(--rw-warn)' },
+              },
+                h(WarnIcon, { size: 12, style: { flexShrink: 0, marginTop: 3 } }),
+                h('span', null, item))),
             ),
           ),
         )

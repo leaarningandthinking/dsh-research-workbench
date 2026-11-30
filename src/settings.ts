@@ -17,7 +17,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
-import type { McpManagerLike } from './mcp.ts'
+import { type McpManagerLike, registeredNames, reconnectServer } from './mcp.ts'
 
 /** 与 client 侧 `api/dsh-research-workbench/key`（相对路径）对应。 */
 export const KEY_PATH = '/api/dsh-research-workbench/key'
@@ -183,15 +183,18 @@ async function clearKey(ctx: Context, config: ResolvedConfig, credentials: Crede
  */
 function scheduleRestart(ctx: Context, config: ResolvedConfig, warnings: string[]): string {
   const manager = ctx.get('mcpManager') as ManagerWithRestart | undefined
-  if (!manager || typeof manager.restart !== 'function') {
+  if (!manager || (typeof manager.restart !== 'function' && typeof manager.register !== 'function')) {
     warnings.push('当前没有 mcp-manager，无法自动重连；重启 DSH 后生效。')
     return 'unavailable'
   }
 
   void (async () => {
+    // 与自愈同一套语义：已注册走 restart，未注册走 register——
+    // 新电脑上从未注册成功的网关，restart 必抛 unknown server，必须重挂载。
+    const known = registeredNames(manager)
     for (const server of config.servers) {
       try {
-        await manager.restart?.(server.name)
+        await reconnectServer(manager, config, server.name, known)
       } catch (error) {
         console.warn(`${TAG} 重连 ${server.name} 失败：${messageOf(error)}`)
       }

@@ -649,12 +649,29 @@ function useWorkbench() {
       setError(failure instanceof Error ? failure.message : String(failure));
     }
   }, [load]);
+  const wasWaiting = (0, import_react.useRef)(false);
+  const autoStarted = (0, import_react.useRef)(false);
+  (0, import_react.useEffect)(() => {
+    if (waiting) {
+      wasWaiting.current = true;
+      return;
+    }
+    if (!wasWaiting.current || autoStarted.current) return;
+    wasWaiting.current = false;
+    const readyNow = status !== null && status.keyConfigured === true && (status.connectedCount ?? 0) >= (status.servers?.length ?? 0) && (status.servers?.length ?? 0) > 0;
+    const fresh = snapshot === null && build?.state !== "running" && build?.state !== "error";
+    if (readyNow && fresh) {
+      autoStarted.current = true;
+      void start();
+    }
+  }, [waiting, status, snapshot, build, start]);
   return { status, snapshot, build, error, loading, reconnecting, reload: load, start, reconnect };
 }
 function BindCard({ value, onDone }) {
   const [draft, setDraft] = (0, import_react.useState)("");
   const [phase, setPhase] = (0, import_react.useState)("idle");
   const [message, setMessage] = (0, import_react.useState)("");
+  const [warnings, setWarnings] = (0, import_react.useState)([]);
   const input = (0, import_react.useRef)(null);
   const submit = async () => {
     const key = draft.trim();
@@ -666,6 +683,7 @@ function BindCard({ value, onDone }) {
     }
     setPhase("saving");
     setMessage("");
+    setWarnings([]);
     try {
       const response = await fetch(KEY_URL, {
         method: "POST",
@@ -675,8 +693,11 @@ function BindCard({ value, onDone }) {
       const body = await response.json();
       if (body.ok !== true) throw new Error(body.error ?? "\u4FDD\u5B58\u5931\u8D25");
       setDraft("");
+      const result = body.value ?? {};
+      const warns = Array.isArray(result.warnings) ? result.warnings : [];
       setPhase("saved");
-      setMessage("\u5DF2\u4FDD\u5B58\u3002\u56DB\u4E2A\u7F51\u5173\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u8FDE\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u81EA\u52A8\u5237\u65B0\u3002");
+      setMessage(result.restart === "unavailable" ? "\u5DF2\u4FDD\u5B58\u3002\u4F46\u5F53\u524D\u5BA2\u6237\u7AEF\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF08\u6CA1\u6709 MCP \u7BA1\u7406\u5668\uFF09\uFF1A\u8BF7\u5B8C\u5168\u9000\u51FA\u5E76\u91CD\u542F DSH\uFF0C\u91CD\u542F\u540E\u7F51\u5173\u4F1A\u7528\u65B0\u5BC6\u94A5\u5EFA\u8FDE\u3002" : "\u5DF2\u4FDD\u5B58\u3002\u56DB\u4E2A\u7F51\u5173\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u8FDE\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u81EA\u52A8\u5237\u65B0\u3002");
+      setWarnings(warns);
       if (onDone) onDone();
     } catch (failure) {
       setPhase("error");
@@ -753,6 +774,7 @@ function BindCard({ value, onDone }) {
     ),
     phase === "error" ? (0, import_react.createElement)("div", { className: "rw-msg err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : null,
     phase === "saved" ? (0, import_react.createElement)("div", { className: "rw-msg ok" }, (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }), (0, import_react.createElement)("span", null, message)) : null,
+    phase === "saved" && warnings.length > 0 ? (0, import_react.createElement)("div", { className: "rw-msg warn" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, warnings.join(" "))) : null,
     value?.keyWritable === false ? (0, import_react.createElement)(
       "div",
       { className: "rw-msg warn" },
@@ -915,7 +937,7 @@ function GuideCard({ pool, running, ready, reconnecting, onStart, onReconnect, e
         " \u6216\u7A0D\u7B49\uFF0C\u8FDE\u4E0A\u4F1A\u81EA\u52A8\u5F00\u59CB"
       ) : (0, import_react.createElement)("span", { className: "rw-guide-hint" }, `${estimate} \xB7 \u751F\u6210\u540E\u53EF\u968F\u65F6\u70B9\u53F3\u4E0A\u89D2\u5237\u65B0`)
     ),
-    error ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null
+    error ? (0, import_react.createElement)("div", { className: "rw-err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, `\u4E0A\u6B21\u751F\u6210\u5931\u8D25\uFF1A${error}`)) : null
   );
 }
 function ProgressBar({ build }) {
@@ -2537,6 +2559,15 @@ function Workbench() {
               (0, import_react.createElement)("span", { style: { fontWeight: 500 } }, gatewayName(server.name)),
               (0, import_react.createElement)("span", { className: "rw-mut" }, server.label),
               (0, import_react.createElement)("span", { className: "rw-mut", style: { marginLeft: "auto", fontSize: 11.5 } }, `${server.toolCount} \u4E2A\u5DE5\u5177`)
+            )),
+            ...norm(status?.todo).map((item, i) => (0, import_react.createElement)(
+              "div",
+              {
+                key: `todo-${i}`,
+                style: { display: "flex", gap: 6, fontSize: 12, lineHeight: 1.6, color: "var(--rw-warn)" }
+              },
+              (0, import_react.createElement)(WarnIcon, { size: 12, style: { flexShrink: 0, marginTop: 3 } }),
+              (0, import_react.createElement)("span", null, item)
             ))
           )
         )

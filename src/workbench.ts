@@ -572,6 +572,19 @@ function serverOf(config: ResolvedConfig, tail: string): { name: string } | unde
   return config.servers.find(server => server.url.replace(/\/+$/, '').endsWith(`/${tail}`))
 }
 
+/**
+ * 防御解包批次首个结果。
+ *
+ * 网关未注册 / 未连接时宿主的 tools.execute 会返回没有 results 的对象，
+ * 直接 `batch.results[0]` 会炸「Cannot read properties of undefined (reading '0')」——
+ * 这正是换新电脑后第一轮生成报的错。这里把三种空态（无 batch / 无 results / 空数组）
+ * 归一成 undefined，由调用方给一句人话原因。
+ */
+function firstResult(batch: BatchResultLike | undefined | null): BatchResultLike['results'][number] | undefined {
+  if (!batch || !Array.isArray(batch.results)) return undefined
+  return batch.results[0]
+}
+
 /** 一次工具调用；失败返回人话原因，不抛错——单只股票失败不该拖垮整轮生成。 */
 async function callOne(
   ctx: Context,
@@ -596,8 +609,10 @@ async function callOne(
       }],
       signal,
     })
-    const first = batch.results[0]
-    if (!first) return { ok: false, reason: '调用没有返回结果' }
+    const first = firstResult(batch)
+    if (!first) {
+      return { ok: false, reason: `${server.name} 网关没有返回结果（多半是网关未注册或没连上，看面板「数据网关」一栏）` }
+    }
     if (first.result.isError) {
       // 错误正文可能在 value 里，也可能只在 content[] 里；都认不出来时把原始载荷
       // 打到控制台，别让「网关返回错误」这种没信息量的字眼挡住排障。

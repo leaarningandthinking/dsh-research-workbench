@@ -129,6 +129,24 @@ function readStatus(ctx, serverName) {
     return void 0;
   }
 }
+function registeredNames(manager) {
+  if (!manager) return /* @__PURE__ */ new Set();
+  try {
+    return new Set(manager.list().map((view) => view.name));
+  } catch {
+    return /* @__PURE__ */ new Set();
+  }
+}
+async function reconnectServer(manager, config, name2, known) {
+  if (known.has(name2)) {
+    if (typeof manager.restart !== "function") throw new Error("mcp-manager \u4E0D\u652F\u6301 restart");
+    await manager.restart(name2);
+    return;
+  }
+  const server = config.servers.find((item) => item.name === name2);
+  if (!server) throw new Error(`\u914D\u7F6E\u91CC\u6CA1\u6709 ${name2} \u7F51\u5173`);
+  manager.register(name2, buildEntry(config, server));
+}
 function describeStatus(status) {
   if (!status) return "\u672A\u6CE8\u518C";
   if (status.state === "ready" || status.state === "connected") return "\u5DF2\u8FDE\u63A5";
@@ -348,14 +366,18 @@ async function collectStatus(ctx, config, mount, scheduler) {
   const key = await probeKey(ctx, config.apiKeyRef);
   const servers = config.servers.map((spec) => {
     const status = readStatus(ctx, spec.name);
+    const outcome = mount.outcomes.find((item) => item.server.name === spec.name);
+    const regFailed = outcome !== void 0 && !outcome.registered;
     const prefix = `mcp__${spec.name}__`;
     const own = mcpTools.filter((name2) => name2.startsWith(prefix));
     return {
       name: spec.name,
       label: spec.label,
       url: spec.url,
-      state: status?.state ?? (mount.managerAvailable ? "unregistered" : "no-manager"),
-      detail: describeStatus(status),
+      state: status?.state ?? (regFailed ? "register-failed" : mount.managerAvailable ? "unregistered" : "no-manager"),
+      // 未注册时别说一句没信息量的「未注册」：注册失败的把原因带上，
+      // 缺管理器的直接点名，用户才知道下一步改什么。
+      detail: status ? describeStatus(status) : regFailed && outcome ? outcome.message : mount.managerAvailable ? "\u672A\u6CE8\u518C" : "\u7F3A\u5C11 mcp-manager",
       toolCount: own.length
     };
   });
@@ -364,6 +386,11 @@ async function collectStatus(ctx, config, mount, scheduler) {
   const todo = [];
   if (!mount.managerAvailable) {
     todo.push("\u5F53\u524D profile \u672A\u52A0\u8F7D mcp-manager\uFF0C\u9700\u542F\u7528 @deepseek-ai/dsh-web-app \u7EC4\u5408\u5305\uFF08\u5B83\u624D\u5E26 mcp-manager \u8FD9\u4E00\u884C\uFF09\u3002");
+  }
+  for (const outcome of mount.outcomes) {
+    if (!outcome.registered) {
+      todo.push(`${outcome.message}\u3002\u53EF\u70B9\u9762\u677F\u300C\u7ACB\u5373\u91CD\u8FDE\u300D\u91CD\u65B0\u6CE8\u518C\uFF0C\u6216\u91CD\u542F DSH\u3002`);
+    }
   }
   if (!key.configured) {
     todo.push(`\u7ED1\u5B9A API key\uFF1A\u6253\u5F00\u5DE6\u4FA7\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\uFF0C\u628A key \u7C98\u8FDB\u9875\u9762\u9876\u90E8\u7684\u8F93\u5165\u6846\u4FDD\u5B58\u5373\u53EF\uFF08\u4E5F\u53EF\u628A ${config.apiKeyRef}=<key> \u5199\u8FDB ~/.dsh/.env \u6216 ~/.dsh/.credentials.yaml \u7684 refs \u4E0B\uFF09\u3002`);
@@ -3800,6 +3827,10 @@ function metricsOf(input) {
 function serverOf(config, tail) {
   return config.servers.find((server) => server.url.replace(/\/+$/, "").endsWith(`/${tail}`));
 }
+function firstResult(batch) {
+  if (!batch || !Array.isArray(batch.results)) return void 0;
+  return batch.results[0];
+}
 async function callOne(ctx, config, tail, tool, args, signal) {
   const tools = ctx.tools;
   if (typeof tools.execute !== "function") return { ok: false, reason: "\u5BBF\u4E3B\u6CA1\u6709 tools.execute \u5165\u53E3" };
@@ -3815,8 +3846,10 @@ async function callOne(ctx, config, tail, tool, args, signal) {
       }],
       signal
     });
-    const first = batch.results[0];
-    if (!first) return { ok: false, reason: "\u8C03\u7528\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C" };
+    const first = firstResult(batch);
+    if (!first) {
+      return { ok: false, reason: `${server.name} \u7F51\u5173\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C\uFF08\u591A\u534A\u662F\u7F51\u5173\u672A\u6CE8\u518C\u6216\u6CA1\u8FDE\u4E0A\uFF0C\u770B\u9762\u677F\u300C\u6570\u636E\u7F51\u5173\u300D\u4E00\u680F\uFF09` };
+    }
     if (first.result.isError) {
       const detail = brief(first.result.value) ?? brief(first.result.content);
       console.warn(`${TAG2} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
@@ -4525,14 +4558,15 @@ async function clearKey(ctx, config, credentials) {
 }
 function scheduleRestart(ctx, config, warnings) {
   const manager = ctx.get("mcpManager");
-  if (!manager || typeof manager.restart !== "function") {
+  if (!manager || typeof manager.restart !== "function" && typeof manager.register !== "function") {
     warnings.push("\u5F53\u524D\u6CA1\u6709 mcp-manager\uFF0C\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF1B\u91CD\u542F DSH \u540E\u751F\u6548\u3002");
     return "unavailable";
   }
   void (async () => {
+    const known = registeredNames(manager);
     for (const server of config.servers) {
       try {
-        await manager.restart?.(server.name);
+        await reconnectServer(manager, config, server.name, known);
       } catch (error) {
         console.warn(`${TAG4} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
       }
@@ -4580,14 +4614,18 @@ function createHealer(ctx, config, options = {}) {
   const statusOf = (name2) => readStatus(ctx, name2);
   async function restartNames(names) {
     const target = manager();
-    if (!target || typeof target.restart !== "function") {
+    if (!target) {
       return { restarted: [], skipped: [], unavailable: true };
     }
+    if (typeof target.restart !== "function" && typeof target.register !== "function") {
+      return { restarted: [], skipped: [], unavailable: true };
+    }
+    const known = registeredNames(target);
     const restarted = [];
     const skipped = [];
     for (const name2 of names) {
       try {
-        await target.restart(name2);
+        await reconnectServer(target, config, name2, known);
         restarted.push(name2);
         since.set(name2, Date.now());
       } catch (error) {
@@ -4754,6 +4792,12 @@ function writeSettingsFile(settings) {
     }
   }
 }
+function gatewaysReady(ctx, config) {
+  return config.servers.every((server) => {
+    const status = readStatus(ctx, server.name);
+    return status?.state === "ready" || status?.state === "connected";
+  });
+}
 function createScheduler(ctx, config, options = {}) {
   const watchMs = options.watchMs ?? WATCH_MS2;
   const persisted = readSettingsFile();
@@ -4807,6 +4851,13 @@ function createScheduler(ctx, config, options = {}) {
       lastRunSlot = slot;
       lastRunResult = "\u8DF3\u8FC7\uFF1A\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D";
       console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
+      return;
+    }
+    if (!gatewaysReady(ctx, config)) {
+      lastRunAt = now.toISOString();
+      lastRunSlot = slot;
+      lastRunResult = "\u8DF3\u8FC7\uFF1A\u7F51\u5173\u672A\u5C31\u7EEA";
+      console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u7F51\u5173\u672A\u5C31\u7EEA\uFF0C\u672C\u8F6E\u8DF3\u8FC7\uFF08\u8FDE\u4E0A\u540E\u53EF\u624B\u52A8\u751F\u6210\uFF0C\u6216\u7B49\u4E0B\u4E00\u65F6\u6BB5\uFF09`);
       return;
     }
     lastRunAt = now.toISOString();

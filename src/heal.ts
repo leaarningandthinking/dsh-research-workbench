@@ -27,7 +27,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
-import { type McpStatus, type McpManagerLike, readStatus } from './mcp.ts'
+import { type McpStatus, type McpManagerLike, readStatus, registeredNames, reconnectServer } from './mcp.ts'
 
 /** 单台网关停在非连接态多久算卡住。 */
 const STUCK_MS = 20_000
@@ -59,7 +59,7 @@ function isHopeless(status: McpStatus | undefined): boolean {
 }
 
 export interface HealOutcome {
-  /** 已排上重启的网关。 */
+  /** 已排上重启（已注册）或重注册（未注册）的网关。 */
   restarted: string[]
   /** 有意跳过的网关（已连接 / 没密钥 / 已禁用）。 */
   skipped: string[]
@@ -116,14 +116,19 @@ export function createHealer(ctx: Context, config: ResolvedConfig, options: Heal
 
   async function restartNames(names: string[]): Promise<HealOutcome> {
     const target = manager()
-    if (!target || typeof target.restart !== 'function') {
+    if (!target) {
       return { restarted: [], skipped: [], unavailable: true }
     }
+    if (typeof target.restart !== 'function' && typeof target.register !== 'function') {
+      return { restarted: [], skipped: [], unavailable: true }
+    }
+    // 名单查一次：未注册的网关 restart 必抛 unknown server，走 register 重挂载。
+    const known = registeredNames(target)
     const restarted: string[] = []
     const skipped: string[] = []
     for (const name of names) {
       try {
-        await target.restart(name)
+        await reconnectServer(target, config, name, known)
         restarted.push(name)
         since.set(name, Date.now())
       } catch (error) {

@@ -142,6 +142,40 @@ export function readStatus(ctx: Context, serverName: string): McpStatus | undefi
   }
 }
 
+/** mcp-manager 上已注册的网关名集合；查不到管理器或 list() 抛错时为空集。 */
+export function registeredNames(manager: McpManagerLike | undefined): Set<string> {
+  if (!manager) return new Set()
+  try {
+    return new Set(manager.list().map(view => view.name))
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * 重连一台网关：已注册的走 restart（重建连接），未注册的走 register（重新挂载）。
+ *
+ * 这条分岔是真机踩出来的：`restart(name)` 对 neither configured nor registered 的
+ * 名字必抛 `unknown server`——新电脑上第一次没注册成功时，restart 永远修不好，
+ * 只有 `register(name, buildEntry(...))` 能把它挂回去。两种入口（面板保存后的
+ * 自动重连、自愈看门狗）都要走同一套语义，所以抽在这里。
+ */
+export async function reconnectServer(
+  manager: McpManagerLike & { restart?(name: string): Promise<void> },
+  config: ResolvedConfig,
+  name: string,
+  known: ReadonlySet<string>,
+): Promise<void> {
+  if (known.has(name)) {
+    if (typeof manager.restart !== 'function') throw new Error('mcp-manager 不支持 restart')
+    await manager.restart(name)
+    return
+  }
+  const server = config.servers.find(item => item.name === name)
+  if (!server) throw new Error(`配置里没有 ${name} 网关`)
+  manager.register(name, buildEntry(config, server))
+}
+
 /** 把 MCP 状态翻译成一句人话，供状态工具与启动日志共用。 */
 export function describeStatus(status: McpStatus | undefined): string {
   if (!status) return '未注册'

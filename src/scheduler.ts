@@ -24,6 +24,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ResolvedConfig, normalizeTimes } from './config.ts'
+import { readStatus } from './mcp.ts'
 import { dataDir, isBuilding, startBuild } from './workbench.ts'
 
 const TAG = '[research-workbench]'
@@ -157,6 +158,20 @@ export interface SchedulerOptions {
   watchMs?: number
 }
 
+/**
+ * 四个网关是否全部连上。
+ *
+ * 到点时网关没就绪（启动中、断网、没绑 key）就别触发生成——否则必失败，
+ * 还会在面板留一条「上次生成失败」的红条，让人以为数据坏了。
+ * 与「手动生成进行中」同样的跳过语义：槽位记为已处理，等下一时段。
+ */
+function gatewaysReady(ctx: Context, config: ResolvedConfig): boolean {
+  return config.servers.every(server => {
+    const status = readStatus(ctx, server.name)
+    return status?.state === 'ready' || status?.state === 'connected'
+  })
+}
+
 export function createScheduler(ctx: Context, config: ResolvedConfig, options: SchedulerOptions = {}): Scheduler {
   const watchMs = options.watchMs ?? WATCH_MS
 
@@ -225,6 +240,14 @@ export function createScheduler(ctx: Context, config: ResolvedConfig, options: S
       lastRunSlot = slot
       lastRunResult = '跳过：手动生成进行中'
       console.info(`${TAG} 定时取数到点（${due.join('、')}），手动生成进行中，本轮跳过`)
+      return
+    }
+
+    if (!gatewaysReady(ctx, config)) {
+      lastRunAt = now.toISOString()
+      lastRunSlot = slot
+      lastRunResult = '跳过：网关未就绪'
+      console.info(`${TAG} 定时取数到点（${due.join('、')}），网关未就绪，本轮跳过（连上后可手动生成，或等下一时段）`)
       return
     }
 

@@ -142,14 +142,22 @@ export async function collectStatus(
   const key = await probeKey(ctx, config.apiKeyRef)
   const servers: ServerStatus[] = config.servers.map(spec => {
     const status = readStatus(ctx, spec.name)
+    const outcome = mount.outcomes.find(item => item.server.name === spec.name)
+    const regFailed = outcome !== undefined && !outcome.registered
     const prefix = `mcp__${spec.name}__`
     const own = mcpTools.filter(name => name.startsWith(prefix))
     return {
       name: spec.name,
       label: spec.label,
       url: spec.url,
-      state: status?.state ?? (mount.managerAvailable ? 'unregistered' : 'no-manager'),
-      detail: describeStatus(status),
+      state: status?.state ?? (regFailed ? 'register-failed' : mount.managerAvailable ? 'unregistered' : 'no-manager'),
+      // 未注册时别说一句没信息量的「未注册」：注册失败的把原因带上，
+      // 缺管理器的直接点名，用户才知道下一步改什么。
+      detail: status
+        ? describeStatus(status)
+        : regFailed && outcome
+          ? outcome.message
+          : mount.managerAvailable ? '未注册' : '缺少 mcp-manager',
       toolCount: own.length,
     }
   })
@@ -160,6 +168,13 @@ export async function collectStatus(
   const todo: string[] = []
   if (!mount.managerAvailable) {
     todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
+  }
+  // 挂载那一刻的注册失败必须显式暴露：以前只写进 mount.outcomes，
+  // 面板与 research_status 都看不到，用户只见到一句「未注册」。
+  for (const outcome of mount.outcomes) {
+    if (!outcome.registered) {
+      todo.push(`${outcome.message}。可点面板「立即重连」重新注册，或重启 DSH。`)
+    }
   }
   if (!key.configured) {
     todo.push(`绑定 API key：打开左侧「智投工作台」，把 key 粘进页面顶部的输入框保存即可（也可把 ${config.apiKeyRef}=<key> 写进 ~/.dsh/.env 或 ~/.dsh/.credentials.yaml 的 refs 下）。`)

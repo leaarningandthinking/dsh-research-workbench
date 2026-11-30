@@ -13,17 +13,31 @@ import { type ResolvedConfig, resolveConfig } from '../src/config.ts'
 
 interface FakeManager {
   restart(name: string): Promise<void>
+  register(name: string, entry: unknown): () => void
   list(): { name: string; configured: boolean; status: { state: string } }[]
 }
 
-/** 造一个只实现用到的那几个方法的 ctx。 */
-function fakeCtx(states: Record<string, string>, calls: string[], options: { failRestart?: string } = {}) {
+/**
+ * 造一个只实现用到的那几个方法的 ctx。
+ *
+ * states 里有的名字算「已注册」，没有的算「未注册」——与 mcp-manager 的真实契约
+ * 一致：restart 对未注册的名字必抛 unknown server，只有 register 能挂回去。
+ */
+function fakeCtx(states: Record<string, string>, calls: string[], options: { failRestart?: string; failRegister?: string } = {}) {
   const manager: FakeManager = {
     async restart(name: string) {
       calls.push(name)
       // 模拟失败：restart 抛错时不能被吞掉，也不能把其它网关卡住。
       if (options.failRestart === name) throw new Error('cleanup incomplete')
+      if (!(name in states)) throw new Error('unknown server')
       states[name] = 'connecting'
+    },
+    register(name: string, _entry: unknown) {
+      calls.push(`register:${name}`)
+      if (options.failRegister === name) throw new Error('register failed')
+      if (name in states) throw new Error('already registered')
+      states[name] = 'connecting'
+      return () => {}
     },
     list() {
       return Object.entries(states).map(([name, state]) => ({
@@ -159,6 +173,50 @@ const names = config.servers.map(server => server.name)
   healer.tick()
   await new Promise(resolve => setTimeout(resolve, 10))
   assert.deepEqual(calls, [], 'stop() 之后不该再触发重启')
+}
+
+/* ------------------------------------------------ 未注册的网关：走 register 而不是 restart */
+
+{
+  const calls: string[] = []
+  const states: Record<string, string> = Object.fromEntries(names.map(name => [name, 'connected']))
+  const missing = names[0]!
+  delete states[missing] // 新电脑场景：从未注册成功，restart 必抛 unknown server
+  const healer = createHealer(fakeCtx(states, calls) as never, config, { watchMs: 1e9 })
+  const outcome = await healer.reconnect()
+  assert.deepEqual(outcome.restarted, [missing], '未注册的网关应重注册并算作已修复')
+  assert.ok(calls.includes(`register:${missing}`), '未注册的网关应走 register 重挂载')
+  assert.ok(!calls.includes(missing), '未注册的网关不该走 restart（会抛 unknown server）')
+  healer.stop()
+}
+
+/* ------------------------------------------------ 看门狗同样把未注册的网关重注册 */
+
+{
+  const calls: string[] = []
+  const states: Record<string, string> = Object.fromEntries(names.map(name => [name, 'connected']))
+  const missing = names[2]!
+  delete states[missing]
+  const healer = createHealer(fakeCtx(states, calls) as never, config, { stuckMs: 0, throttleMs: 0, watchMs: 1e9 })
+  healer.tick() // 记起点
+  healer.tick() // 未注册且停在非连接态 → 重注册
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.ok(calls.includes(`register:${missing}`), '看门狗应把未注册的网关重注册')
+  healer.stop()
+}
+
+/* ------------------------------------------------ register 也失败：记 skipped，不连坐 */
+
+{
+  const calls: string[] = []
+  const states: Record<string, string> = Object.fromEntries(names.map(name => [name, 'connected']))
+  const missing = names[1]!
+  delete states[missing]
+  const healer = createHealer(fakeCtx(states, calls, { failRegister: missing }) as never, config, { watchMs: 1e9 })
+  const outcome = await healer.reconnect()
+  assert.deepEqual(outcome.restarted, [], 'register 失败不该算作已修复')
+  assert.deepEqual(outcome.skipped, [missing], 'register 失败要记进 skipped')
+  healer.stop()
 }
 
 console.log('自愈逻辑全部通过')

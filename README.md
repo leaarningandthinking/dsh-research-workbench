@@ -9,17 +9,17 @@
 
 ### 方式 A：在 DSH 客户端界面里安装（推荐）
 
-打开 **插件**，点右上角的 **＋**（添加插件），在输入框里填这一行：
+打开 **插件**，点右上角的 **＋**（添加插件），在输入框里填包名：
 
 ```
-https://github.com/leaarningandthinking/dsh-research-workbench
+dsh-research-workbench
 ```
 
 点**安装** → 装完点**立即启用**。侧栏立刻多出「智投工作台」。
 
-> 这里**填仓库地址，不要填包名** `dsh-research-workbench`——本包没有发布到 npm，
-> 填包名会报「未找到相关插件」。对话框的输入框本身就写着「输入插件的包名、GitHub 仓库地址或本地目录路径」，
-> Git 地址是它原生支持的一种。
+> 包已发布到 npm，填包名即从 npm 源安装（命令行 `npm install dsh-research-workbench` 同名）。
+> 也可以填仓库地址 `https://github.com/leaarningandthinking/dsh-research-workbench` 从 Git 装——
+> 对话框的输入框本身就写着「输入插件的包名、GitHub 仓库地址或本地目录路径」，两种都是原生支持的。
 
 ### 方式 A2：从插件市场索引装（可选，可搜索）
 
@@ -32,7 +32,7 @@ https://cdn.jsdelivr.net/gh/leaarningandthinking/dsh-research-workbench@main/ind
 加载后出现「投研工作台」卡片，点**安装**即可；搜索框里输 `dsh-research-workbench`、`投研`、`cxzq` 都能命中
 （索引按 name / title / keywords / description 做模糊匹配，包名权重最高）。
 
-这是本仓库自带的插件市场索引（format 1，由 DSH 官方 `@deepseek-ai/dsh-plugin-market-index` 校验通过），安装目标固定到提交，**不需要发 npm、不需要进公开收录列表、不需要构建授权**。适合「同一批人反复装、还想在界面里搜索」的场景；只装一次用方式 A 更快。
+这是本仓库自带的插件市场索引（format 1，由 DSH 官方 `@deepseek-ai/dsh-plugin-market-index` 校验通过），安装目标固定到提交，**不依赖 npm 源、不需要进公开收录列表、不需要构建授权**。适合「同一批人反复装、还想在界面里搜索」的场景；只装一次用方式 A 更快。
 
 > 索引更新有缓存：jsDelivr 的 `@main` 最长 12 小时。刚发新版想让索引立刻指向新提交，
 > 访问一次 `https://purge.jsdelivr.net/gh/leaarningandthinking/dsh-research-workbench@main/index.json`
