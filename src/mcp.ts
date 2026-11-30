@@ -14,6 +14,9 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig, ServerSpec } from './config.ts'
+import { type DirectRegistry, activeDirect, createDirectRegistry, setActiveDirect } from './direct.ts'
+
+const TAG = '[research-workbench]'
 
 export interface McpServerEntry {
   transport: 'streamable-http'
@@ -57,6 +60,11 @@ export interface MountOutcome {
 export interface MountState {
   managerAvailable: boolean
   outcomes: MountOutcome[]
+  /**
+   * 兜底直连通道。宿主没有 mcp-manager（版本差异 / 该行未激活）时用它取数：
+   * 网关本身就是标准 MCP streamable-http 端点，不需要宿主帮忙。
+   */
+  direct: DirectRegistry | null
 }
 
 /** 单测里同步调用时的返回值，与活状态同形。 */
@@ -111,35 +119,64 @@ export function attach(
   config: ResolvedConfig,
   report?: (state: MountState) => void,
 ): MountState {
-  const state: MountState = { managerAvailable: false, outcomes: [] }
+  const state: MountState = { managerAvailable: false, outcomes: [], direct: null }
   mountInto(ctx, config, state)
-  report?.(state)
+
+  // 直连通道总是建（惰性建连，不预热就不产生连接），只在宿主缺管理器时预热。
+  // 这样「宿主没这一行」「宿主有这一行但某个网关没挂上」两种情形都有兜底。
+  const direct = createDirectRegistry(ctx, config)
+  state.direct = direct
+  setActiveDirect(direct)
+  try {
+    ctx.effect(() => () => setActiveDirect(null))
+  } catch {
+    // 没有 effect 能力（单测 ctx）就跳过清理
+  }
 
   if (!state.managerAvailable) {
+    console.info(`${TAG} 当前宿主没有 mcp-manager，改用内置直连通道（不影响取数）`)
+    void direct.refresh().then(
+      () => report?.(state),
+      () => report?.(state),
+    )
     ctx.inject(['mcpManager'], inner => {
       mountInto(inner, config, state)
       report?.(state)
     })
   }
+  report?.(state)
   return state
 }
 
 /** 兼容旧调用：同步挂载一次（用于单测）。 */
 export function mount(ctx: Context, config: ResolvedConfig): MountResult {
-  const state: MountState = { managerAvailable: false, outcomes: [] }
+  const state: MountState = { managerAvailable: false, outcomes: [], direct: null }
   mountInto(ctx, config, state)
   return { ...state }
 }
 
-/** 读某个 server 的运行时状态；未注册时返回 undefined。 */
+/**
+ * 读某个 server 的运行时状态。
+ *
+ * 先问宿主的 mcp-manager；拿不到（没有管理器、或管理器里没这台网关）就问内置
+ * 直连通道——否则「宿主缺 mcp-manager」时状态永远是 undefined，面板只能说
+ * 「缺少 mcp-manager」，而实际上直连通道可能已经连通了。
+ */
 export function readStatus(ctx: Context, serverName: string): McpStatus | undefined {
   const manager = ctx.get('mcpManager') as McpManagerLike | undefined
-  if (!manager) return undefined
-  try {
-    return manager.list().find(view => view.name === serverName)?.status
-  } catch {
-    return undefined
+  if (manager) {
+    try {
+      const found = manager.list().find(view => view.name === serverName)?.status
+      // 管理器在、但这台网关没登记：如实说「未注册」，别拿直连的 connecting 顶替。
+      return found
+    } catch {
+      // list() 抛错才退到直连通道
+    }
   }
+  const direct = activeDirect()
+  const status = direct?.status(serverName)
+  if (status === undefined) return undefined
+  return { state: status.state, lastError: status.lastError }
 }
 
 /** mcp-manager 上已注册的网关名集合；查不到管理器或 list() 抛错时为空集。 */
@@ -188,6 +225,8 @@ export function describeStatus(status: McpStatus | undefined): string {
     return `重连中${attempt}`
   }
   if (status.state === 'disabled') return '已禁用'
+  // 直连通道没拿到密钥时的状态，与宿主 waiting-credentials 表达同一件事。
+  if (status.state === 'blocked') return '等待密钥'
   // 密钥还没绑时 mcp-client 不报错、只是等模板值，这个状态最该被翻译成人话。
   if (status.state === 'waiting-credentials' || status.state === 'waiting-credential') return '等待密钥'
   if (status.state === 'failed') {

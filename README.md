@@ -354,6 +354,20 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 **`网关已连上但没发现工具`**
 地址指到了 REST 而不是 MCP 端点（应为 `…/ai-gateway/mcp/<path>`）。
 
+**`缺少 mcp-manager`（v0.9.3 起不再是死路）**
+`mcpManager` 这个服务来自 `@deepseek-ai/dsh-web-app` 组合包里的 `mcp-manager` 行。
+某些宿主版本 / 组合快照里这一行没有激活，插件就挂不上网关——这跟配置写法无关，
+profile 的 `cordis.patch.yml` 是空数组也一样会缺。
+
+v0.9.3 起插件自带**直连通道**：网关本身就是标准 MCP streamable-http 端点，
+宿主没有 mcp-manager 时插件自己 `initialize` → `tools/list` → `tools/call`，
+工作台照常取数（实测 4/4 网关、20 个工具、自选股与行情均正常）。
+
+唯一差别：这几个网关不会出现在 Agent 的工具列表里（`mcp__lz-market__*` 这类名字
+是宿主注册工具时才有的）。要让 Agent 也能直接调，就得让宿主的 mcp-manager 起来——
+升级 DSH 到带这一行的版本，或确认 profile 的 `bundles` 里有 `@deepseek-ai/dsh-web-app`。
+面板「数据网关」一栏会自动显示当前走的是宿主还是直连（直连时状态同样显示「已连接」）。
+
 ## 从原工作台复用了什么
 
 这个插件是从 `touyan-wb`（Python + 资料库方案）演化来的，复用与未复用见

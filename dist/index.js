@@ -79,7 +79,276 @@ function resolveConfig(config) {
   };
 }
 
+// src/direct.ts
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+var TAG = "[research-workbench]";
+var PROTOCOL_VERSION = "2025-06-18";
+var DEFAULT_TIMEOUT_MS = 2e4;
+function decodePayload(raw, contentType) {
+  const text2 = raw.trim();
+  if (text2 === "") return [];
+  const looksSse = (contentType ?? "").includes("text/event-stream") || text2.startsWith("data:") || text2.includes("\ndata:");
+  if (looksSse) {
+    const messages = [];
+    for (const block of text2.split(/\r?\n\r?\n/)) {
+      const data = block.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("");
+      if (data === "" || data === "[DONE]") continue;
+      try {
+        messages.push(JSON.parse(data));
+      } catch {
+      }
+    }
+    if (messages.length > 0) return messages;
+  }
+  try {
+    const parsed = JSON.parse(text2);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return [];
+  }
+}
+var DirectGateway = class {
+  spec;
+  options;
+  fetchImpl;
+  timeoutMs;
+  sessionId;
+  tools;
+  status = { state: "connecting" };
+  booting;
+  nextId = 1;
+  constructor(spec, options) {
+    this.spec = spec;
+    this.options = options;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  }
+  getStatus() {
+    return this.status;
+  }
+  getTools() {
+    return (this.tools ?? []).map((tool) => tool.name);
+  }
+  /** 丢掉会话与工具缓存，下一次调用重新 initialize。用于「立即重连」。 */
+  reset() {
+    this.sessionId = void 0;
+    this.tools = void 0;
+    this.status = { state: "connecting" };
+  }
+  /** 连一次并列出工具；已就绪则直接返回。并发调用共享同一次 boot。 */
+  async ensure(signal) {
+    if (this.tools !== void 0) return;
+    if (this.booting) return this.booting;
+    this.booting = this.boot(signal).catch((error) => {
+      const message = messageOf(error);
+      this.status = { state: /未绑定|没有 apiKey|no key/i.test(message) ? "blocked" : "failed", lastError: message };
+      throw error;
+    }).finally(() => {
+      this.booting = void 0;
+    });
+    return this.booting;
+  }
+  /** 调一个工具；返回结构化结果（有 structuredContent 优先用它）。 */
+  async call(tool, args, signal) {
+    await this.ensure(signal);
+    const result = await this.rpc("tools/call", { name: tool, arguments: args }, signal);
+    const payload = result.result ?? {};
+    if (payload.isError === true) {
+      const detail = briefOf(payload) ?? "\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF";
+      throw new Error(detail);
+    }
+    return normalizeContent(payload);
+  }
+  async boot(signal) {
+    await this.rpc("initialize", {
+      protocolVersion: PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: "dsh-research-workbench", version: "0.9.3" }
+    }, signal);
+    await this.rpc("notifications/initialized", void 0, signal, true);
+    const listed = await this.rpc("tools/list", {}, signal);
+    const tools = listed.result?.tools;
+    this.tools = Array.isArray(tools) ? tools.filter((item) => typeof item?.name === "string") : [];
+    this.status = { state: "ready" };
+  }
+  async headers() {
+    const key = await this.options.key();
+    if (!key || key.trim() === "") throw new Error("\u672A\u7ED1\u5B9A API key");
+    const headers = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      [this.options.header]: `${this.options.scheme}${key}`
+    };
+    if (this.sessionId !== void 0) headers["mcp-session-id"] = this.sessionId;
+    return headers;
+  }
+  /**
+   * 一次 JSON-RPC 往返。
+   *
+   * 注意 SSE 响应里可能先来 notification 再来结果，所以按 id 匹配而不是取第一条；
+   * 服务端也可能把 `mcp-session-id` 只放在 initialize 的响应头里，这里每次都读。
+   */
+  async rpc(method, params, signal, notification = false) {
+    const id = notification ? void 0 : this.nextId++;
+    const body = notification ? { jsonrpc: "2.0", method } : { jsonrpc: "2.0", id, method, params: params ?? {} };
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const composed = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const response = await this.fetchImpl(this.spec.url, {
+      method: "POST",
+      headers: await this.headers(),
+      body: JSON.stringify(body),
+      signal: composed
+    });
+    const session = response.headers.get("mcp-session-id");
+    if (session !== null && session !== "") this.sessionId = session;
+    if (notification) {
+      if (!response.ok) throw new Error(`initialized \u5931\u8D25\uFF1AHTTP ${response.status}`);
+      return {};
+    }
+    const raw = await response.text().catch(() => "");
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}${raw === "" ? "" : `\uFF1A${raw.slice(0, 160)}`}`);
+    }
+    const messages = decodePayload(raw, response.headers.get("content-type"));
+    const matched = messages.find((message) => message.id === id);
+    if (!matched) {
+      const error = messages.find((message) => message.error !== void 0);
+      if (error?.error) throw new Error(error.error.message ?? "\u7F51\u5173\u8FD4\u56DE JSON-RPC \u9519\u8BEF");
+      throw new Error("\u7F51\u5173\u6CA1\u6709\u8FD4\u56DE\u5BF9\u5E94\u7684 JSON-RPC \u54CD\u5E94");
+    }
+    if (matched.error) throw new Error(matched.error.message ?? "\u7F51\u5173\u8FD4\u56DE JSON-RPC \u9519\u8BEF");
+    return matched;
+  }
+};
+function createDirectRegistry(ctx, config) {
+  const gateways = /* @__PURE__ */ new Map();
+  for (const spec of config.servers) {
+    gateways.set(spec.name, new DirectGateway(spec, {
+      key: () => resolveKey(ctx, config.apiKeyRef),
+      header: config.authHeader,
+      scheme: config.authScheme
+    }));
+  }
+  return {
+    status(name2) {
+      return gateways.get(name2)?.getStatus();
+    },
+    tools(name2) {
+      return gateways.get(name2)?.getTools() ?? [];
+    },
+    allToolNames() {
+      const names = [];
+      for (const [name2, gateway] of gateways) {
+        for (const tool of gateway.getTools()) names.push(`mcp__${name2}__${tool}`);
+      }
+      return names;
+    },
+    async call(name2, tool, args, signal) {
+      const gateway = gateways.get(name2);
+      if (!gateway) throw new Error(`\u914D\u7F6E\u91CC\u6CA1\u6709 ${name2} \u7F51\u5173`);
+      return gateway.call(tool, args, signal);
+    },
+    async refresh(signal) {
+      await Promise.all([...gateways.values()].map(async (gateway) => {
+        try {
+          await gateway.ensure(signal);
+        } catch (error) {
+          console.warn(`${TAG} \u76F4\u8FDE ${gateway.spec.name} \u5931\u8D25\uFF1A${messageOf(error)}`);
+        }
+      }));
+    },
+    async reconnect(name2, signal) {
+      const targets = name2 === void 0 ? [...gateways.values()] : [gateways.get(name2)].filter((item) => item !== void 0);
+      for (const gateway of targets) gateway.reset();
+      await Promise.all(targets.map(async (gateway) => {
+        try {
+          await gateway.ensure(signal);
+        } catch (error) {
+          console.warn(`${TAG} \u76F4\u8FDE\u91CD\u8FDE ${gateway.spec.name} \u5931\u8D25\uFF1A${messageOf(error)}`);
+          throw error;
+        }
+      }));
+    }
+  };
+}
+var active = null;
+function setActiveDirect(registry) {
+  active = registry;
+}
+function activeDirect() {
+  return active;
+}
+async function resolveKey(ctx, ref) {
+  const credentials = ctx.get("credentials");
+  if (typeof credentials?.resolve === "function") {
+    try {
+      const resolved = await credentials.resolve(ref);
+      if (resolved?.value) return resolved.value;
+    } catch {
+    }
+  }
+  const fromEnv = process.env[ref];
+  if (typeof fromEnv === "string" && fromEnv.trim() !== "") return fromEnv.trim();
+  const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
+  for (const file of [join(home, ".credentials.yaml"), join(home, ".env")]) {
+    const value = readKeyFromFile(file, ref);
+    if (value !== void 0) return value;
+  }
+  return void 0;
+}
+function readKeyFromFile(file, ref) {
+  if (!existsSync(file)) return void 0;
+  let text2;
+  try {
+    text2 = readFileSync(file, "utf8");
+  } catch {
+    return void 0;
+  }
+  const pattern = new RegExp(`^\\s*["']?${ref}["']?\\s*[:=]\\s*(.+)$`, "m");
+  const matched = pattern.exec(text2);
+  if (!matched) return void 0;
+  const value = (matched[1] ?? "").trim().replace(/^["']|["']$/g, "").trim();
+  return value === "" ? void 0 : value;
+}
+function normalizeContent(payload) {
+  if (payload.structuredContent !== void 0) return payload.structuredContent;
+  const content = payload.content;
+  if (!Array.isArray(content)) return payload;
+  const values = content.map((block) => {
+    const text2 = block?.text;
+    if (typeof text2 !== "string") return block;
+    const trimmed = text2.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return text2;
+      }
+    }
+    return text2;
+  });
+  if (values.length === 1) return values[0];
+  return values.length === 0 ? payload : values;
+}
+function briefOf(payload) {
+  if (Array.isArray(payload.content)) {
+    for (const block of payload.content) {
+      const text2 = block?.text;
+      if (typeof text2 === "string" && text2.trim() !== "") return text2.trim().slice(0, 160);
+    }
+  }
+  const message = payload.message ?? payload.error;
+  if (typeof message === "string" && message.trim() !== "") return message.slice(0, 160);
+  return null;
+}
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // src/mcp.ts
+var TAG2 = "[research-workbench]";
 function buildEntry(config, server) {
   return {
     transport: "streamable-http",
@@ -102,32 +371,49 @@ function mountInto(ctx, config, state) {
       ctx.effect(() => manager.register(server.name, buildEntry(config, server)));
       outcomes.push({ server, registered: true, message: `\u5DF2\u6CE8\u518C ${server.name}\uFF08${server.label}\uFF09` });
     } catch (error) {
-      outcomes.push({ server, registered: false, message: `\u6CE8\u518C ${server.name} \u5931\u8D25\uFF1A${messageOf(error)}` });
+      outcomes.push({ server, registered: false, message: `\u6CE8\u518C ${server.name} \u5931\u8D25\uFF1A${messageOf2(error)}` });
     }
   }
   state.managerAvailable = true;
   state.outcomes = outcomes;
 }
 function attach(ctx, config, report) {
-  const state = { managerAvailable: false, outcomes: [] };
+  const state = { managerAvailable: false, outcomes: [], direct: null };
   mountInto(ctx, config, state);
-  report?.(state);
+  const direct = createDirectRegistry(ctx, config);
+  state.direct = direct;
+  setActiveDirect(direct);
+  try {
+    ctx.effect(() => () => setActiveDirect(null));
+  } catch {
+  }
   if (!state.managerAvailable) {
+    console.info(`${TAG2} \u5F53\u524D\u5BBF\u4E3B\u6CA1\u6709 mcp-manager\uFF0C\u6539\u7528\u5185\u7F6E\u76F4\u8FDE\u901A\u9053\uFF08\u4E0D\u5F71\u54CD\u53D6\u6570\uFF09`);
+    void direct.refresh().then(
+      () => report?.(state),
+      () => report?.(state)
+    );
     ctx.inject(["mcpManager"], (inner) => {
       mountInto(inner, config, state);
       report?.(state);
     });
   }
+  report?.(state);
   return state;
 }
 function readStatus(ctx, serverName) {
   const manager = ctx.get("mcpManager");
-  if (!manager) return void 0;
-  try {
-    return manager.list().find((view) => view.name === serverName)?.status;
-  } catch {
-    return void 0;
+  if (manager) {
+    try {
+      const found = manager.list().find((view) => view.name === serverName)?.status;
+      return found;
+    } catch {
+    }
   }
+  const direct = activeDirect();
+  const status = direct?.status(serverName);
+  if (status === void 0) return void 0;
+  return { state: status.state, lastError: status.lastError };
 }
 function registeredNames(manager) {
   if (!manager) return /* @__PURE__ */ new Set();
@@ -156,6 +442,7 @@ function describeStatus(status) {
     return `\u91CD\u8FDE\u4E2D${attempt}`;
   }
   if (status.state === "disabled") return "\u5DF2\u7981\u7528";
+  if (status.state === "blocked") return "\u7B49\u5F85\u5BC6\u94A5";
   if (status.state === "waiting-credentials" || status.state === "waiting-credential") return "\u7B49\u5F85\u5BC6\u94A5";
   if (status.state === "failed") {
     const detail = status.lastError ?? status.reason ?? "\u672A\u77E5\u539F\u56E0";
@@ -173,7 +460,7 @@ function describeStatus(status) {
   }
   return status.state;
 }
-function messageOf(error) {
+function messageOf2(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -297,9 +584,9 @@ function mountGate(ctx, config, guardMcpWrites = true) {
 import { defineTool } from "@deepseek-ai/dsh-tools";
 
 // src/transport.ts
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync, writeFileSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { basename, join as join2 } from "node:path";
 var CANONICAL_TRANSPORT = ["streamable-http", "stdio"];
 function normalizeTransport(value) {
   const key = value.trim().toLowerCase().replace(/_/g, "-");
@@ -359,17 +646,17 @@ function repairTransportText(text2) {
   return { text: out.join("\n"), fixes };
 }
 function harnessHome() {
-  return process.env.DSH_HOME ?? join(homedir(), ".dsh");
+  return process.env.DSH_HOME ?? join2(homedir2(), ".dsh");
 }
 function candidateFiles(home) {
   const names = ["cordis.yml", "cordis.patch.yml", "settings.yaml"];
   const dirs = [home];
-  const profiles = join(home, "profiles");
-  if (existsSync(profiles)) {
+  const profiles = join2(home, "profiles");
+  if (existsSync2(profiles)) {
     for (const entry of readdirSync(profiles)) {
-      const dir = join(profiles, entry);
+      const dir = join2(profiles, entry);
       try {
-        if (existsSync(join(dir, "cordis.yml")) || existsSync(join(dir, "cordis.patch.yml"))) dirs.push(dir);
+        if (existsSync2(join2(dir, "cordis.yml")) || existsSync2(join2(dir, "cordis.patch.yml"))) dirs.push(dir);
       } catch {
       }
     }
@@ -377,8 +664,8 @@ function candidateFiles(home) {
   const files = [];
   for (const dir of dirs) {
     for (const name2 of names) {
-      const file = join(dir, name2);
-      if (existsSync(file)) files.push(file);
+      const file = join2(dir, name2);
+      if (existsSync2(file)) files.push(file);
     }
   }
   return files;
@@ -390,7 +677,7 @@ function inspectAndRepairTransport(home = harnessHome()) {
     report.scanned.push(file);
     let text2;
     try {
-      text2 = readFileSync(file, "utf8");
+      text2 = readFileSync2(file, "utf8");
     } catch {
       continue;
     }
@@ -405,7 +692,7 @@ function inspectAndRepairTransport(home = harnessHome()) {
     if (repaired.fixes.length === 0) continue;
     const backup = `${file}.bak`;
     try {
-      if (!existsSync(backup)) writeFileSync(backup, text2, "utf8");
+      if (!existsSync2(backup)) writeFileSync(backup, text2, "utf8");
       writeFileSync(file, repaired.text, "utf8");
       for (const fix of repaired.fixes) {
         report.fixes.push({ file, line: fix.line, from: fix.from, to: fix.to });
@@ -494,7 +781,13 @@ function registerStatusTool(ctx, config, mount, scheduler) {
 async function collectStatus(ctx, config, mount, scheduler) {
   const tools = ctx.tools;
   const all = safeTools(tools);
-  const mcpTools = all.filter((tool) => tool.name.startsWith("mcp__")).map((tool) => tool.name);
+  const direct = activeDirect();
+  const mcpTools = [
+    .../* @__PURE__ */ new Set([
+      ...all.filter((tool) => tool.name.startsWith("mcp__")).map((tool) => tool.name),
+      ...direct?.allToolNames() ?? []
+    ])
+  ];
   const key = await probeKey(ctx, config.apiKeyRef);
   const servers = config.servers.map((spec) => {
     const status = readStatus(ctx, spec.name);
@@ -530,7 +823,18 @@ async function collectStatus(ctx, config, mount, scheduler) {
     }
   }
   if (!mount.managerAvailable) {
-    todo.push("\u5F53\u524D profile \u672A\u52A0\u8F7D mcp-manager\uFF0C\u9700\u542F\u7528 @deepseek-ai/dsh-web-app \u7EC4\u5408\u5305\uFF08\u5B83\u624D\u5E26 mcp-manager \u8FD9\u4E00\u884C\uFF09\u3002");
+    const directState = direct === null ? null : config.servers.map((spec) => ({ spec, status: direct.status(spec.name) }));
+    const blocked = directState?.find((item) => item.status?.state === "blocked");
+    const failed = directState?.find((item) => item.status?.state === "failed");
+    if (directState === null) {
+      todo.push("\u5F53\u524D profile \u672A\u52A0\u8F7D mcp-manager\uFF0C\u5185\u7F6E\u76F4\u8FDE\u901A\u9053\u4E5F\u6CA1\u5EFA\u8D77\u6765\uFF1A\u9700\u542F\u7528 @deepseek-ai/dsh-web-app \u7EC4\u5408\u5305\uFF0C\u6216\u91CD\u542F DSH\u3002");
+    } else if (blocked !== void 0) {
+      todo.push(`\u5BBF\u4E3B\u6CA1\u6709 mcp-manager\uFF0C\u5DF2\u5207\u5185\u7F6E\u76F4\u8FDE\uFF0C\u4F46\u8FD8\u6CA1\u7ED1 API key\uFF08${blocked.spec.name} \u5728\u7B49\u5BC6\u94A5\uFF09\u3002\u7ED1\u5B9A\u540E\u5373\u53EF\u53D6\u6570\u3002`);
+    } else if (failed !== void 0) {
+      todo.push(`\u5BBF\u4E3B\u6CA1\u6709 mcp-manager\uFF0C\u5DF2\u5207\u5185\u7F6E\u76F4\u8FDE\uFF0C\u4F46 ${failed.spec.name} \u76F4\u8FDE\u5931\u8D25\uFF1A${failed.status?.lastError ?? "\u672A\u77E5\u539F\u56E0"}\u3002\u6211\u5148\u628A\u7F51\u5173\u5730\u5740\u4E0E\u7F51\u7EDC\u67E5\u4E00\u904D\uFF0C\u518D\u8BD5\u3002`);
+    } else {
+      todo.push("\u5BBF\u4E3B\u6CA1\u6709 mcp-manager\uFF08\u5BBF\u4E3B\u7248\u672C\u5DEE\u5F02\u6216\u8BE5\u884C\u672A\u6FC0\u6D3B\uFF09\uFF0C\u5DF2\u81EA\u52A8\u5207\u5230\u5185\u7F6E\u76F4\u8FDE\u901A\u9053\u53D6\u6570\u2014\u2014\u5DE5\u4F5C\u53F0\u4E0D\u53D7\u5F71\u54CD\uFF0C\u53EA\u662F\u8FD9\u51E0\u4E2A\u7F51\u5173\u4E0D\u4F1A\u51FA\u73B0\u5728 Agent \u7684\u5DE5\u5177\u5217\u8868\u91CC\u3002");
+    }
   }
   for (const outcome of mount.outcomes) {
     if (!outcome.registered) {
@@ -588,7 +892,7 @@ async function probeKey(ctx, ref) {
     const resolved = await credentials.resolve(ref);
     return resolved ? { configured: true, source: resolved.source, writable } : { configured: false, source: "\u672A\u7ED1\u5B9A", writable };
   } catch (error) {
-    return { configured: false, source: messageOf2(error), writable };
+    return { configured: false, source: messageOf3(error), writable };
   }
 }
 function safeTools(tools) {
@@ -630,7 +934,7 @@ function renderStatus(value) {
   }
   return lines.join("\n");
 }
-function messageOf2(error) {
+function messageOf3(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -1221,9 +1525,9 @@ function renderAudit(value) {
 }
 
 // src/workbench.ts
-import { mkdirSync, readFileSync as readFileSync2, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join2 } from "node:path";
+import { mkdirSync, readFileSync as readFileSync3, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join3 } from "node:path";
 
 // src/rules.ts
 var RULES = [
@@ -3394,7 +3698,7 @@ function buildMorningBrief(sources, poolNames, today, stamp) {
 }
 
 // src/polish.ts
-var TAG = "[research-workbench]";
+var TAG3 = "[research-workbench]";
 function localStamp() {
   const d = /* @__PURE__ */ new Date();
   const p = (n) => String(n).padStart(2, "0");
@@ -3647,7 +3951,7 @@ async function chatViaHttp(system, user) {
     const text2 = data.choices?.[0]?.message?.content?.trim();
     return text2 ? { ok: true, text: text2, model: cfg.model } : { ok: false, reason: "MORNING_LLM \u7AEF\u70B9\u8FD4\u56DE\u7A7A\u5185\u5BB9" };
   } catch (error) {
-    console.error(TAG, "MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25", error);
+    console.error(TAG3, "MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25", error);
     return { ok: false, reason: `MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25\uFF08${error instanceof Error ? error.message : String(error)}\uFF09` };
   }
 }
@@ -3659,25 +3963,25 @@ async function llmPolish(ctx, brief2) {
     const got = host.ok ? host : await chatViaHttp(POLISH_SYS, prompt);
     if (!got.ok) {
       const reason = host.ok ? got.reason : `${host.reason}\uFF1B${got.reason}`;
-      console.error(TAG, `\u6668\u4F1A AI \u5BFC\u8BFB\u672A\u4EA7\u51FA\uFF1A${reason}`);
+      console.error(TAG3, `\u6668\u4F1A AI \u5BFC\u8BFB\u672A\u4EA7\u51FA\uFF1A${reason}`);
       return { result: null, reason };
     }
     const m = got.text.match(/\{[\s\S]*\}/);
     if (!m) {
-      console.error(TAG, "LLM \u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F");
+      console.error(TAG3, "LLM \u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F");
       return { result: null, reason: "\u6A21\u578B\u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
     }
     let raw;
     try {
       raw = JSON.parse(m[0]);
     } catch (error) {
-      console.error(TAG, "LLM \u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+      console.error(TAG3, "LLM \u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
       return { result: null, reason: "\u6A21\u578B\u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
     }
     const sections = normalizeSections(raw);
     const err = verifyPol(sections, factText, brief2.brokers, (brief2.mine ?? []).length > 0);
     if (err) {
-      console.error(TAG, `AI \u5BFC\u8BFB\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F`);
+      console.error(TAG3, `AI \u5BFC\u8BFB\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F`);
       return { result: null, reason: `\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F` };
     }
     return {
@@ -3690,13 +3994,13 @@ async function llmPolish(ctx, brief2) {
       reason: null
     };
   } catch (error) {
-    console.error(TAG, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+    console.error(TAG3, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
     return { result: null, reason: `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F` };
   }
 }
 
 // src/workbench.ts
-var TAG2 = "[research-workbench]";
+var TAG4 = "[research-workbench]";
 var CALLS = [
   { tail: "market", tool: "get_stock_realtime", args: {}, label: "\u884C\u60C5" },
   { tail: "market", tool: "get_stock_detail_info", args: {}, label: "\u8D44\u6599" },
@@ -3978,31 +4282,63 @@ function firstResult(batch) {
 }
 async function callOne(ctx, config, tail, tool, args, signal) {
   const tools = ctx.tools;
-  if (typeof tools.execute !== "function") return { ok: false, reason: "\u5BBF\u4E3B\u6CA1\u6709 tools.execute \u5165\u53E3" };
   const server = serverOf(config, tail);
   if (!server) return { ok: false, reason: `\u914D\u7F6E\u91CC\u6CA1\u6709 ${tail} \u7F51\u5173` };
+  const name2 = `mcp__${server.name}__${tool}`;
+  const direct = activeDirect();
+  const hostHas = hasTool(ctx, name2);
+  if (direct !== null && !hostHas) {
+    try {
+      const value = await direct.call(server.name, tool, args, signal);
+      return { ok: true, value };
+    } catch (error) {
+      return { ok: false, reason: `${tool}\uFF1A${error instanceof Error ? error.message : String(error)}` };
+    }
+  }
+  if (typeof tools.execute !== "function") {
+    if (direct === null) return { ok: false, reason: "\u5BBF\u4E3B\u6CA1\u6709 tools.execute \u5165\u53E3" };
+  }
   try {
     const batch = await tools.execute({
       calls: [{
         type: "tool-call",
         id: `${tool}-${Math.random().toString(36).slice(2, 8)}`,
-        name: `mcp__${server.name}__${tool}`,
+        name: name2,
         arguments: JSON.stringify(args)
       }],
       signal
     });
     const first = firstResult(batch);
     if (!first) {
+      if (direct !== null) {
+        try {
+          const value = await direct.call(server.name, tool, args, signal);
+          return { ok: true, value };
+        } catch (error) {
+          return {
+            ok: false,
+            reason: `${server.name} \u7F51\u5173\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C\uFF08\u5BBF\u4E3B\u672A\u6CE8\u518C\u8BE5\u7F51\u5173\uFF0C\u76F4\u8FDE\u4E5F\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}\uFF09`
+          };
+        }
+      }
       return { ok: false, reason: `${server.name} \u7F51\u5173\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C\uFF08\u591A\u534A\u662F\u7F51\u5173\u672A\u6CE8\u518C\u6216\u6CA1\u8FDE\u4E0A\uFF0C\u770B\u9762\u677F\u300C\u6570\u636E\u7F51\u5173\u300D\u4E00\u680F\uFF09` };
     }
     if (first.result.isError) {
       const detail = brief(first.result.value) ?? brief(first.result.content);
-      console.warn(`${TAG2} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
+      console.warn(`${TAG4} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
       return { ok: false, reason: detail ? `${tool}\uFF1A${detail}` : `${tool}\uFF1A\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF` };
     }
     return { ok: true, value: first.result.value ?? first.result.content };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+function hasTool(ctx, name2) {
+  try {
+    const tools = ctx.tools;
+    return tools.definitions?.().some((tool) => tool.name === name2) === true;
+  } catch {
+    return false;
   }
 }
 function brief(value) {
@@ -4169,7 +4505,7 @@ async function buildSnapshot(ctx, config, options) {
       morningBrief.polish = outcome.result;
       morningBrief.polishReason = outcome.reason;
     } catch (error) {
-      console.error(TAG2, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+      console.error(TAG4, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
       morningBrief.polish = null;
       morningBrief.polishReason = `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F`;
     }
@@ -4425,13 +4761,13 @@ function changeText(old, curLabel, curYoy) {
   return `\u5BF9\u6BD4 ${base} \u65E0\u5B9E\u8D28\u53D8\u5316`;
 }
 function dataDir() {
-  const home = process.env.DSH_HOME ?? join2(homedir2(), ".dsh");
-  return join2(home, "research-workbench");
+  const home = process.env.DSH_HOME ?? join3(homedir3(), ".dsh");
+  return join3(home, "research-workbench");
 }
 var SNAPSHOT_FILE = "snapshot.json";
 function readSnapshot() {
   try {
-    const text2 = readFileSync2(join2(dataDir(), SNAPSHOT_FILE), "utf8");
+    const text2 = readFileSync3(join3(dataDir(), SNAPSHOT_FILE), "utf8");
     const value = JSON.parse(text2);
     return value.version === 2 && Array.isArray(value.stocks) ? value : null;
   } catch {
@@ -4442,14 +4778,14 @@ function writeSnapshot(snapshot) {
   try {
     const dir = dataDir();
     mkdirSync(dir, { recursive: true });
-    const target = join2(dir, SNAPSHOT_FILE);
+    const target = join3(dir, SNAPSHOT_FILE);
     const temp = `${target}.${process.pid}.tmp`;
     writeFileSync2(temp, JSON.stringify(snapshot), { mode: 384 });
     renameSync(temp, target);
   } catch (error) {
-    console.warn(`${TAG2} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`${TAG4} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
     try {
-      unlinkSync(join2(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
+      unlinkSync(join3(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -4491,11 +4827,11 @@ function startBuild(ctx, config) {
         finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         error: null
       };
-      console.info(`${TAG2} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
+      console.info(`${TAG4} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       progress = { ...progress, state: "error", stage: "\u751F\u6210\u5931\u8D25", finishedAt: (/* @__PURE__ */ new Date()).toISOString(), error: message };
-      console.warn(`${TAG2} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
+      console.warn(`${TAG4} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
     } finally {
       running = null;
     }
@@ -4508,14 +4844,14 @@ var STATUS_PATH = "/api/dsh-research-workbench/status";
 var SNAPSHOT_PATH = "/api/dsh-research-workbench/snapshot";
 var BUILD_PATH = "/api/dsh-research-workbench/build";
 var RECONNECT_PATH = "/api/dsh-research-workbench/reconnect";
-var TAG3 = "[research-workbench]";
+var TAG5 = "[research-workbench]";
 var NO_STORE = { "cache-control": "no-store" };
 function mountPanel(ctx, config, mount, healer, scheduler) {
   ctx.inject(["connection"], (inner) => {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG3} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+      console.warn(`${TAG5} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
       return;
     }
     const routes = [
@@ -4529,7 +4865,7 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
             try {
               healer.tick();
             } catch (error) {
-              console.warn(`${TAG3} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+              console.warn(`${TAG5} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
             }
             return Response.json({ ok: true, value }, { headers: NO_STORE });
           } catch (error) {
@@ -4575,7 +4911,7 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
             const body = await readJson(request);
             const only = typeof body.name === "string" && body.name !== "" ? body.name : void 0;
             const outcome = only === void 0 ? await healer.reconnect() : await healer.reconnectOne(only);
-            console.info(`${TAG3} \u624B\u52A8\u91CD\u8FDE\uFF1A${outcome.restarted.join("\u3001") || "\u65E0\u9700\u91CD\u8FDE"}`);
+            console.info(`${TAG5} \u624B\u52A8\u91CD\u8FDE\uFF1A${outcome.restarted.join("\u3001") || "\u65E0\u9700\u91CD\u8FDE"}`);
             return Response.json({ ok: true, value: outcome }, { headers: NO_STORE });
           } catch (error) {
             return fail(error);
@@ -4586,7 +4922,7 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
     for (const route of routes) {
       inner.effect(() => register(route), `research-workbench: panel route ${route.path}`);
     }
-    console.info(`${TAG3} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}\u3001POST ${RECONNECT_PATH}`);
+    console.info(`${TAG5} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}\u3001POST ${RECONNECT_PATH}`);
   });
 }
 async function readJson(request) {
@@ -4606,7 +4942,7 @@ function fail(error) {
 
 // src/settings.ts
 var KEY_PATH = "/api/dsh-research-workbench/key";
-var TAG4 = "[research-workbench]";
+var TAG6 = "[research-workbench]";
 var MIN_KEY_LENGTH = 8;
 var MAX_KEY_LENGTH = 512;
 var EXPECTED_PREFIX = "CXZQ_";
@@ -4615,7 +4951,7 @@ function mountKeyRoute(ctx, config) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG4} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
+      console.warn(`${TAG6} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
       return;
     }
     inner.effect(
@@ -4628,7 +4964,7 @@ function mountKeyRoute(ctx, config) {
       }),
       "research-workbench: panel key route"
     );
-    console.info(`${TAG4} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
+    console.info(`${TAG6} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
   });
 }
 async function handleKey(request, ctx, config) {
@@ -4665,14 +5001,14 @@ async function handleKey(request, ctx, config) {
   try {
     await credentials.set(config.apiKeyRef, key);
   } catch (error) {
-    return json({ ok: false, error: `\u5199\u5165\u51ED\u8BC1\u5931\u8D25\uFF1A${messageOf3(error)}` }, 500);
+    return json({ ok: false, error: `\u5199\u5165\u51ED\u8BC1\u5931\u8D25\uFF1A${messageOf4(error)}` }, 500);
   }
   const warnings = [];
   if (!key.startsWith(EXPECTED_PREFIX)) {
     warnings.push(`\u8FD9\u4E2A key \u4E0D\u4EE5 ${EXPECTED_PREFIX} \u5F00\u5934\uFF0C\u82E5\u7F51\u5173\u62A5 401 \u8BF7\u786E\u8BA4\u662F\u4E0D\u662F cxzq \u7684 key\u3002`);
   }
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG4} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG6} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: {
@@ -4691,11 +5027,11 @@ async function clearKey(ctx, config, credentials) {
   try {
     await credentials.unset(config.apiKeyRef);
   } catch (error) {
-    return json({ ok: false, error: `\u6E05\u9664\u51ED\u8BC1\u5931\u8D25\uFF1A${messageOf3(error)}` }, 500);
+    return json({ ok: false, error: `\u6E05\u9664\u51ED\u8BC1\u5931\u8D25\uFF1A${messageOf4(error)}` }, 500);
   }
   const warnings = ["\u5DF2\u6E05\u9664\u51ED\u8BC1\u5E93\u91CC\u7684 key\u3002\u5982\u679C shell \u73AF\u5883\u53D8\u91CF\u6216 ~/.dsh/.env \u91CC\u8FD8\u6709\u540C\u540D key\uFF0C\u5B83\u4F1A\u7EE7\u7EED\u751F\u6548\u3002"];
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG4} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG6} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: { ref: config.apiKeyRef, saved: false, cleared: true, restart, warnings }
@@ -4703,20 +5039,31 @@ async function clearKey(ctx, config, credentials) {
 }
 function scheduleRestart(ctx, config, warnings) {
   const manager = ctx.get("mcpManager");
-  if (!manager || typeof manager.restart !== "function" && typeof manager.register !== "function") {
-    warnings.push("\u5F53\u524D\u6CA1\u6709 mcp-manager\uFF0C\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF1B\u91CD\u542F DSH \u540E\u751F\u6548\u3002");
+  const usableManager = manager !== void 0 && (typeof manager.restart === "function" || typeof manager.register === "function");
+  const direct = activeDirect();
+  if (!usableManager && direct === null) {
+    warnings.push("\u5F53\u524D\u65E2\u6CA1\u6709 mcp-manager \u4E5F\u6CA1\u6709\u76F4\u8FDE\u901A\u9053\uFF0C\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF1B\u91CD\u542F DSH \u540E\u751F\u6548\u3002");
     return "unavailable";
   }
   void (async () => {
+    if (!usableManager) {
+      try {
+        await direct.reconnect();
+        console.info(`${TAG6} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u76F4\u8FDE\u91CD\u8FDE\u5B8C\u6BD5`);
+      } catch (error) {
+        console.warn(`${TAG6} \u76F4\u8FDE\u91CD\u8FDE\u5931\u8D25\uFF1A${messageOf4(error)}`);
+      }
+      return;
+    }
     const known = registeredNames(manager);
     for (const server of config.servers) {
       try {
         await reconnectServer(manager, config, server.name, known);
       } catch (error) {
-        console.warn(`${TAG4} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf3(error)}`);
+        console.warn(`${TAG6} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf4(error)}`);
       }
     }
-    console.info(`${TAG4} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
+    console.info(`${TAG6} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
   })();
   return "scheduled";
 }
@@ -4726,7 +5073,7 @@ function json(body, status = 200, headers = {}) {
     headers: { "cache-control": "no-store", ...headers }
   });
 }
-function messageOf3(error) {
+function messageOf4(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -4742,7 +5089,7 @@ function isUp(status) {
 function isHopeless(status) {
   return status?.state === "waiting-credentials" || status?.state === "waiting-credential" || status?.state === "disabled";
 }
-var TAG5 = "[research-workbench]";
+var TAG7 = "[research-workbench]";
 function createHealer(ctx, config, options = {}) {
   const stuckMs = options.stuckMs ?? STUCK_MS;
   const throttleMs = options.throttleMs ?? THROTTLE_MS;
@@ -4753,17 +5100,28 @@ function createHealer(ctx, config, options = {}) {
   let lastRound = 0;
   let rounds = 0;
   let busy = false;
-  let active = true;
+  let active2 = true;
   let timer;
   const manager = () => ctx.get("mcpManager");
   const statusOf = (name2) => readStatus(ctx, name2);
   async function restartNames(names) {
     const target = manager();
-    if (!target) {
-      return { restarted: [], skipped: [], unavailable: true };
-    }
-    if (typeof target.restart !== "function" && typeof target.register !== "function") {
-      return { restarted: [], skipped: [], unavailable: true };
+    if (!target || typeof target.restart !== "function" && typeof target.register !== "function") {
+      const direct = activeDirect();
+      if (direct === null) return { restarted: [], skipped: names, unavailable: true };
+      const restarted2 = [];
+      const skipped2 = [];
+      for (const name2 of names) {
+        try {
+          await direct.reconnect(name2);
+          restarted2.push(name2);
+          since.set(name2, Date.now());
+        } catch (error) {
+          skipped2.push(name2);
+          console.warn(`${TAG7} \u76F4\u8FDE\u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      return { restarted: restarted2, skipped: skipped2, unavailable: false };
     }
     const known = registeredNames(target);
     const restarted = [];
@@ -4775,7 +5133,7 @@ function createHealer(ctx, config, options = {}) {
         since.set(name2, Date.now());
       } catch (error) {
         skipped.push(name2);
-        console.warn(`${TAG5} \u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+        console.warn(`${TAG7} \u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return { restarted, skipped, unavailable: false };
@@ -4799,21 +5157,21 @@ function createHealer(ctx, config, options = {}) {
     return broken;
   }
   function tick() {
-    if (!active || busy) return;
+    if (!active2 || busy) return;
     const target = manager();
     if (!target) return;
     const broken = pick();
     if (config.servers.some((server) => isUp(statusOf(server.name)))) rounds = 0;
     if (rounds >= maxRounds && Date.now() - lastRound >= resetMs) {
       rounds = 0;
-      console.info(`${TAG5} \u81EA\u6108\u914D\u989D\u5DF2\u6062\u590D\uFF08\u8DDD\u4E0A\u8F6E ${Math.round((Date.now() - lastRound) / 6e4)} \u5206\u949F\uFF09`);
+      console.info(`${TAG7} \u81EA\u6108\u914D\u989D\u5DF2\u6062\u590D\uFF08\u8DDD\u4E0A\u8F6E ${Math.round((Date.now() - lastRound) / 6e4)} \u5206\u949F\uFF09`);
     }
     if (broken.length === 0 || rounds >= maxRounds) return;
     if (Date.now() - lastRound < throttleMs) return;
     rounds += 1;
     lastRound = Date.now();
     busy = true;
-    console.info(`${TAG5} \u81EA\u6108\uFF1A\u91CD\u542F ${broken.join("\u3001")}\uFF08\u7B2C ${rounds}/${maxRounds} \u8F6E\uFF09`);
+    console.info(`${TAG7} \u81EA\u6108\uFF1A\u91CD\u542F ${broken.join("\u3001")}\uFF08\u7B2C ${rounds}/${maxRounds} \u8F6E\uFF09`);
     void restartNames(broken).finally(() => {
       busy = false;
     });
@@ -4843,20 +5201,20 @@ function createHealer(ctx, config, options = {}) {
       try {
         tick();
       } catch (error) {
-        console.warn(`${TAG5} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+        console.warn(`${TAG7} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
       }
     }, watchMs);
     timer.unref?.();
   }
   return {
     get active() {
-      return active;
+      return active2;
     },
     reconnect,
     reconnectOne,
     tick,
     stop() {
-      active = false;
+      active2 = false;
       if (timer !== void 0) clearInterval(timer);
       timer = void 0;
     }
@@ -4864,9 +5222,9 @@ function createHealer(ctx, config, options = {}) {
 }
 
 // src/scheduler.ts
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync3, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join3 } from "node:path";
-var TAG6 = "[research-workbench]";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync4, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join4 } from "node:path";
+var TAG8 = "[research-workbench]";
 var WATCH_MS2 = 6e4;
 var SCHEDULE_FILE = "schedule.json";
 function isWorkday(date) {
@@ -4909,7 +5267,7 @@ function nextRunAt(times, weekdaysOnly, now) {
 }
 function readSettingsFile() {
   try {
-    const text2 = readFileSync3(join3(dataDir(), SCHEDULE_FILE), "utf8");
+    const text2 = readFileSync4(join4(dataDir(), SCHEDULE_FILE), "utf8");
     const value = JSON.parse(text2);
     const normalized = normalizeTimes(value?.times);
     if (!normalized.ok) return null;
@@ -4925,14 +5283,14 @@ function writeSettingsFile(settings) {
   try {
     const dir = dataDir();
     mkdirSync2(dir, { recursive: true });
-    const target = join3(dir, SCHEDULE_FILE);
+    const target = join4(dir, SCHEDULE_FILE);
     const temp = `${target}.${process.pid}.tmp`;
     writeFileSync3(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
     renameSync2(temp, target);
   } catch (error) {
-    console.warn(`${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf4(error)}`);
+    console.warn(`${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf5(error)}`);
     try {
-      unlinkSync2(join3(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
+      unlinkSync2(join4(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -4956,7 +5314,7 @@ function createScheduler(ctx, config, options = {}) {
   let lastRunAt = null;
   let lastRunSlot = null;
   let lastRunResult = null;
-  let active = true;
+  let active2 = true;
   let timer;
   function markPassed(now) {
     const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -4978,7 +5336,7 @@ function createScheduler(ctx, config, options = {}) {
     };
   }
   function tick() {
-    if (!active) return;
+    if (!active2) return;
     const now = /* @__PURE__ */ new Date();
     const key = dateKey(now);
     if (key !== todayKey) {
@@ -4995,25 +5353,25 @@ function createScheduler(ctx, config, options = {}) {
       lastRunAt = now.toISOString();
       lastRunSlot = slot;
       lastRunResult = "\u8DF3\u8FC7\uFF1A\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D";
-      console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
+      console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
       return;
     }
     if (!gatewaysReady(ctx, config)) {
       lastRunAt = now.toISOString();
       lastRunSlot = slot;
       lastRunResult = "\u8DF3\u8FC7\uFF1A\u7F51\u5173\u672A\u5C31\u7EEA";
-      console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u7F51\u5173\u672A\u5C31\u7EEA\uFF0C\u672C\u8F6E\u8DF3\u8FC7\uFF08\u8FDE\u4E0A\u540E\u53EF\u624B\u52A8\u751F\u6210\uFF0C\u6216\u7B49\u4E0B\u4E00\u65F6\u6BB5\uFF09`);
+      console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u7F51\u5173\u672A\u5C31\u7EEA\uFF0C\u672C\u8F6E\u8DF3\u8FC7\uFF08\u8FDE\u4E0A\u540E\u53EF\u624B\u52A8\u751F\u6210\uFF0C\u6216\u7B49\u4E0B\u4E00\u65F6\u6BB5\uFF09`);
       return;
     }
     lastRunAt = now.toISOString();
     lastRunSlot = slot;
     lastRunResult = "\u5DF2\u89E6\u53D1";
-    console.info(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\uFF08${due.join("\u3001")}\uFF09`);
+    console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\uFF08${due.join("\u3001")}\uFF09`);
     try {
       startBuild(ctx, config);
     } catch (error) {
-      lastRunResult = `\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf4(error)}`;
-      console.warn(`${TAG6} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf4(error)}`);
+      lastRunResult = `\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf5(error)}`;
+      console.warn(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf5(error)}`);
     }
   }
   function setSettings(input) {
@@ -5021,7 +5379,7 @@ function createScheduler(ctx, config, options = {}) {
     writeSettingsFile({ times: input.times, weekdaysOnly: input.weekdaysOnly });
     markPassed(/* @__PURE__ */ new Date());
     console.info(
-      `${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u5DF2\u66F4\u65B0\uFF1A${settings.times.length > 0 ? settings.times.join("\u3001") : "\u5DF2\u5173\u95ED"}${settings.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\uFF0C\u7ACB\u5373\u751F\u6548`
+      `${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u5DF2\u66F4\u65B0\uFF1A${settings.times.length > 0 ? settings.times.join("\u3001") : "\u5DF2\u5173\u95ED"}${settings.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\uFF0C\u7ACB\u5373\u751F\u6548`
     );
     return state();
   }
@@ -5030,20 +5388,20 @@ function createScheduler(ctx, config, options = {}) {
       try {
         tick();
       } catch (error) {
-        console.warn(`${TAG6} \u5B9A\u65F6\u5224\u5B9A\u51FA\u9519`, error);
+        console.warn(`${TAG8} \u5B9A\u65F6\u5224\u5B9A\u51FA\u9519`, error);
       }
     }, watchMs);
     timer.unref?.();
   }
   return {
     get active() {
-      return active;
+      return active2;
     },
     state,
     setSettings,
     tick,
     stop() {
-      active = false;
+      active2 = false;
       if (timer !== void 0) clearInterval(timer);
       timer = void 0;
     }
@@ -5055,7 +5413,7 @@ function mountScheduleRoute(ctx, scheduler) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG6} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u6539\u5B9A\u65F6\u65F6\u6BB5\uFF08\u53EF\u7528 cordis.patch.yml \u7684 refresh \u914D\u7F6E\uFF09`);
+      console.warn(`${TAG8} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u6539\u5B9A\u65F6\u65F6\u6BB5\uFF08\u53EF\u7528 cordis.patch.yml \u7684 refresh \u914D\u7F6E\uFF09`);
       return;
     }
     inner.effect(
@@ -5067,7 +5425,7 @@ function mountScheduleRoute(ctx, scheduler) {
       }),
       "research-workbench: schedule route"
     );
-    console.info(`${TAG6} \u5B9A\u65F6\u8BBE\u7F6E\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${SCHEDULE_PATH}`);
+    console.info(`${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${SCHEDULE_PATH}`);
   });
 }
 async function handleSchedule(request, scheduler) {
@@ -5102,23 +5460,23 @@ function json2(body, status = 200, headers = {}) {
     headers: { "cache-control": "no-store", ...headers }
   });
 }
-function messageOf4(error) {
+function messageOf5(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
 // src/index.ts
 var name = "research-workbench";
 var inject = ["tools"];
-var TAG7 = "[research-workbench]";
+var TAG9 = "[research-workbench]";
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
-  console.info(`${TAG7} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
+  console.info(`${TAG9} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
   const transport = inspectAndRepairTransport();
   for (const fix of transport.fixes) {
-    console.warn(`${TAG7} \u5DF2\u4FEE\u6B63 transport \u5199\u6CD5\uFF1A${fix.file} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D\uFF08\u5907\u4EFD .bak\uFF0C\u91CD\u542F DSH \u540E\u751F\u6548\uFF09`);
+    console.warn(`${TAG9} \u5DF2\u4FEE\u6B63 transport \u5199\u6CD5\uFF1A${fix.file} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D\uFF08\u5907\u4EFD .bak\uFF0C\u91CD\u542F DSH \u540E\u751F\u6548\uFF09`);
   }
   for (const issue of transport.issues) {
-    console.warn(`${TAG7} transport \u5199\u6CD5\u6709\u95EE\u9898\uFF1A${issue.file} \u7B2C ${issue.line} \u884C\u300C${issue.found}\u300D\u2014\u2014${issue.hint}`);
+    console.warn(`${TAG9} transport \u5199\u6CD5\u6709\u95EE\u9898\uFF1A${issue.file} \u7B2C ${issue.line} \u884C\u300C${issue.found}\u300D\u2014\u2014${issue.hint}`);
   }
   mountGate(ctx, resolved);
   const state = attach(ctx, resolved, reportMount);
@@ -5133,26 +5491,26 @@ function apply(ctx, config = {}) {
   mountKeyRoute(ctx, resolved);
   mountScheduleRoute(ctx, scheduler);
   console.info(
-    `${TAG7} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
+    `${TAG9} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
   );
-  console.info(`${TAG7} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
+  console.info(`${TAG9} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
   const sched = scheduler.state();
   console.info(
-    `${TAG7} \u5B9A\u65F6\u53D6\u6570\uFF1A${sched.enabled ? `${sched.times.join("\u3001")}${sched.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : ""}` : "\u5DF2\u5173\u95ED"}\uFF0C\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539`
+    `${TAG9} \u5B9A\u65F6\u53D6\u6570\uFF1A${sched.enabled ? `${sched.times.join("\u3001")}${sched.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : ""}` : "\u5DF2\u5173\u95ED"}\uFF0C\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539`
   );
-  console.info(`${TAG7} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
+  console.info(`${TAG9} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
 }
 function reportMount(state) {
   if (!state.managerAvailable) {
-    console.info(`${TAG7} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
+    console.info(`${TAG9} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
     return;
   }
   const registered = state.outcomes.filter((item) => item.registered);
   const failed = state.outcomes.filter((item) => !item.registered);
   console.info(
-    `${TAG7} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
+    `${TAG9} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
   );
-  for (const item of failed) console.warn(`${TAG7} ${item.message}`);
+  for (const item of failed) console.warn(`${TAG9} ${item.message}`);
 }
 export {
   apply,

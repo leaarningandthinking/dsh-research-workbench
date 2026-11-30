@@ -8,6 +8,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.ts'
+import { activeDirect } from './direct.ts'
 import { describeStatus, readStatus, type MountResult } from './mcp.ts'
 import type { Scheduler, SchedulerState } from './scheduler.ts'
 import { shortFile, transportReport } from './transport.ts'
@@ -138,7 +139,15 @@ export async function collectStatus(
 ): Promise<StatusValue> {
   const tools = ctx.tools as unknown as ToolsLike
   const all = safeTools(tools)
-  const mcpTools = all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name)
+  // 宿主挂上的 MCP 工具 + 内置直连通道列到的工具，合并成一份——
+  // 否则宿主缺 mcp-manager 时这里永远是空表，面板会误报「连上了但没工具」。
+  const direct = activeDirect()
+  const mcpTools = [
+    ...new Set([
+      ...all.filter(tool => tool.name.startsWith('mcp__')).map(tool => tool.name),
+      ...(direct?.allToolNames() ?? []),
+    ]),
+  ]
 
   const key = await probeKey(ctx, config.apiKeyRef)
   const servers: ServerStatus[] = config.servers.map(spec => {
@@ -183,7 +192,20 @@ export async function collectStatus(
     }
   }
   if (!mount.managerAvailable) {
-    todo.push('当前 profile 未加载 mcp-manager，需启用 @deepseek-ai/dsh-web-app 组合包（它才带 mcp-manager 这一行）。')
+    const directState = direct === null
+      ? null
+      : config.servers.map(spec => ({ spec, status: direct.status(spec.name) }))
+    const blocked = directState?.find(item => item.status?.state === 'blocked')
+    const failed = directState?.find(item => item.status?.state === 'failed')
+    if (directState === null) {
+      todo.push('当前 profile 未加载 mcp-manager，内置直连通道也没建起来：需启用 @deepseek-ai/dsh-web-app 组合包，或重启 DSH。')
+    } else if (blocked !== undefined) {
+      todo.push(`宿主没有 mcp-manager，已切内置直连，但还没绑 API key（${blocked.spec.name} 在等密钥）。绑定后即可取数。`)
+    } else if (failed !== undefined) {
+      todo.push(`宿主没有 mcp-manager，已切内置直连，但 ${failed.spec.name} 直连失败：${failed.status?.lastError ?? '未知原因'}。我先把网关地址与网络查一遍，再试。`)
+    } else {
+      todo.push('宿主没有 mcp-manager（宿主版本差异或该行未激活），已自动切到内置直连通道取数——工作台不受影响，只是这几个网关不会出现在 Agent 的工具列表里。')
+    }
   }
   // 挂载那一刻的注册失败必须显式暴露：以前只写进 mount.outcomes，
   // 面板与 research_status 都看不到，用户只见到一句「未注册」。

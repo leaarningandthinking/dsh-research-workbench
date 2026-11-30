@@ -27,6 +27,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
+import { activeDirect } from './direct.ts'
 import { type McpStatus, type McpManagerLike, readStatus, registeredNames, reconnectServer } from './mcp.ts'
 
 /** 单台网关停在非连接态多久算卡住。 */
@@ -116,11 +117,24 @@ export function createHealer(ctx: Context, config: ResolvedConfig, options: Heal
 
   async function restartNames(names: string[]): Promise<HealOutcome> {
     const target = manager()
-    if (!target) {
-      return { restarted: [], skipped: [], unavailable: true }
-    }
-    if (typeof target.restart !== 'function' && typeof target.register !== 'function') {
-      return { restarted: [], skipped: [], unavailable: true }
+    if (!target || (typeof target.restart !== 'function' && typeof target.register !== 'function')) {
+      // 宿主没有 mcp-manager（版本差异 / 该行未激活）：走内置直连通道重连。
+      // 此时「重启宿主」是无效建议——直连根本不经过宿主。
+      const direct = activeDirect()
+      if (direct === null) return { restarted: [], skipped: names, unavailable: true }
+      const restarted: string[] = []
+      const skipped: string[] = []
+      for (const name of names) {
+        try {
+          await direct.reconnect(name)
+          restarted.push(name)
+          since.set(name, Date.now())
+        } catch (error) {
+          skipped.push(name)
+          console.warn(`${TAG} 直连重连 ${name} 失败：${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      return { restarted, skipped, unavailable: false }
     }
     // 名单查一次：未注册的网关 restart 必抛 unknown server，走 register 重挂载。
     const known = registeredNames(target)

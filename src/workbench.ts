@@ -23,6 +23,7 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ResolvedConfig } from './config.ts'
+import { activeDirect } from './direct.ts'
 import { type Hit, type Metrics, evaluate } from './rules.ts'
 import { audit, type AuditCheck } from './audit.ts'
 import {
@@ -585,7 +586,13 @@ function firstResult(batch: BatchResultLike | undefined | null): BatchResultLike
   return batch.results[0]
 }
 
-/** 一次工具调用；失败返回人话原因，不抛错——单只股票失败不该拖垮整轮生成。 */
+/**
+ * 一次工具调用；失败返回人话原因，不抛错——单只股票失败不该拖垮整轮生成。
+ *
+ * 两条通路：宿主把网关挂上了就优先走宿主（Agent 也能直接用这些工具）；
+ * 宿主没有这台工具（缺 mcp-manager 的旧版本、或某个网关没挂上）就走内置直连，
+ * 网关本身就是标准 MCP 端点，直连拿到的结果与宿主完全同构。
+ */
 async function callOne(
   ctx: Context,
   config: ResolvedConfig,
@@ -595,22 +602,50 @@ async function callOne(
   signal: AbortSignal,
 ): Promise<{ ok: true; value: unknown } | { ok: false; reason: string }> {
   const tools = ctx.tools as unknown as ToolsExecuteLike
-  if (typeof tools.execute !== 'function') return { ok: false, reason: '宿主没有 tools.execute 入口' }
   const server = serverOf(config, tail)
   if (!server) return { ok: false, reason: `配置里没有 ${tail} 网关` }
 
+  const name = `mcp__${server.name}__${tool}`
+  const direct = activeDirect()
+  const hostHas = hasTool(ctx, name)
+
+  if (direct !== null && !hostHas) {
+    try {
+      const value = await direct.call(server.name, tool, args, signal)
+      return { ok: true, value }
+    } catch (error) {
+      return { ok: false, reason: `${tool}：${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+
+  if (typeof tools.execute !== 'function') {
+    if (direct === null) return { ok: false, reason: '宿主没有 tools.execute 入口' }
+  }
+
   try {
-    const batch = await tools.execute({
+    const batch = await tools.execute!({
       calls: [{
         type: 'tool-call',
         id: `${tool}-${Math.random().toString(36).slice(2, 8)}`,
-        name: `mcp__${server.name}__${tool}`,
+        name,
         arguments: JSON.stringify(args),
       }],
       signal,
     })
     const first = firstResult(batch)
     if (!first) {
+      // 宿主没返回结果：如果直连通道在，最后再试一次，免得白瞎一台能连的网关。
+      if (direct !== null) {
+        try {
+          const value = await direct.call(server.name, tool, args, signal)
+          return { ok: true, value }
+        } catch (error) {
+          return {
+            ok: false,
+            reason: `${server.name} 网关没有返回结果（宿主未注册该网关，直连也失败：${error instanceof Error ? error.message : String(error)}）`,
+          }
+        }
+      }
       return { ok: false, reason: `${server.name} 网关没有返回结果（多半是网关未注册或没连上，看面板「数据网关」一栏）` }
     }
     if (first.result.isError) {
@@ -623,6 +658,16 @@ async function callOne(
     return { ok: true, value: first.result.value ?? first.result.content }
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** 宿主工具表里有没有这个名字；读不到就当作没有。 */
+function hasTool(ctx: Context, name: string): boolean {
+  try {
+    const tools = ctx.tools as unknown as { definitions?(): readonly { name: string }[] }
+    return tools.definitions?.().some(tool => tool.name === name) === true
+  } catch {
+    return false
   }
 }
 
