@@ -196,6 +196,10 @@ baseUrl  https://lzcsnew.stocktest.hnchasing.com/ai-gateway/mcp
 
 **DSH 的 patch 是「整行 config 替换」而不是深度合并**，所以上面的键要写全。
 
+> **手工配 MCP 时 `transport` 只认 `streamable-http`（短横线）**。DSH 宿主对 transport 做精确字面量
+> 校验（`z.const("streamable-http")`），没有别名、没有驼峰归一化——写成 `streamableHttp`（Cherry Studio
+> 等客户端的习惯写法）或 `StreamableHTTP`（SDK 类名写法）会在激活时直接校验失败，网关挂「未注册」。
+
 ## 验证
 
 装完直接问模型：
