@@ -9,6 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ResolvedConfig } from './config.ts'
 import { activeDirect } from './direct.ts'
+import { keyFingerprint } from './keyinfo.ts'
 import { describeStatus, readStatus, type MountResult } from './mcp.ts'
 import type { Scheduler, SchedulerState } from './scheduler.ts'
 import { shortFile, transportReport } from './transport.ts'
@@ -30,6 +31,16 @@ export interface StatusValue {
   keySource: string
   /** 面板能否直接写入这个引用；凭证服务缺席时为 false。 */
   keyWritable: boolean
+  /**
+   * 已解析到的密钥尾号（最后 4 位）。给人对账用：换了 key 到底生效没有，
+   * 看一眼尾号就够了，不必把整串密钥显示出来。未绑定时为空串。
+   */
+  keyTail: string
+  /**
+   * 密钥指纹（SHA-256 前 8 位十六进制）。尾号相同但中间不同的两把 key
+   * 靠这个区分；哈希不可逆，可以安全地露在页面上。
+   */
+  keyPrint: string
   connectedCount: number
   servers: ServerStatus[]
   tools: string[]
@@ -76,6 +87,8 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
             keyConfigured: { type: 'boolean', description: '凭证缝能否解析到该密钥' },
             keySource: { type: 'string', description: '密钥来源层，例如 env / file / user-env' },
             keyWritable: { type: 'boolean', description: '面板能否直接写入该密钥（凭证服务缺席时为 false）' },
+            keyTail: { type: 'string', description: '已解析密钥的尾号（最后 4 位，用于核对换 key 是否生效）；未绑定为空串' },
+            keyPrint: { type: 'string', description: '密钥指纹（SHA-256 前 8 位），用于区分尾号相同的不同 key' },
             connectedCount: { type: 'number', description: '已连接成功的网关数' },
             servers: {
               type: 'array',
@@ -234,6 +247,8 @@ export async function collectStatus(
     keyConfigured: key.configured,
     keySource: key.source,
     keyWritable: key.writable,
+    keyTail: key.tail,
+    keyPrint: key.print,
     connectedCount: connected.length,
     servers,
     tools: mcpTools.sort(),
@@ -252,12 +267,14 @@ export async function collectStatus(
   }
 }
 
+export { keyFingerprint } from './keyinfo.ts'
+
 async function probeKey(
   ctx: Context,
   ref: string,
-): Promise<{ configured: boolean; source: string; writable: boolean }> {
+): Promise<{ configured: boolean; source: string; writable: boolean; tail: string; print: string }> {
   const credentials = ctx.get('credentials') as CredentialsLike | undefined
-  if (!credentials) return { configured: false, source: 'credentials 服务未挂载', writable: false }
+  if (!credentials) return { configured: false, source: 'credentials 服务未挂载', writable: false, tail: '', print: '' }
 
   // 面板要靠这一位决定「显示输入框」还是「显示手工写文件的指引」。
   let writable = false
@@ -271,12 +288,11 @@ async function probeKey(
 
   try {
     const resolved = await credentials.resolve(ref)
-    return resolved
-      ? { configured: true, source: resolved.source, writable }
-      : { configured: false, source: '未绑定', writable }
+    if (!resolved) return { configured: false, source: '未绑定', writable, tail: '', print: '' }
+    return { configured: true, source: resolved.source, writable, ...keyFingerprint(resolved.value) }
   } catch (error) {
     // 引用名不合语法时凭证缝会抛错，按「未绑定」处理并说明原因。
-    return { configured: false, source: messageOf(error), writable }
+    return { configured: false, source: messageOf(error), writable, tail: '', print: '' }
   }
 }
 
@@ -296,6 +312,8 @@ type StatusView = {
   keyConfigured?: boolean
   keySource?: string
   keyWritable?: boolean
+  keyTail?: string
+  keyPrint?: string
   connectedCount?: number
   servers?: ReadonlyArray<Partial<ServerStatus>>
   tools?: string[]
@@ -323,7 +341,9 @@ function renderStatus(value: StatusView): string {
   const lines = [
     `投研工作台：${value.ready === true ? '✅ 就绪' : '⚠️ 未就绪'}（网关 ${value.connectedCount ?? 0}/${servers.length} 已连接）`,
     `地址　${value.baseUrl ?? '-'}`,
-    `密钥　${value.keyRef ?? '-'} ${value.keyConfigured === true ? `已绑定（来源 ${value.keySource ?? '未知'}）` : '未绑定'}`,
+    `密钥　${value.keyRef ?? '-'} ${value.keyConfigured === true
+      ? `已绑定（来源 ${value.keySource ?? '未知'}${value.keyTail ? `，尾号 ${value.keyTail}` : ''}${value.keyPrint ? `，指纹 ${value.keyPrint}` : ''}）`
+      : '未绑定'}`,
     '网关',
   ]
   for (const item of servers) {

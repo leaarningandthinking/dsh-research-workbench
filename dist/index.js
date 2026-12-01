@@ -583,6 +583,17 @@ function mountGate(ctx, config, guardMcpWrites = true) {
 // src/tools.ts
 import { defineTool } from "@deepseek-ai/dsh-tools";
 
+// src/keyinfo.ts
+import { createHash } from "node:crypto";
+function keyFingerprint(value) {
+  const trimmed = value.trim();
+  if (trimmed === "") return { tail: "", print: "" };
+  return {
+    tail: trimmed.slice(-4),
+    print: createHash("sha256").update(trimmed).digest("hex").slice(0, 8)
+  };
+}
+
 // src/transport.ts
 import { existsSync as existsSync2, readFileSync as readFileSync2, readdirSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
@@ -730,6 +741,8 @@ function registerStatusTool(ctx, config, mount, scheduler) {
             keyConfigured: { type: "boolean", description: "\u51ED\u8BC1\u7F1D\u80FD\u5426\u89E3\u6790\u5230\u8BE5\u5BC6\u94A5" },
             keySource: { type: "string", description: "\u5BC6\u94A5\u6765\u6E90\u5C42\uFF0C\u4F8B\u5982 env / file / user-env" },
             keyWritable: { type: "boolean", description: "\u9762\u677F\u80FD\u5426\u76F4\u63A5\u5199\u5165\u8BE5\u5BC6\u94A5\uFF08\u51ED\u8BC1\u670D\u52A1\u7F3A\u5E2D\u65F6\u4E3A false\uFF09" },
+            keyTail: { type: "string", description: "\u5DF2\u89E3\u6790\u5BC6\u94A5\u7684\u5C3E\u53F7\uFF08\u6700\u540E 4 \u4F4D\uFF0C\u7528\u4E8E\u6838\u5BF9\u6362 key \u662F\u5426\u751F\u6548\uFF09\uFF1B\u672A\u7ED1\u5B9A\u4E3A\u7A7A\u4E32" },
+            keyPrint: { type: "string", description: "\u5BC6\u94A5\u6307\u7EB9\uFF08SHA-256 \u524D 8 \u4F4D\uFF09\uFF0C\u7528\u4E8E\u533A\u5206\u5C3E\u53F7\u76F8\u540C\u7684\u4E0D\u540C key" },
             connectedCount: { type: "number", description: "\u5DF2\u8FDE\u63A5\u6210\u529F\u7684\u7F51\u5173\u6570" },
             servers: {
               type: "array",
@@ -860,6 +873,8 @@ async function collectStatus(ctx, config, mount, scheduler) {
     keyConfigured: key.configured,
     keySource: key.source,
     keyWritable: key.writable,
+    keyTail: key.tail,
+    keyPrint: key.print,
     connectedCount: connected.length,
     servers,
     tools: mcpTools.sort(),
@@ -879,7 +894,7 @@ async function collectStatus(ctx, config, mount, scheduler) {
 }
 async function probeKey(ctx, ref) {
   const credentials = ctx.get("credentials");
-  if (!credentials) return { configured: false, source: "credentials \u670D\u52A1\u672A\u6302\u8F7D", writable: false };
+  if (!credentials) return { configured: false, source: "credentials \u670D\u52A1\u672A\u6302\u8F7D", writable: false, tail: "", print: "" };
   let writable = false;
   if (typeof credentials.describe === "function") {
     try {
@@ -890,9 +905,10 @@ async function probeKey(ctx, ref) {
   }
   try {
     const resolved = await credentials.resolve(ref);
-    return resolved ? { configured: true, source: resolved.source, writable } : { configured: false, source: "\u672A\u7ED1\u5B9A", writable };
+    if (!resolved) return { configured: false, source: "\u672A\u7ED1\u5B9A", writable, tail: "", print: "" };
+    return { configured: true, source: resolved.source, writable, ...keyFingerprint(resolved.value) };
   } catch (error) {
-    return { configured: false, source: messageOf3(error), writable };
+    return { configured: false, source: messageOf3(error), writable, tail: "", print: "" };
   }
 }
 function safeTools(tools) {
@@ -911,7 +927,7 @@ function renderStatus(value) {
   const lines = [
     `\u6295\u7814\u5DE5\u4F5C\u53F0\uFF1A${value.ready === true ? "\u2705 \u5C31\u7EEA" : "\u26A0\uFE0F \u672A\u5C31\u7EEA"}\uFF08\u7F51\u5173 ${value.connectedCount ?? 0}/${servers.length} \u5DF2\u8FDE\u63A5\uFF09`,
     `\u5730\u5740\u3000${value.baseUrl ?? "-"}`,
-    `\u5BC6\u94A5\u3000${value.keyRef ?? "-"} ${value.keyConfigured === true ? `\u5DF2\u7ED1\u5B9A\uFF08\u6765\u6E90 ${value.keySource ?? "\u672A\u77E5"}\uFF09` : "\u672A\u7ED1\u5B9A"}`,
+    `\u5BC6\u94A5\u3000${value.keyRef ?? "-"} ${value.keyConfigured === true ? `\u5DF2\u7ED1\u5B9A\uFF08\u6765\u6E90 ${value.keySource ?? "\u672A\u77E5"}${value.keyTail ? `\uFF0C\u5C3E\u53F7 ${value.keyTail}` : ""}${value.keyPrint ? `\uFF0C\u6307\u7EB9 ${value.keyPrint}` : ""}\uFF09` : "\u672A\u7ED1\u5B9A"}`,
     "\u7F51\u5173"
   ];
   for (const item of servers) {
@@ -4133,6 +4149,9 @@ async function reportAiOf(ctx, facts) {
   }
 }
 
+// src/version.ts
+var PLUGIN_VERSION = true ? "0.9.5" : "dev";
+
 // src/workbench.ts
 var TAG6 = "[research-workbench]";
 var CALLS = [
@@ -4677,6 +4696,7 @@ async function buildSnapshot(ctx, config, options) {
   );
   const snapshot = {
     version: 2,
+    pluginVersion: PLUGIN_VERSION,
     generatedAt: now.toISOString(),
     tradeDate,
     session: intraday ? "intraday" : "close",
@@ -5299,12 +5319,15 @@ async function handleKey(request, ctx, config) {
   }
   const restart = scheduleRestart(ctx, config, warnings);
   console.info(`${TAG8} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  const fingerprint = keyFingerprint(key);
   return json({
     ok: true,
     value: {
       ref: config.apiKeyRef,
       saved: true,
       cleared: false,
+      keyTail: fingerprint.tail,
+      keyPrint: fingerprint.print,
       restart,
       warnings
     }

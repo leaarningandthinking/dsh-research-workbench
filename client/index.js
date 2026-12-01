@@ -33,6 +33,9 @@ const KEY_URL = 'api/dsh-research-workbench/key'
 const SCHEDULE_URL = 'api/dsh-research-workbench/schedule'
 const AI_URL = 'api/dsh-research-workbench/ai'
 
+/** 构建时注入的本插件版本（见 scripts/build.mjs 的 define）。 */
+const VERSION = typeof __RW_VERSION__ === 'string' ? __RW_VERSION__ : 'dev'
+
 /* ── 配色（与原工作台生成页同一套 token） ─────────────────────────────────
  * 涨红 #C8322B、跌绿 #12805C（A 股惯例）；品牌深蓝 #1A4E7A。
  * 表面与文字走宿主别名变量（深浅主题自动跟随），括号里是参考稿兜底值。
@@ -113,6 +116,16 @@ const CSS = `
 .rw-bar-in{height:100%;border-radius:999px;background:linear-gradient(90deg,${BRAND},${BRAND_LIGHT});transition:width .35s ease}
 .rw-bar-in.err{background:var(--rw-fail)}
 .rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:var(--rw-fail)}
+/* 密钥卡里的「当前已连接 · 尾号 / 指纹」：换 key 后靠这一行对账 */
+.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+/* 重新生成失败：有旧结果时也必须看得见，否则就是「点了没反应」 */
+.rw-failbar{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border-radius:10px;margin-bottom:12px;background:var(--rw-wash-warn);color:var(--dsw-alias-label-primary,#111417);font-size:12.5px;line-height:1.55;border:1px solid var(--rw-bd-warn)}
+.rw-failbar b{font-weight:600}
+.rw-failbar .rw-failbar-go{margin-left:auto;flex:0 0 auto}
 .rw-bind{border-radius:16px;padding:20px 22px;margin-bottom:16px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);
   background:var(--dsw-alias-bg-layer-1,#fff)}
 .rw-bind-hd{display:flex;gap:11px;align-items:flex-start;margin-bottom:14px}
@@ -707,9 +720,12 @@ function BindCard({ value, onDone }) {
       const result = body.value ?? {}
       const warns = Array.isArray(result.warnings) ? result.warnings : []
       setPhase('saved')
+      const stamp = typeof result.keyTail === 'string' && result.keyTail !== ''
+        ? `已保存，写入的 key 尾号 ${result.keyTail}${typeof result.keyPrint === 'string' && result.keyPrint !== '' ? `（指纹 ${result.keyPrint}）` : ''}。`
+        : '已保存。'
       setMessage(result.restart === 'unavailable'
-        ? '已保存。但当前客户端无法自动重连（没有 MCP 管理器）：请完全退出并重启 DSH，重启后网关会用新密钥建连。'
-        : '已保存。四个网关正在用新密钥重连，几秒后这里会自动刷新。')
+        ? `${stamp}但当前客户端无法自动重连（没有 MCP 管理器）：请完全退出并重启 DSH，重启后网关会用新密钥建连。`
+        : `${stamp}四个网关正在用新密钥重连，几秒后这里会自动刷新。`)
       setWarnings(warns)
       if (onDone) onDone()
     } catch (failure) {
@@ -731,6 +747,23 @@ function BindCard({ value, onDone }) {
   }
 
   const saving = phase === 'saving'
+  const connected = value?.keyConfigured === true
+  const tail = typeof value?.keyTail === 'string' ? value.keyTail : ''
+  const print = typeof value?.keyPrint === 'string' ? value.keyPrint : ''
+
+  // 已连接时把「当前生效的那把 key」的尾号与指纹摆出来：
+  // 换 key 之后尾号没变 = 根本没写进去（这次就是这个问题），一眼可判。
+  const keyNow = h('div', { className: 'rw-keynow' },
+    h('span', { className: 'rw-keynow-lb' }, connected ? '当前已连接' : '当前未绑定密钥'),
+    connected
+      ? h('span', { className: 'rw-keynow-v' }, tail === '' ? '尾号 —' : `尾号 ${tail}`)
+      : null,
+    connected && print !== '' ? h('span', { className: 'rw-keynow-v' }, `指纹 ${print}`) : null,
+    connected && value?.keySource ? h('span', { className: 'rw-keynow-src' }, `来源 ${value.keySource}`) : null,
+    h('span', { className: 'rw-keynow-tip' }, connected
+      ? '保存后这一行会换成新 key 的尾号与指纹；如果还显示旧尾号，说明没写进去（看下面的报错）。'
+      : '把 key 粘进下面输入框，保存后这里会显示它的尾号，便于下次核对。'),
+  )
 
   return h('div', { className: 'rw-bind' },
     h('div', { className: 'rw-bind-hd' },
@@ -740,6 +773,7 @@ function BindCard({ value, onDone }) {
         h('p', null, '粘贴一次即可。密钥只写进本机凭证库（权限 0600），不经过对话、不进日志，也不会随报告上传。'),
       ),
     ),
+    keyNow,
     h('div', { className: 'rw-form' },
       h('div', { className: 'rw-field' },
         h('input', {
@@ -2119,6 +2153,31 @@ function Workbench() {
 
   const stats = snapshot?.stats
 
+  // 重建失败时，旧结果会继续显示——不主动说一句，用户只会觉得「点了没反应」。
+  // 旧版这里只有 running 才渲染进度条（错误写在里面），所以失败等于静默。
+  const failedBuild = build?.state === 'error'
+  const failStrip = failedBuild
+    ? h('div', { className: 'rw-failbar' },
+      h(WarnIcon, { size: 14 }),
+      h('span', null,
+        h('b', null, '上次重新生成失败：'),
+        build?.error || '未知原因',
+        snapshot ? `（下面仍然是 ${new Date(snapshot.generatedAt).toLocaleString('zh-CN', { hour12: false })} 生成的旧结果）` : ''),
+      h('button', { className: 'rw-btn rw-failbar-go', onClick: () => { void start() }, disabled: running || !ready }, '重试'),
+    )
+    : null
+
+  // 结果是谁生成的：快照里的版本与本页版本不一致，说明宿主进程还拿着旧代码。
+  // 覆盖 dist 不会热更，只有重启 DSH 才会重新 import——这是「升级了没生效」的头号原因。
+  const madeBy = snapshot ? (typeof snapshot.pluginVersion === 'string' ? snapshot.pluginVersion : '') : VERSION
+  const versionSkew = snapshot !== null && madeBy !== VERSION
+  const skewStrip = versionSkew
+    ? h('div', { className: 'rw-msg warn', style: { marginBottom: 12 } },
+      h(WarnIcon, { size: 13 }),
+      h('span', null, `界面已是 v${VERSION}，但这份结果由 ${madeBy === '' ? '旧版本' : `v${madeBy}`} 生成：宿主仍在跑旧代码。`
+        + '请完全退出并重启 DSH，再点右上「重新生成」；不重启的话新功能不会生效。'))
+    : null
+
   return h('div', { className: 'rw-root' },
     h('div', { className: 'rw-shell' },
       h('div', { className: 'rw-top' },
@@ -2127,6 +2186,7 @@ function Workbench() {
           h('h1', { className: 'rw-h1' }, '智投工作台', badge),
           h('p', { className: 'rw-sub' }, snapshot
             ? `自选股 ${stats.pool} 只 · 数据 ${snapshot.tradeDate}${snapshot.session === 'intraday' ? '（盘中）' : '收盘'} · 生成于 ${new Date(snapshot.generatedAt).toLocaleString('zh-CN', { hour12: false })}`
+              + ` · v${madeBy === '' ? VERSION : madeBy}`
               + (schedEnabled ? ` · 下次自动更新 ${fmtWhen(sched?.nextRunAt)}` : '')
             : '行情 · 财务 · 资讯 · 自选股，一个 key 全部接通'),
         ),
@@ -2175,6 +2235,14 @@ function Workbench() {
       showAi ? h(AiCard, { value: ai, onSaved: next => { setAi(next); void reload() } }) : null,
 
       error ? h('div', { className: 'rw-msg err', style: { marginBottom: 12 } }, h(WarnIcon, { size: 13 }), h('span', null, error)) : null,
+      skewStrip,
+      failStrip,
+      snapshot !== null && !ready && !running
+        ? h('div', { className: 'rw-msg warn', style: { marginBottom: 12 } },
+          h(WarnIcon, { size: 13 }),
+          h('span', null, `网关只有 ${connected}/${servers} 连上，右上「重新生成」因此是灰的、点不动。`
+            + (bound ? '先看左侧「智投工作台」的网关状态：失败的卡上写了原因，点卡片上的「重连」可以逐台重试。' : '先绑定密钥。')))
+        : null,
 
       !snapshot && bound
         ? h('div', null,
@@ -2588,4 +2656,4 @@ export function apply(ctx) {
 export default { name, inject, apply }
 
 /* 供渲染冒烟（scripts/render-smoke.mjs）引用的视图组件；不影响插件默认导出契约。 */
-export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard }
+export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard, BindCard }

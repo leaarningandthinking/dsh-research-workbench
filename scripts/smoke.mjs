@@ -126,7 +126,11 @@ function makeCtx({ keyValue, readyNames, executeStub } = {}) {
   assert.equal(value.tools.length, 5)
   assert.deepEqual(value.watchlistLikeTools, ['mcp__lz-optional-stock__get_optional_stock_list'])
   assert.deepEqual(value.todo, [])
-  console.log('✓ 场景2 全通：ready =', value.ready, '| 工具', value.tools.length, '个')
+  // 尾号 / 指纹：页面靠它们核对「换的 key 到底生效没有」，且绝不能带出完整密钥
+  assert.equal(value.keyTail, 'k', '只有 1 个字符时尾号就是它本身')
+  assert.match(value.keyPrint, /^[0-9a-f]{8}$/, '指纹应是 8 位十六进制')
+  assert.ok(!JSON.stringify(value).includes('CXZQ_TESTKEY'), '状态里不得出现明文密钥')
+  console.log('✓ 场景2 全通：ready =', value.ready, '| 工具', value.tools.length, '个 | 尾号', value.keyTail, '指纹', value.keyPrint)
 }
 
 /* ---- 场景 3：未绑密钥 —— 应只提示绑 key，不误判成网关故障 ---- */
@@ -136,6 +140,8 @@ function makeCtx({ keyValue, readyNames, executeStub } = {}) {
   const value = await tools.find(tool => tool.name === 'research_status').execute({})
   assert.equal(value.ready, false)
   assert.equal(value.keyConfigured, false)
+  assert.equal(value.keyTail, '', '未绑定时尾号为空串，页面据此显示「未绑定」')
+  assert.equal(value.keyPrint, '', '未绑定时指纹为空串')
   assert.ok(value.todo.some(item => item.includes('CXZQ_API_KEY')), '应提示绑密钥')
   console.log('✓ 场景3 未绑密钥：', value.todo[0])
 }

@@ -18,6 +18,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ResolvedConfig } from './config.ts'
 import { activeDirect } from './direct.ts'
+import { keyFingerprint } from './keyinfo.ts'
 import { type McpManagerLike, registeredNames, reconnectServer } from './mcp.ts'
 
 /** 与 client 侧 `api/dsh-research-workbench/key`（相对路径）对应。 */
@@ -139,12 +140,17 @@ async function handleKey(request: Request, ctx: Context, config: ResolvedConfig)
   const restart = scheduleRestart(ctx, config, warnings)
   console.info(`${TAG} 已在面板绑定 ${config.apiKeyRef}（${key.length} 字符），网关重连：${restart}`)
 
+  // 回尾号与指纹：页面保存后能立刻核对「写进去的是不是这把 key」，
+  // 这也是排查「换了 key 却没生效」最直接的证据（完整密钥永不回显）。
+  const fingerprint = keyFingerprint(key)
   return json({
     ok: true,
     value: {
       ref: config.apiKeyRef,
       saved: true,
       cleared: false,
+      keyTail: fingerprint.tail,
+      keyPrint: fingerprint.print,
       restart,
       warnings,
     },

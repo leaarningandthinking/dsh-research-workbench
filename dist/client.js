@@ -27,6 +27,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var index_exports = {};
 __export(index_exports, {
   AiCard: () => AiCard,
+  BindCard: () => BindCard,
   CardsView: () => CardsView,
   ClientView: () => ClientView,
   Coverage: () => Coverage,
@@ -53,6 +54,7 @@ var RECONNECT_URL = "api/dsh-research-workbench/reconnect";
 var KEY_URL = "api/dsh-research-workbench/key";
 var SCHEDULE_URL = "api/dsh-research-workbench/schedule";
 var AI_URL = "api/dsh-research-workbench/ai";
+var VERSION = true ? "0.9.5" : "dev";
 var BRAND_DEEP = "#123B5E";
 var BRAND = "#1A4E7A";
 var BRAND_LIGHT = "#2C6699";
@@ -124,6 +126,16 @@ var CSS = `
 .rw-bar-in{height:100%;border-radius:999px;background:linear-gradient(90deg,${BRAND},${BRAND_LIGHT});transition:width .35s ease}
 .rw-bar-in.err{background:var(--rw-fail)}
 .rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:var(--rw-fail)}
+/* \u5BC6\u94A5\u5361\u91CC\u7684\u300C\u5F53\u524D\u5DF2\u8FDE\u63A5 \xB7 \u5C3E\u53F7 / \u6307\u7EB9\u300D\uFF1A\u6362 key \u540E\u9760\u8FD9\u4E00\u884C\u5BF9\u8D26 */
+.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+/* \u91CD\u65B0\u751F\u6210\u5931\u8D25\uFF1A\u6709\u65E7\u7ED3\u679C\u65F6\u4E5F\u5FC5\u987B\u770B\u5F97\u89C1\uFF0C\u5426\u5219\u5C31\u662F\u300C\u70B9\u4E86\u6CA1\u53CD\u5E94\u300D */
+.rw-failbar{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border-radius:10px;margin-bottom:12px;background:var(--rw-wash-warn);color:var(--dsw-alias-label-primary,#111417);font-size:12.5px;line-height:1.55;border:1px solid var(--rw-bd-warn)}
+.rw-failbar b{font-weight:600}
+.rw-failbar .rw-failbar-go{margin-left:auto;flex:0 0 auto}
 .rw-bind{border-radius:16px;padding:20px 22px;margin-bottom:16px;border:1px solid var(--dsw-alias-border-l,#E6E8EC);
   background:var(--dsw-alias-bg-layer-1,#fff)}
 .rw-bind-hd{display:flex;gap:11px;align-items:flex-start;margin-bottom:14px}
@@ -724,7 +736,8 @@ function BindCard({ value, onDone }) {
       const result = body.value ?? {};
       const warns = Array.isArray(result.warnings) ? result.warnings : [];
       setPhase("saved");
-      setMessage(result.restart === "unavailable" ? "\u5DF2\u4FDD\u5B58\u3002\u4F46\u5F53\u524D\u5BA2\u6237\u7AEF\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF08\u6CA1\u6709 MCP \u7BA1\u7406\u5668\uFF09\uFF1A\u8BF7\u5B8C\u5168\u9000\u51FA\u5E76\u91CD\u542F DSH\uFF0C\u91CD\u542F\u540E\u7F51\u5173\u4F1A\u7528\u65B0\u5BC6\u94A5\u5EFA\u8FDE\u3002" : "\u5DF2\u4FDD\u5B58\u3002\u56DB\u4E2A\u7F51\u5173\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u8FDE\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u81EA\u52A8\u5237\u65B0\u3002");
+      const stamp = typeof result.keyTail === "string" && result.keyTail !== "" ? `\u5DF2\u4FDD\u5B58\uFF0C\u5199\u5165\u7684 key \u5C3E\u53F7 ${result.keyTail}${typeof result.keyPrint === "string" && result.keyPrint !== "" ? `\uFF08\u6307\u7EB9 ${result.keyPrint}\uFF09` : ""}\u3002` : "\u5DF2\u4FDD\u5B58\u3002";
+      setMessage(result.restart === "unavailable" ? `${stamp}\u4F46\u5F53\u524D\u5BA2\u6237\u7AEF\u65E0\u6CD5\u81EA\u52A8\u91CD\u8FDE\uFF08\u6CA1\u6709 MCP \u7BA1\u7406\u5668\uFF09\uFF1A\u8BF7\u5B8C\u5168\u9000\u51FA\u5E76\u91CD\u542F DSH\uFF0C\u91CD\u542F\u540E\u7F51\u5173\u4F1A\u7528\u65B0\u5BC6\u94A5\u5EFA\u8FDE\u3002` : `${stamp}\u56DB\u4E2A\u7F51\u5173\u6B63\u5728\u7528\u65B0\u5BC6\u94A5\u91CD\u8FDE\uFF0C\u51E0\u79D2\u540E\u8FD9\u91CC\u4F1A\u81EA\u52A8\u5237\u65B0\u3002`);
       setWarnings(warns);
       if (onDone) onDone();
     } catch (failure) {
@@ -744,6 +757,18 @@ function BindCard({ value, onDone }) {
     }
   };
   const saving = phase === "saving";
+  const connected = value?.keyConfigured === true;
+  const tail = typeof value?.keyTail === "string" ? value.keyTail : "";
+  const print = typeof value?.keyPrint === "string" ? value.keyPrint : "";
+  const keyNow = (0, import_react.createElement)(
+    "div",
+    { className: "rw-keynow" },
+    (0, import_react.createElement)("span", { className: "rw-keynow-lb" }, connected ? "\u5F53\u524D\u5DF2\u8FDE\u63A5" : "\u5F53\u524D\u672A\u7ED1\u5B9A\u5BC6\u94A5"),
+    connected ? (0, import_react.createElement)("span", { className: "rw-keynow-v" }, tail === "" ? "\u5C3E\u53F7 \u2014" : `\u5C3E\u53F7 ${tail}`) : null,
+    connected && print !== "" ? (0, import_react.createElement)("span", { className: "rw-keynow-v" }, `\u6307\u7EB9 ${print}`) : null,
+    connected && value?.keySource ? (0, import_react.createElement)("span", { className: "rw-keynow-src" }, `\u6765\u6E90 ${value.keySource}`) : null,
+    (0, import_react.createElement)("span", { className: "rw-keynow-tip" }, connected ? "\u4FDD\u5B58\u540E\u8FD9\u4E00\u884C\u4F1A\u6362\u6210\u65B0 key \u7684\u5C3E\u53F7\u4E0E\u6307\u7EB9\uFF1B\u5982\u679C\u8FD8\u663E\u793A\u65E7\u5C3E\u53F7\uFF0C\u8BF4\u660E\u6CA1\u5199\u8FDB\u53BB\uFF08\u770B\u4E0B\u9762\u7684\u62A5\u9519\uFF09\u3002" : "\u628A key \u7C98\u8FDB\u4E0B\u9762\u8F93\u5165\u6846\uFF0C\u4FDD\u5B58\u540E\u8FD9\u91CC\u4F1A\u663E\u793A\u5B83\u7684\u5C3E\u53F7\uFF0C\u4FBF\u4E8E\u4E0B\u6B21\u6838\u5BF9\u3002")
+  );
   return (0, import_react.createElement)(
     "div",
     { className: "rw-bind" },
@@ -758,6 +783,7 @@ function BindCard({ value, onDone }) {
         (0, import_react.createElement)("p", null, "\u7C98\u8D34\u4E00\u6B21\u5373\u53EF\u3002\u5BC6\u94A5\u53EA\u5199\u8FDB\u672C\u673A\u51ED\u8BC1\u5E93\uFF08\u6743\u9650 0600\uFF09\uFF0C\u4E0D\u7ECF\u8FC7\u5BF9\u8BDD\u3001\u4E0D\u8FDB\u65E5\u5FD7\uFF0C\u4E5F\u4E0D\u4F1A\u968F\u62A5\u544A\u4E0A\u4F20\u3002")
       )
     ),
+    keyNow,
     (0, import_react.createElement)(
       "div",
       { className: "rw-form" },
@@ -2624,6 +2650,30 @@ function Workbench() {
     !bound ? "\u5F85\u7ED1\u5B9A\u5BC6\u94A5" : reconnecting || retrying ? "\u91CD\u8FDE\u4E2D" : failed > 0 ? `${failed} \u4E2A\u7F51\u5173\u8FDE\u63A5\u5931\u8D25` : "\u8FDE\u63A5\u4E2D"
   );
   const stats = snapshot?.stats;
+  const failedBuild = build?.state === "error";
+  const failStrip = failedBuild ? (0, import_react.createElement)(
+    "div",
+    { className: "rw-failbar" },
+    (0, import_react.createElement)(WarnIcon, { size: 14 }),
+    (0, import_react.createElement)(
+      "span",
+      null,
+      (0, import_react.createElement)("b", null, "\u4E0A\u6B21\u91CD\u65B0\u751F\u6210\u5931\u8D25\uFF1A"),
+      build?.error || "\u672A\u77E5\u539F\u56E0",
+      snapshot ? `\uFF08\u4E0B\u9762\u4ECD\u7136\u662F ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })} \u751F\u6210\u7684\u65E7\u7ED3\u679C\uFF09` : ""
+    ),
+    (0, import_react.createElement)("button", { className: "rw-btn rw-failbar-go", onClick: () => {
+      void start();
+    }, disabled: running || !ready }, "\u91CD\u8BD5")
+  ) : null;
+  const madeBy = snapshot ? typeof snapshot.pluginVersion === "string" ? snapshot.pluginVersion : "" : VERSION;
+  const versionSkew = snapshot !== null && madeBy !== VERSION;
+  const skewStrip = versionSkew ? (0, import_react.createElement)(
+    "div",
+    { className: "rw-msg warn", style: { marginBottom: 12 } },
+    (0, import_react.createElement)(WarnIcon, { size: 13 }),
+    (0, import_react.createElement)("span", null, `\u754C\u9762\u5DF2\u662F v${VERSION}\uFF0C\u4F46\u8FD9\u4EFD\u7ED3\u679C\u7531 ${madeBy === "" ? "\u65E7\u7248\u672C" : `v${madeBy}`} \u751F\u6210\uFF1A\u5BBF\u4E3B\u4ECD\u5728\u8DD1\u65E7\u4EE3\u7801\u3002\u8BF7\u5B8C\u5168\u9000\u51FA\u5E76\u91CD\u542F DSH\uFF0C\u518D\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\uFF1B\u4E0D\u91CD\u542F\u7684\u8BDD\u65B0\u529F\u80FD\u4E0D\u4F1A\u751F\u6548\u3002`)
+  ) : null;
   return (0, import_react.createElement)(
     "div",
     { className: "rw-root" },
@@ -2638,7 +2688,7 @@ function Workbench() {
           "div",
           { className: "rw-titlebox" },
           (0, import_react.createElement)("h1", { className: "rw-h1" }, "\u667A\u6295\u5DE5\u4F5C\u53F0", badge),
-          (0, import_react.createElement)("p", { className: "rw-sub" }, snapshot ? `\u81EA\u9009\u80A1 ${stats.pool} \u53EA \xB7 \u6570\u636E ${snapshot.tradeDate}${snapshot.session === "intraday" ? "\uFF08\u76D8\u4E2D\uFF09" : "\u6536\u76D8"} \xB7 \u751F\u6210\u4E8E ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })}` + (schedEnabled ? ` \xB7 \u4E0B\u6B21\u81EA\u52A8\u66F4\u65B0 ${fmtWhen(sched?.nextRunAt)}` : "") : "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
+          (0, import_react.createElement)("p", { className: "rw-sub" }, snapshot ? `\u81EA\u9009\u80A1 ${stats.pool} \u53EA \xB7 \u6570\u636E ${snapshot.tradeDate}${snapshot.session === "intraday" ? "\uFF08\u76D8\u4E2D\uFF09" : "\u6536\u76D8"} \xB7 \u751F\u6210\u4E8E ${new Date(snapshot.generatedAt).toLocaleString("zh-CN", { hour12: false })} \xB7 v${madeBy === "" ? VERSION : madeBy}` + (schedEnabled ? ` \xB7 \u4E0B\u6B21\u81EA\u52A8\u66F4\u65B0 ${fmtWhen(sched?.nextRunAt)}` : "") : "\u884C\u60C5 \xB7 \u8D22\u52A1 \xB7 \u8D44\u8BAF \xB7 \u81EA\u9009\u80A1\uFF0C\u4E00\u4E2A key \u5168\u90E8\u63A5\u901A")
         ),
         (0, import_react.createElement)(
           "div",
@@ -2703,6 +2753,14 @@ function Workbench() {
         void reload();
       } }) : null,
       error ? (0, import_react.createElement)("div", { className: "rw-msg err", style: { marginBottom: 12 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null,
+      skewStrip,
+      failStrip,
+      snapshot !== null && !ready && !running ? (0, import_react.createElement)(
+        "div",
+        { className: "rw-msg warn", style: { marginBottom: 12 } },
+        (0, import_react.createElement)(WarnIcon, { size: 13 }),
+        (0, import_react.createElement)("span", null, `\u7F51\u5173\u53EA\u6709 ${connected}/${servers} \u8FDE\u4E0A\uFF0C\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u56E0\u6B64\u662F\u7070\u7684\u3001\u70B9\u4E0D\u52A8\u3002` + (bound ? "\u5148\u770B\u5DE6\u4FA7\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\u7684\u7F51\u5173\u72B6\u6001\uFF1A\u5931\u8D25\u7684\u5361\u4E0A\u5199\u4E86\u539F\u56E0\uFF0C\u70B9\u5361\u7247\u4E0A\u7684\u300C\u91CD\u8FDE\u300D\u53EF\u4EE5\u9010\u53F0\u91CD\u8BD5\u3002" : "\u5148\u7ED1\u5B9A\u5BC6\u94A5\u3002"))
+      ) : null,
       !snapshot && bound ? (0, import_react.createElement)(
         "div",
         null,

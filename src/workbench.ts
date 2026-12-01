@@ -44,6 +44,7 @@ import { type MorningBrief, buildMorningBrief } from './morning.ts'
 import { llmPolish } from './polish.ts'
 import { readAiSettings } from './ai-settings.ts'
 import { type ReportAi, type ReportAiFacts, reportAiOf } from './report-ai.ts'
+import { PLUGIN_VERSION } from './version.ts'
 
 const TAG = '[research-workbench]'
 
@@ -180,6 +181,12 @@ export interface MorningItem {
 
 export interface Snapshot {
   version: 2
+  /**
+   * 生成这份结果的插件版本。页面拿它和自己的版本比对：不一致说明宿主仍在跑
+   * 旧代码（dist 被覆盖但进程没重启），页面上会直接给一句「重启 DSH」。
+   * 旧快照没有这个字段，读成 undefined 即按「旧版本」处理。
+   */
+  pluginVersion?: string
   generatedAt: string
   tradeDate: string
   session: 'intraday' | 'close'
@@ -942,6 +949,7 @@ export async function buildSnapshot(
 
   const snapshot: Snapshot = {
     version: 2,
+    pluginVersion: PLUGIN_VERSION,
     generatedAt: now.toISOString(),
     tradeDate,
     session: intraday ? 'intraday' : 'close',

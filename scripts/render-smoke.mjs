@@ -31,7 +31,7 @@ import { buildPortfolio } from '${ROOT}/src/portfolio.ts'
 import { buildMorningBrief } from '${ROOT}/src/morning.ts'
 import { audit } from '${ROOT}/src/audit.ts'
 import {
-  Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView,
+  Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, BindCard,
 } from '${ROOT}/client/index.js'
 
 function finRow(period, quarter, revYoy, npYoy, gm, ocfNp, cashToRev) {
@@ -210,6 +210,13 @@ const reportAi = {
 }
 const stockAi = { ...stockA, reportAi, reportAiReason: null }
 const stockAiFail = { ...stockA, reportAi: null, reportAiReason: '校验未通过（出现报告里没有的数字：99），已跳过解读' }
+// 密钥卡：已连接（带尾号/指纹）与未绑定两种形态
+const statusBound = {
+  ready: true, baseUrl: 'https://lz.example/mcp', keyRef: 'CXZQ_API_KEY',
+  keyConfigured: true, keySource: 'file', keyWritable: true,
+  keyTail: 'E5F8', keyPrint: '9f3a1c2b', connectedCount: 4, servers: [],
+}
+const statusEmpty = { keyConfigured: false, keyWritable: true, keyTail: '', keyPrint: '', servers: [] }
 const AI_ON = { morning: true, report: true }
 const AI_OFF = { morning: false, report: false }
 
@@ -233,6 +240,8 @@ const views = {
   StockDetailEmpty: () => StockDetail({ stock: stockB, ai: AI_ON }),
   ReportViewEmpty: () => ReportView({ stock: stockB, ai: AI_ON }),
   ClientViewEmpty: () => ClientView({ stock: stockC }),
+  BindCardBound: () => BindCard({ value: statusBound, onDone: null }),
+  BindCardEmpty: () => BindCard({ value: statusEmpty, onDone: null }),
 }
 
 function walk(node, depth = 0) {
@@ -292,6 +301,11 @@ const spotChecks = [
   ['合规导出锚点', findNode(views.ClientView(), n => n.props['data-exp'] === 'client')],
   ['下载按钮', findNode(views.MorningView(), n => typeof n.type === 'function' && n.props.kind === 'morning')],
   ['个股下载按钮', findNode(views.StockDetail(), n => typeof n.type === 'function' && n.props.kind === 'report')],
+  ['密钥卡显示尾号', findNode(views.BindCardBound(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('尾号 E5F8')))],
+  ['密钥卡显示指纹', findNode(views.BindCardBound(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('指纹 9f3a1c2b')))],
+  ['密钥卡显示来源', findNode(views.BindCardBound(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('来源 file')))],
+  ['未绑定时标出当前未绑定', findNode(views.BindCardEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('当前未绑定密钥')))],
+  ['未绑定时不出现尾号标签', !findNode(views.BindCardEmpty(), n => n.props.className === 'rw-keynow-v')],
 ]
 // 关掉开关后 AI 卡必须消失（设置真的生效，而不是只藏了入口）
 const offChecks = [
