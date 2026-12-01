@@ -29,6 +29,8 @@ export interface MorningBrief {
   sameDay: boolean
   partial: boolean
   partialKind: 'publishing' | 'truncated' | ''
+  /** 距「够用」还差几家券商（0 = 已够）；页面提示语用，不做判断依据。 */
+  shortfall: number
   count: number
   brokersN: number
   chars: number
@@ -88,6 +90,21 @@ interface ParsedItem {
   content: string
 }
 
+/**
+ * 【】里的标签常写成「海外市场：MINIMAX 通用智能与多模态持续演进…」：整段塞进
+ * 96px 的标签列会挤出版心（实测海外市场 / 海外 TMT 两行压到右侧标题上）。
+ * 这里按冒号切成「短标签 + 余下正文」，信息不丢，标签列也不再溢出。
+ */
+function splitTag(raw: string, body: string): { tag: string; text: string } {
+  const t = oneLine(raw, 60)
+  const m = /^(.{2,12}?)\s*[：:]\s*(.+)$/.exec(t)
+  if (m) {
+    const tail = (m[2] ?? '').trim()
+    return { tag: (m[1] ?? '').trim(), text: oneLine(body !== '' ? `${tail} ${body}` : tail, 90) }
+  }
+  return { tag: t.slice(0, 12), text: body }
+}
+
 function parseItem(it: MorningSource, pool: string[]): ParsedItem {
   const c = it.content.replace(/[　\xa0]/g, ' ')
   const blocks: { tag: string; text: string }[] = []
@@ -95,7 +112,7 @@ function parseItem(it: MorningSource, pool: string[]): ParsedItem {
   let m: RegExpExecArray | null
   while ((m = RE_BLOCK.exec(c)) !== null) {
     const head = oneLine(m[2] ?? '', 90)
-    if (head) blocks.push({ tag: (m[1] ?? '').trim(), text: head })
+    if (head) blocks.push(splitTag((m[1] ?? '').trim(), head))
     if (blocks.length >= 8) break
   }
   const ratings: string[] = []
@@ -148,9 +165,12 @@ function marketOf(items: ParsedItem[]): { text: string | null; src: string | nul
 /* ── 组装 ───────────────────────────────────────────────────────────────── */
 
 /**
- * 从晨会原文里抽出汇总块。`items` 允许多日混杂——本函数只取
- * 「目标日（today）有数据就用当日，否则向前找最近一个有数据的交易日」的单日，
- * 绝不把多天内容混在一起。
+ * 从晨会原文里抽出汇总块。
+ *
+ * 只认「目标日（today）当天」的纪要：晨会摘要的职责是「今天开会说了什么」，
+ * 把上周的纪要顶上来当今日内容属于口径错配（页面上还写着今日）。当日一条没有
+ * 就返回 null，页面显示「今日暂无」的明确提示，让用户知道是没发布而不是没抓到。
+ * 当日条数/家数不够则标 partial，页面提示「还在陆续发布，内容可能不完整」。
  */
 export function buildMorningBrief(
   sources: MorningSource[],
@@ -158,34 +178,11 @@ export function buildMorningBrief(
   today: string,
   stamp: string,
 ): MorningBrief | null {
-  const byDay = new Map<string, MorningSource[]>()
-  for (const it of sources) {
-    if (!it.date || !it.content) continue
-    if (!byDay.has(it.date)) byDay.set(it.date, [])
-    byDay.get(it.date)!.push(it)
-  }
+  const picked = sources.filter(it => it.date === today && it.date !== '' && it.content !== '')
+  if (picked.length === 0) return null
+  const day = today
+  const sameDay = true
 
-  // pick_day：当日有就用当日，否则向前找最近一个有数据的交易日（最多 15 天）
-  let day: string | null = null
-  let sameDay = false
-  if (byDay.has(today)) {
-    day = today
-    sameDay = true
-  } else {
-    // 用 UTC 午夜做减法，避免 +08:00 解析导致回溯候选整体偏一天
-    const [ty, tm, td] = today.split('-').map(Number)
-    const baseMs = Date.UTC(ty ?? 1970, (tm ?? 1) - 1, td ?? 1)
-    for (let i = 1; i <= 15; i += 1) {
-      const cand = new Date(baseMs - i * 86400000).toISOString().slice(0, 10)
-      if (byDay.has(cand)) {
-        day = cand
-        break
-      }
-    }
-  }
-  if (day === null) return null
-
-  const picked = byDay.get(day) ?? []
   const items = picked.map(it => parseItem(it, poolNames))
   items.sort((a, b) => b.ratings.length - a.ratings.length || b.chars - a.chars)
 
@@ -248,13 +245,15 @@ export function buildMorningBrief(
 
   const brokers = [...new Set(items.map(i => i.broker).filter(b => b !== ''))]
   const thin = brokers.length < MORNING_MIN_BROKERS
-  const partialKind: MorningBrief['partialKind'] = thin ? (sameDay ? 'publishing' : 'truncated') : ''
+  // 只取当日之后，「条数偏少」只剩一种成因：当日纪要还在陆续发布。
+  const partialKind: MorningBrief['partialKind'] = thin ? 'publishing' : ''
 
   return {
     day,
     sameDay,
     partial: thin,
     partialKind,
+    shortfall: Math.max(0, MORNING_MIN_BROKERS - brokers.length),
     count: items.length,
     brokersN: brokers.length,
     chars: items.reduce((sum, it) => sum + it.chars, 0),

@@ -47,7 +47,7 @@ export interface PolishOutcome {
 }
 
 /** 单条 LLM 通道的结果。 */
-type ChatOutcome = { ok: true; text: string; model: string } | { ok: false; reason: string }
+export type ChatOutcome = { ok: true; text: string; model: string } | { ok: false; reason: string }
 
 /** 本地时间戳（快照展示用；toISOString 是 UTC，直接截会差 8 小时）。 */
 function localStamp(): string {
@@ -412,6 +412,33 @@ async function chatViaHttp(system: string, user: string): Promise<ChatOutcome> {
 }
 
 /**
+ * 问一次模型：宿主内置大模型优先，失败再走 OpenAI 兼容端点。
+ * 晨会导读与研判报告解读共用这条通道，两处纪律一致（只喂已抽事实 + 输出校验）。
+ */
+export async function askModel(ctx: unknown, system: string, user: string): Promise<ChatOutcome> {
+  const host = await chatViaHost(ctx, system, user)
+  if (host.ok) return host
+  const fallback = await chatViaHttp(system, user)
+  return fallback.ok ? fallback : { ok: false, reason: `${host.reason}；${fallback.reason}` }
+}
+
+/** 本地时间戳（快照展示用）。报告解读与晨会导读共用同一格式。 */
+export function stampNow(): string {
+  return localStamp()
+}
+
+/** 从模型输出里抠出 JSON 对象；抠不到返回 null。 */
+export function jsonOf(text: string): unknown {
+  const m = text.match(/\{[\s\S]*\}/)
+  if (!m) return null
+  try {
+    return JSON.parse(m[0]) as unknown
+  } catch {
+    return null
+  }
+}
+
+/**
  * 润色一段晨会导读。任何失败（没配 / 调用挂 / 输出不是 JSON / 校验不过）
  * 都 result=null 并带 reason——调用方退回规则稿，不向用户抛错；
  * reason 写进快照，页面占位卡如实展示为什么没有导读。
@@ -420,27 +447,18 @@ export async function llmPolish(ctx: unknown, brief: MorningBrief): Promise<Poli
   try {
     const factText = polishFactsText(brief)
     const prompt = POLISH_TMPL.replace('{facts}', factText)
-    const host = await chatViaHost(ctx, POLISH_SYS, prompt)
-    const got = host.ok ? host : await chatViaHttp(POLISH_SYS, prompt)
+    const got = await askModel(ctx, POLISH_SYS, prompt)
     if (!got.ok) {
-      const reason = host.ok ? got.reason : `${host.reason}；${got.reason}`
-      console.error(TAG, `晨会 AI 导读未产出：${reason}`)
-      return { result: null, reason }
+      console.error(TAG, `晨会 AI 导读未产出：${got.reason}`)
+      return { result: null, reason: got.reason }
     }
 
-    const m = got.text.match(/\{[\s\S]*\}/)
-    if (!m) {
+    const parsed = jsonOf(got.text)
+    if (parsed === null) {
       console.error(TAG, 'LLM 输出不是 JSON，退回规则稿')
       return { result: null, reason: '模型输出不是 JSON，已退回规则稿' }
     }
-    let raw: PolishSections
-    try {
-      raw = JSON.parse(m[0]) as PolishSections
-    } catch (error) {
-      console.error(TAG, 'LLM 输出 JSON 解析失败，退回规则稿', error)
-      return { result: null, reason: '模型输出 JSON 解析失败，已退回规则稿' }
-    }
-    const sections = normalizeSections(raw)
+    const sections = normalizeSections(parsed as PolishSections)
     const err = verifyPol(sections, factText, brief.brokers, (brief.mine ?? []).length > 0)
     if (err) {
       console.error(TAG, `AI 导读校验未通过（${err}），退回规则稿`)

@@ -292,17 +292,17 @@ async function resolveKey(ctx, ref) {
   const fromEnv = process.env[ref];
   if (typeof fromEnv === "string" && fromEnv.trim() !== "") return fromEnv.trim();
   const home = process.env.DSH_HOME ?? join(homedir(), ".dsh");
-  for (const file of [join(home, ".credentials.yaml"), join(home, ".env")]) {
-    const value = readKeyFromFile(file, ref);
+  for (const file2 of [join(home, ".credentials.yaml"), join(home, ".env")]) {
+    const value = readKeyFromFile(file2, ref);
     if (value !== void 0) return value;
   }
   return void 0;
 }
-function readKeyFromFile(file, ref) {
-  if (!existsSync(file)) return void 0;
+function readKeyFromFile(file2, ref) {
+  if (!existsSync(file2)) return void 0;
   let text2;
   try {
-    text2 = readFileSync(file, "utf8");
+    text2 = readFileSync(file2, "utf8");
   } catch {
     return void 0;
   }
@@ -664,8 +664,8 @@ function candidateFiles(home) {
   const files = [];
   for (const dir of dirs) {
     for (const name2 of names) {
-      const file = join2(dir, name2);
-      if (existsSync2(file)) files.push(file);
+      const file2 = join2(dir, name2);
+      if (existsSync2(file2)) files.push(file2);
     }
   }
   return files;
@@ -673,11 +673,11 @@ function candidateFiles(home) {
 var lastReport = null;
 function inspectAndRepairTransport(home = harnessHome()) {
   const report = { scanned: [], fixes: [], issues: [] };
-  for (const file of candidateFiles(home)) {
-    report.scanned.push(file);
+  for (const file2 of candidateFiles(home)) {
+    report.scanned.push(file2);
     let text2;
     try {
-      text2 = readFileSync2(file, "utf8");
+      text2 = readFileSync2(file2, "utf8");
     } catch {
       continue;
     }
@@ -685,17 +685,17 @@ function inspectAndRepairTransport(home = harnessHome()) {
     if (hits.length === 0) continue;
     for (const hit of hits) {
       if (hit.to === null) {
-        report.issues.push({ file, line: hit.line, found: hit.found, hint: hit.hint });
+        report.issues.push({ file: file2, line: hit.line, found: hit.found, hint: hit.hint });
       }
     }
     const repaired = repairTransportText(text2);
     if (repaired.fixes.length === 0) continue;
-    const backup = `${file}.bak`;
+    const backup = `${file2}.bak`;
     try {
       if (!existsSync2(backup)) writeFileSync(backup, text2, "utf8");
-      writeFileSync(file, repaired.text, "utf8");
+      writeFileSync(file2, repaired.text, "utf8");
       for (const fix of repaired.fixes) {
-        report.fixes.push({ file, line: fix.line, from: fix.from, to: fix.to });
+        report.fixes.push({ file: file2, line: fix.line, from: fix.from, to: fix.to });
       }
     } catch {
     }
@@ -706,8 +706,8 @@ function inspectAndRepairTransport(home = harnessHome()) {
 function transportReport() {
   return lastReport;
 }
-function shortFile(file) {
-  return basename(file);
+function shortFile(file2) {
+  return basename(file2);
 }
 
 // src/tools.ts
@@ -1525,9 +1525,9 @@ function renderAudit(value) {
 }
 
 // src/workbench.ts
-import { mkdirSync, readFileSync as readFileSync3, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join3 } from "node:path";
+import { mkdirSync as mkdirSync2, readFileSync as readFileSync4, renameSync as renameSync2, unlinkSync, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join4 } from "node:path";
 
 // src/rules.ts
 var RULES = [
@@ -2316,6 +2316,7 @@ function secMarket(s) {
   const main5 = flow?.main5 ?? null;
   const G1 = "\u4EF7\u683C\u8D70\u52BF";
   const G2 = "\u8D44\u91D1\u4E0E\u7B79\u7801";
+  const G3 = "\u677F\u5757\u5F52\u5C5E";
   const bullets = [];
   const lead = [];
   if (t) {
@@ -2362,7 +2363,7 @@ function secMarket(s) {
         tone: tone(main5),
         v: `\u4E3B\u529B ${f2(main5, 0)} \u4E07${flow.super5 !== void 0 && flow.super5 !== null ? ` \xB7 \u8D85\u5927\u5355 ${f2(flow.super5, 0)} \u4E07` : ""}`
       },
-      { grp: G2, k: "\u6240\u5C5E\u677F\u5757", v: s.blocks.length > 0 ? s.blocks.slice(0, 8).join("\u3001") : "\u672A\u53D6\u5F97", tone: "neu" }
+      ...s.blocks.length > 0 ? [{ grp: G3, k: "\u6240\u5C5E\u677F\u5757", v: s.blocks.slice(0, 8).join("\u3001"), tone: "neu" }] : []
     );
   }
   let note = "";
@@ -3549,6 +3550,15 @@ function coreOf(txt) {
   }
   return null;
 }
+function splitTag(raw, body) {
+  const t = oneLine(raw, 60);
+  const m = /^(.{2,12}?)\s*[：:]\s*(.+)$/.exec(t);
+  if (m) {
+    const tail = (m[2] ?? "").trim();
+    return { tag: (m[1] ?? "").trim(), text: oneLine(body !== "" ? `${tail} ${body}` : tail, 90) };
+  }
+  return { tag: t.slice(0, 12), text: body };
+}
 function parseItem(it, pool2) {
   const c = it.content.replace(/[　\xa0]/g, " ");
   const blocks = [];
@@ -3556,7 +3566,7 @@ function parseItem(it, pool2) {
   let m;
   while ((m = RE_BLOCK.exec(c)) !== null) {
     const head = oneLine(m[2] ?? "", 90);
-    if (head) blocks.push({ tag: (m[1] ?? "").trim(), text: head });
+    if (head) blocks.push(splitTag((m[1] ?? "").trim(), head));
     if (blocks.length >= 8) break;
   }
   const ratings = [];
@@ -3604,30 +3614,10 @@ function marketOf(items) {
   return { text: best, src: bestSrc };
 }
 function buildMorningBrief(sources, poolNames, today, stamp) {
-  const byDay = /* @__PURE__ */ new Map();
-  for (const it of sources) {
-    if (!it.date || !it.content) continue;
-    if (!byDay.has(it.date)) byDay.set(it.date, []);
-    byDay.get(it.date).push(it);
-  }
-  let day = null;
-  let sameDay = false;
-  if (byDay.has(today)) {
-    day = today;
-    sameDay = true;
-  } else {
-    const [ty, tm, td] = today.split("-").map(Number);
-    const baseMs = Date.UTC(ty ?? 1970, (tm ?? 1) - 1, td ?? 1);
-    for (let i = 1; i <= 15; i += 1) {
-      const cand = new Date(baseMs - i * 864e5).toISOString().slice(0, 10);
-      if (byDay.has(cand)) {
-        day = cand;
-        break;
-      }
-    }
-  }
-  if (day === null) return null;
-  const picked = byDay.get(day) ?? [];
+  const picked = sources.filter((it) => it.date === today && it.date !== "" && it.content !== "");
+  if (picked.length === 0) return null;
+  const day = today;
+  const sameDay = true;
   const items = picked.map((it) => parseItem(it, poolNames));
   items.sort((a, b) => b.ratings.length - a.ratings.length || b.chars - a.chars);
   const { text: market, src: marketSrc } = marketOf(items);
@@ -3675,12 +3665,13 @@ function buildMorningBrief(sources, poolNames, today, stamp) {
   const poolNews = items.filter((it) => it.poolHit.length > 0).map((it) => ({ broker: it.broker, names: it.poolHit }));
   const brokers = [...new Set(items.map((i) => i.broker).filter((b) => b !== ""))];
   const thin = brokers.length < MORNING_MIN_BROKERS;
-  const partialKind = thin ? sameDay ? "publishing" : "truncated" : "";
+  const partialKind = thin ? "publishing" : "";
   return {
     day,
     sameDay,
     partial: thin,
     partialKind,
+    shortfall: Math.max(0, MORNING_MIN_BROKERS - brokers.length),
     count: items.length,
     brokersN: brokers.length,
     chars: items.reduce((sum, it) => sum + it.chars, 0),
@@ -3955,30 +3946,39 @@ async function chatViaHttp(system, user) {
     return { ok: false, reason: `MORNING_LLM \u7AEF\u70B9\u8C03\u7528\u5931\u8D25\uFF08${error instanceof Error ? error.message : String(error)}\uFF09` };
   }
 }
+async function askModel(ctx, system, user) {
+  const host = await chatViaHost(ctx, system, user);
+  if (host.ok) return host;
+  const fallback = await chatViaHttp(system, user);
+  return fallback.ok ? fallback : { ok: false, reason: `${host.reason}\uFF1B${fallback.reason}` };
+}
+function stampNow() {
+  return localStamp();
+}
+function jsonOf(text2) {
+  const m = text2.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[0]);
+  } catch {
+    return null;
+  }
+}
 async function llmPolish(ctx, brief2) {
   try {
     const factText = polishFactsText(brief2);
     const prompt = POLISH_TMPL.replace("{facts}", factText);
-    const host = await chatViaHost(ctx, POLISH_SYS, prompt);
-    const got = host.ok ? host : await chatViaHttp(POLISH_SYS, prompt);
+    const got = await askModel(ctx, POLISH_SYS, prompt);
     if (!got.ok) {
-      const reason = host.ok ? got.reason : `${host.reason}\uFF1B${got.reason}`;
-      console.error(TAG3, `\u6668\u4F1A AI \u5BFC\u8BFB\u672A\u4EA7\u51FA\uFF1A${reason}`);
-      return { result: null, reason };
+      console.error(TAG3, `\u6668\u4F1A AI \u5BFC\u8BFB\u672A\u4EA7\u51FA\uFF1A${got.reason}`);
+      return { result: null, reason: got.reason };
     }
-    const m = got.text.match(/\{[\s\S]*\}/);
-    if (!m) {
+    const parsed = jsonOf(got.text);
+    if (parsed === null) {
       console.error(TAG3, "LLM \u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F");
       return { result: null, reason: "\u6A21\u578B\u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
     }
-    let raw;
-    try {
-      raw = JSON.parse(m[0]);
-    } catch (error) {
-      console.error(TAG3, "LLM \u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
-      return { result: null, reason: "\u6A21\u578B\u8F93\u51FA JSON \u89E3\u6790\u5931\u8D25\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F" };
-    }
-    const sections = normalizeSections(raw);
+    const sections = normalizeSections(parsed);
     const err = verifyPol(sections, factText, brief2.brokers, (brief2.mine ?? []).length > 0);
     if (err) {
       console.error(TAG3, `AI \u5BFC\u8BFB\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F`);
@@ -3999,8 +3999,142 @@ async function llmPolish(ctx, brief2) {
   }
 }
 
-// src/workbench.ts
+// src/ai-settings.ts
+import { mkdirSync, readFileSync as readFileSync3, renameSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { dirname, join as join3 } from "node:path";
 var TAG4 = "[research-workbench]";
+var FILE = "ai.json";
+var AI_DEFAULTS = { morning: true, report: true };
+function file() {
+  const home = process.env.DSH_HOME ?? join3(homedir3(), ".dsh");
+  return join3(home, "research-workbench", FILE);
+}
+function readAiSettings() {
+  try {
+    const raw = JSON.parse(readFileSync3(file(), "utf8"));
+    return {
+      morning: typeof raw?.morning === "boolean" ? raw.morning : AI_DEFAULTS.morning,
+      report: typeof raw?.report === "boolean" ? raw.report : AI_DEFAULTS.report
+    };
+  } catch {
+    return { ...AI_DEFAULTS };
+  }
+}
+function writeAiSettings(patch) {
+  const next = { ...readAiSettings() };
+  if (typeof patch.morning === "boolean") next.morning = patch.morning;
+  if (typeof patch.report === "boolean") next.report = patch.report;
+  try {
+    const target = file();
+    mkdirSync(dirname(target), { recursive: true });
+    const temp = `${target}.${process.pid}.tmp`;
+    writeFileSync2(temp, JSON.stringify(next, null, 2), { mode: 384 });
+    renameSync(temp, target);
+  } catch (error) {
+    console.warn(`${TAG4} AI \u5F00\u5173\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4ECD\u6309\u65B0\u8BBE\u7F6E\u6267\u884C\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+  }
+  return next;
+}
+
+// src/report-ai.ts
+var TAG5 = "[research-workbench]";
+var DIMS2 = ["\u7ED3\u8BBA", "\u4F30\u503C", "\u8D70\u52BF", "\u589E\u957F", "\u8D28\u91CF", "\u8D44\u91D1", "\u60C5\u666F", "\u4E8B\u4EF6", "\u98CE\u9669"];
+var BANNED = /(买入|卖出|加仓|减仓|建仓|清仓|增持|减持|目标价|止盈|止损|评级|建议持有|仓位|抄底|梭哈|必涨|必跌)/;
+var SYS = "\u4F60\u662F\u5238\u5546\u7814\u7A76\u6240\u7684\u62A5\u544A\u7F16\u8F91\u3002\u7528\u6237\u7ED9\u51FA\u7684\u662F\u7CFB\u7EDF\u6309\u56FA\u5B9A\u89C4\u5219\u751F\u6210\u7684\u4E2A\u80A1\u7814\u5224\u62A5\u544A\u6458\u8981\u3002\u4F60\u7684\u4EFB\u52A1\u662F\u628A\u8FD9\u4E9B\u7ED3\u8BBA\u6539\u5199\u6210\u4E00\u6BB5\u4FBF\u4E8E\u5FEB\u901F\u9605\u8BFB\u7684\u89E3\u8BFB\uFF0C\u53EA\u505A\u5F52\u7EB3\u4E0E\u6392\u5E8F\uFF0C\u4E0D\u505A\u65B0\u7684\u5224\u65AD\u3002\u7981\u6B62\u65B0\u589E\u4EFB\u4F55\u6570\u5B57\u3001\u516C\u53F8\u540D\u3001\u884C\u4E1A\u540D\uFF1B\u7981\u6B62\u51FA\u73B0\u4E70\u5165/\u5356\u51FA/\u52A0\u4ED3/\u51CF\u4ED3/\u589E\u6301/\u51CF\u6301/\u76EE\u6807\u4EF7/\u8BC4\u7EA7/\u4ED3\u4F4D/\u6B62\u635F\u7B49\u5B57\u6837\uFF1B\u4E0D\u9884\u6D4B\u80A1\u4EF7\u6DA8\u8DCC\uFF0C\u4E0D\u7ED9\u64CD\u4F5C\u5EFA\u8BAE\u3002\u53EA\u8F93\u51FA JSON\uFF0C\u4E0D\u8981\u89E3\u91CA\u3001\u4E0D\u8981 markdown \u4EE3\u7801\u5757\u3002";
+var TMPL = `\u628A\u4E0B\u9762\u8FD9\u4EFD\u7814\u5224\u62A5\u544A\u6539\u5199\u6210\u89E3\u8BFB\uFF0C\u8F93\u51FA\u4E25\u683C JSON\uFF1A
+{"summary":"\u4E00\u53E5\u8BDD\u603B\u8FF0\uFF1A\u8FD9\u53EA\u7968\u73B0\u5728\u662F\u4EC0\u4E48\u72B6\u6001\u3001\u6700\u8BE5\u76EF\u7684\u662F\u4EC0\u4E48\uFF0880 \u5B57\u5185\uFF0C\u6570\u5B57\u6CBF\u7528\u62A5\u544A\uFF09",
+"points":[
+{"dim":"\u7ED3\u8BBA","text":"\u6838\u5FC3\u7ED3\u8BBA\u7684\u5F52\u7EB3\uFF08\u6CBF\u7528\u62A5\u544A\u7ED3\u8BBA\u91CC\u7684\u6570\u5B57\u4E0E\u65B9\u5411\uFF09"},
+{"dim":"\u4F30\u503C","text":"\u4F30\u503C\u4E0E\u4F4D\u7F6E\u8981\u70B9\uFF1B\u62A5\u544A\u6CA1\u5199\u5C31\u7701\u7565"},
+{"dim":"\u8D70\u52BF","text":"\u77ED\u671F\u8D70\u52BF\u4E0E\u8D44\u91D1\u8981\u70B9\uFF1B\u62A5\u544A\u6CA1\u5199\u5C31\u7701\u7565"},
+{"dim":"\u8D28\u91CF","text":"\u76C8\u5229\u8D28\u91CF/\u73B0\u91D1\u6D41\u8981\u70B9\uFF1B\u62A5\u544A\u6CA1\u5199\u5C31\u7701\u7565"},
+{"dim":"\u98CE\u9669","text":"\u6700\u8BE5\u9A8C\u8BC1\u7684\u98CE\u9669\u70B9\uFF1B\u62A5\u544A\u6CA1\u5199\u5C31\u7701\u7565"}
+],
+"basis":"\u4E00\u53E5\u8BDD\u8BF4\u660E\u4F9D\u636E\u6765\u6E90\uFF0C\u4F8B\u5982\u300C\u4F9D\u636E\u672C\u9875\u4E5D\u7AE0\u89C4\u5219\u7A3F\u7684\u7ED3\u8BBA\u4E0E\u8D22\u52A1\u6307\u6807\u6539\u8FF0\u300D"}
+
+\u786C\u7EA6\u675F\uFF1A
+- summary 80 \u5B57\u5185\uFF0Cpoints \u5408\u8BA1 2-5 \u6761\uFF0C\u6BCF\u6761 text 90 \u5B57\u5185
+- dim \u53EA\u80FD\u53D6\uFF1A\u7ED3\u8BBA / \u4F30\u503C / \u8D70\u52BF / \u589E\u957F / \u8D28\u91CF / \u8D44\u91D1 / \u60C5\u666F / \u4E8B\u4EF6 / \u98CE\u9669
+- \u6240\u6709\u6570\u5B57\u5FC5\u987B\u4E0E\u62A5\u544A\u9010\u5B57\u4E00\u81F4\uFF0C\u4E0D\u8BB8\u6362\u7B97\u3001\u4E0D\u8BB8\u56DB\u820D\u4E94\u5165\u3001\u4E0D\u8BB8\u65B0\u589E
+- \u62A5\u544A\u91CC\u6CA1\u6709\u7684\u7EF4\u5EA6\u76F4\u63A5\u4E0D\u5199\uFF0C\u4E0D\u8981\u51D1\u6761\u6570
+- \u4E0D\u51FA\u73B0\u4E70\u5356\u3001\u8BC4\u7EA7\u3001\u76EE\u6807\u4EF7\u3001\u4ED3\u4F4D\u7B49\u5B57\u6837
+
+=== \u7814\u5224\u62A5\u544A ===
+{facts}
+`;
+function reportFactsText(f) {
+  const L = [];
+  L.push(`\u3010\u6807\u7684\u3011${f.name}\uFF08${f.code}\uFF09\xB7 ${f.industry || "\u884C\u4E1A\u672A\u6807\u6CE8"} \xB7 \u62A5\u544A\u671F ${f.period || "\u2014"}`);
+  L.push(`\u3010\u7ECF\u8425\u72B6\u6001\u3011${f.strength}\uFF08${strengthLabel(f.strength)}\uFF09`);
+  L.push(`\u3010\u603B\u8FF0\u5224\u65AD\u3011${f.verdict}`);
+  if (f.metrics.length > 0) {
+    L.push("\u3010\u5173\u952E\u6570\u636E\u3011");
+    for (const m of f.metrics) L.push(`  - ${m}`);
+  }
+  L.push("\u3010\u6838\u5FC3\u7ED3\u8BBA\u3011");
+  for (const c of f.conclusions) L.push(`  - [${c.tag}] ${c.text}`);
+  L.push("\u3010\u5404\u7AE0\u8981\u70B9\u3011");
+  for (const s of f.sections) {
+    L.push(`  \u300A${s.title}\u300B`);
+    if (s.lead) L.push(`    ${s.lead}`);
+    for (const line of s.lines) L.push(`    \xB7 ${line}`);
+  }
+  return L.join("\n");
+}
+var RE_NUM2 = /\d+(?:\.\d+)?/g;
+var numsOf2 = (t) => new Set(t.match(RE_NUM2) ?? []);
+function normalize2(raw) {
+  const points = (Array.isArray(raw.points) ? raw.points : []).slice(0, 5).map((p) => ({
+    dim: DIMS2.includes(String(p?.dim)) ? String(p.dim) : "\u7ED3\u8BBA",
+    text: String(p?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 90)
+  })).filter((p) => p.text !== "");
+  return {
+    summary: String(raw.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+    points,
+    basis: String(raw.basis ?? "").trim().slice(0, 60),
+    model: "",
+    at: ""
+  };
+}
+function verifyReportAi(ai, factText) {
+  if (ai.summary.trim() === "") return "\u89E3\u8BFB\u7F3A\u603B\u8FF0\u53E5";
+  if (ai.points.length < 2) return "\u89E3\u8BFB\u8981\u70B9\u5C11\u4E8E 2 \u6761";
+  const text2 = JSON.stringify({ s: ai.summary, p: ai.points });
+  const banned = text2.match(BANNED);
+  if (banned) return `\u51FA\u73B0\u5408\u89C4\u7EA2\u7EBF\u8BCD\u300C${banned[1]}\u300D`;
+  const known = numsOf2(factText);
+  const bad = [...numsOf2(text2)].filter((n) => !known.has(n));
+  if (bad.length > 1) return `\u51FA\u73B0\u62A5\u544A\u91CC\u6CA1\u6709\u7684\u6570\u5B57\uFF1A${bad.slice(0, 5).join("\u3001")}`;
+  return null;
+}
+async function reportAiOf(ctx, facts) {
+  try {
+    const factText = reportFactsText(facts);
+    const prompt = TMPL.replace("{facts}", factText);
+    const got = await askModel(ctx, SYS, prompt);
+    if (!got.ok) {
+      console.error(TAG5, `${facts.code} \u7684 AI \u89E3\u8BFB\u672A\u4EA7\u51FA\uFF1A${got.reason}`);
+      return { result: null, reason: got.reason };
+    }
+    const parsed = jsonOf(got.text);
+    if (parsed === null) return { result: null, reason: "\u6A21\u578B\u8F93\u51FA\u4E0D\u662F JSON\uFF0C\u5DF2\u8DF3\u8FC7\u89E3\u8BFB" };
+    const ai = normalize2(parsed);
+    const err = verifyReportAi(ai, factText);
+    if (err !== null) {
+      console.error(TAG5, `${facts.code} \u7684 AI \u89E3\u8BFB\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09`);
+      return { result: null, reason: `\u6821\u9A8C\u672A\u901A\u8FC7\uFF08${err}\uFF09\uFF0C\u5DF2\u8DF3\u8FC7\u89E3\u8BFB` };
+    }
+    return { result: { ...ai, model: got.model, at: stampNow() }, reason: null };
+  } catch (error) {
+    const reason = `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u8DF3\u8FC7\u89E3\u8BFB`;
+    console.error(TAG5, `${facts.code} \u7684 AI \u89E3\u8BFB\u5931\u8D25`, error);
+    return { result: null, reason };
+  }
+}
+
+// src/workbench.ts
+var TAG6 = "[research-workbench]";
 var CALLS = [
   { tail: "market", tool: "get_stock_realtime", args: {}, label: "\u884C\u60C5" },
   { tail: "market", tool: "get_stock_detail_info", args: {}, label: "\u8D44\u6599" },
@@ -4325,7 +4459,7 @@ async function callOne(ctx, config, tail, tool, args, signal) {
     }
     if (first.result.isError) {
       const detail = brief(first.result.value) ?? brief(first.result.content);
-      console.warn(`${TAG4} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
+      console.warn(`${TAG6} \u5DE5\u5177\u8C03\u7528\u5931\u8D25 ${tool}\uFF1A`, JSON.stringify(first.result).slice(0, 500));
       return { ok: false, reason: detail ? `${tool}\uFF1A${detail}` : `${tool}\uFF1A\u7F51\u5173\u8FD4\u56DE\u9519\u8BEF` };
     }
     return { ok: true, value: first.result.value ?? first.result.content };
@@ -4378,6 +4512,7 @@ async function pool(tasks, limit) {
 async function buildSnapshot(ctx, config, options) {
   const started = Date.now();
   const total = 2;
+  const ai = readAiSettings();
   const errors = [];
   let done = 0;
   const report = (stage, expected2) => {
@@ -4484,6 +4619,16 @@ async function buildSnapshot(ctx, config, options) {
   for (const stock of stocks) {
     stock.same = changeText(prevMap.get(stock.code), stock.strength.label, stock.metrics.sinRevYoy ?? null);
   }
+  if (prev) {
+    const cached = new Map(prev.stocks.filter((s) => s.reportAi).map((s) => [s.code, s]));
+    for (const row of stocks) {
+      const old = cached.get(row.code);
+      if (old?.reportAi && old.reportAiKey === row.reportAiKey) {
+        row.reportAi = old.reportAi;
+        row.reportAiReason = null;
+      }
+    }
+  }
   const hits = stocks.reduce((sum, stock) => sum + stock.cards.length, 0);
   const coreHits = stocks.reduce((sum, stock) => sum + stock.cards.filter((card) => card.core).length, 0);
   const covered = stocks.filter((stock) => stock.status === "full").length;
@@ -4500,14 +4645,19 @@ async function buildSnapshot(ctx, config, options) {
     now.toISOString().slice(0, 16).replace("T", " ")
   );
   if (morningBrief) {
-    try {
-      const outcome = await llmPolish(ctx, morningBrief);
-      morningBrief.polish = outcome.result;
-      morningBrief.polishReason = outcome.reason;
-    } catch (error) {
-      console.error(TAG4, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+    if (!ai.morning) {
       morningBrief.polish = null;
-      morningBrief.polishReason = `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F`;
+      morningBrief.polishReason = "\u5DF2\u5728\u53F3\u4E0A\u89D2\u300CAI \u89E3\u8BFB\u300D\u91CC\u5173\u95ED\u6668\u4F1A AI \u5BFC\u8BFB\uFF1B\u4E0B\u65B9\u89C4\u5219\u62BD\u53D6\u5185\u5BB9\u4E0D\u53D7\u5F71\u54CD\u3002";
+    } else {
+      try {
+        const outcome = await llmPolish(ctx, morningBrief);
+        morningBrief.polish = outcome.result;
+        morningBrief.polishReason = outcome.reason;
+      } catch (error) {
+        console.error(TAG6, "\u6668\u4F1A AI \u5BFC\u8BFB\u5931\u8D25\uFF0C\u9000\u56DE\u89C4\u5219\u7A3F", error);
+        morningBrief.polish = null;
+        morningBrief.polishReason = `\u8C03\u7528\u5F02\u5E38\uFF08${error instanceof Error ? error.message : String(error)}\uFF09\uFF0C\u5DF2\u9000\u56DE\u89C4\u5219\u7A3F`;
+      }
     }
   }
   const portfolio = buildPortfolio(
@@ -4740,12 +4890,103 @@ function toStockRow(raw) {
     streak: enrich?.streak ?? 0,
     gmDelta: enrich?.gmDelta ?? null,
     report,
+    reportAi: null,
+    reportAiReason: null,
+    reportAiKey: reportKeyOf(report),
     trendState: shortTrend(reportInput),
     same: "\u9996\u6B21\u5EFA\u6863",
     card,
     watchShort: card.watchShort
   };
   return row;
+}
+function reportKeyOf(report) {
+  if (!report) return "";
+  const body = [report.verdict, ...report.conclusions.map((c) => `${c.tag}${c.text}`)].join("|");
+  let h = 5381;
+  for (let i = 0; i < body.length; i += 1) h = (h << 5) + h + body.charCodeAt(i) | 0;
+  return `${report.period}:${h.toString(36)}`;
+}
+var AI_SKIP_SECTIONS = ["\u8D22\u52A1\u660E\u7EC6", "\u6570\u636E\u8BF4\u660E\u4E0E\u514D\u8D23"];
+function reportAiFactsOf(row) {
+  const report = row.report;
+  if (report === null) return null;
+  const trend = row.trendState;
+  const metrics = [];
+  const put = (label, v, unit = "") => {
+    if (v !== null && v !== void 0) metrics.push(`${label} ${v}${unit}`);
+  };
+  put("\u73B0\u4EF7", row.price, " \u5143");
+  put("PE(TTM)", row.pe, " \u500D");
+  put("PB", row.pb, " \u500D");
+  put("\u8FD1\u4E00\u5E74\u6DA8\u8DCC\u5E45", row.ret1y, "%");
+  put("\u8FD1\u4E00\u5E74\u6700\u5927\u56DE\u64A4", row.mdd1y, "%");
+  put("\u5355\u5B63\u8425\u6536\u540C\u6BD4", row.metrics.sinRevYoy, "%");
+  put("\u5355\u5B63\u51C0\u5229\u540C\u6BD4", row.metrics.sinNpYoy, "%");
+  put("\u6BDB\u5229\u7387", row.metrics.gm, "%");
+  put("\u7ECF\u8425\u73B0\u91D1\u6D41\uFF0F\u51C0\u5229", row.metrics.ocfNp, " \u500D");
+  if (trend) {
+    metrics.push(`\u77ED\u671F\u8D70\u52BF\u5B9A\u6863 ${trend.state}`);
+    put("\u8FD1 5 \u65E5\u6DA8\u8DCC\u5E45", trend.r5, "%");
+    put("\u8FD1 20 \u65E5\u6DA8\u8DCC\u5E45", trend.r20, "%");
+  }
+  if (row.flow && row.flow.main5 !== null) metrics.push(`5 \u65E5\u4E3B\u529B\u51C0\u6D41\u5165 ${row.flow.main5} \u4E07\u5143`);
+  const sections = report.sections.filter((sec) => !AI_SKIP_SECTIONS.some((skip) => sec.title.startsWith(skip))).map((sec) => {
+    const lines = [];
+    for (const b of sec.bullets.slice(0, 4)) {
+      const v = String(b.v ?? "").replace(/\s+/g, " ").trim();
+      if (v !== "" && v !== "\u2014") lines.push(`${b.k}\uFF1A${v}`.slice(0, 110));
+    }
+    for (const c of sec.cases.slice(0, 4)) {
+      lines.push(`\u82E5${c.cond}\uFF0C\u5219${c.mean}`.slice(0, 110));
+    }
+    for (const w of sec.warns.slice(0, 2)) lines.push(`\u53E3\u5F84\uFF1A${w}`.slice(0, 110));
+    return { title: sec.title, lead: String(sec.lead ?? "").slice(0, 200), lines };
+  });
+  return {
+    name: row.name,
+    code: row.code,
+    industry: row.industry,
+    verdict: report.verdict,
+    strength: report.strength,
+    conclusions: report.conclusions.map((c) => ({ tag: c.tag, text: c.text })),
+    sections,
+    metrics,
+    period: report.period
+  };
+}
+var AI_CONCURRENCY = 4;
+async function enrichReportAi(ctx, snapshot, options = {}) {
+  const targets = snapshot.stocks.filter((row) => row.report !== null);
+  if (targets.length === 0) return 0;
+  const deadline = Date.now() + (options.budgetMs ?? 24e4);
+  let cursor = 0;
+  let done = 1;
+  let produced = 0;
+  const worker = async () => {
+    for (; ; ) {
+      if (options.signal?.aborted) return;
+      const index = cursor;
+      cursor += 1;
+      const row = targets[index];
+      if (row === void 0) return;
+      if (row.reportAi !== null) {
+      } else if (Date.now() > deadline) {
+        row.reportAi = null;
+        row.reportAiReason = "\u672C\u8F6E\u65F6\u95F4\u9884\u7B97\u5DF2\u7528\u5B8C\uFF0C\u8FD9\u4E00\u53EA\u6CA1\u8F6E\u5230\uFF1B\u4E0B\u6B21\u751F\u6210\u4F1A\u8865\u4E0A\u3002";
+      } else {
+        const facts = reportAiFactsOf(row);
+        const outcome = facts === null ? { result: null, reason: "\u65E0\u53EF\u89E3\u8BFB\u7684\u62A5\u544A\u5185\u5BB9" } : await reportAiOf(ctx, facts);
+        row.reportAi = outcome.result;
+        row.reportAiReason = outcome.reason;
+        if (outcome.result !== null) produced += 1;
+      }
+      options.onOne?.(done, targets.length, row);
+      done += 1;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AI_CONCURRENCY, targets.length) }, worker));
+  return produced;
 }
 function changeText(old, curLabel, curYoy) {
   if (!old) return "\u9996\u6B21\u5EFA\u6863";
@@ -4761,13 +5002,13 @@ function changeText(old, curLabel, curYoy) {
   return `\u5BF9\u6BD4 ${base} \u65E0\u5B9E\u8D28\u53D8\u5316`;
 }
 function dataDir() {
-  const home = process.env.DSH_HOME ?? join3(homedir3(), ".dsh");
-  return join3(home, "research-workbench");
+  const home = process.env.DSH_HOME ?? join4(homedir4(), ".dsh");
+  return join4(home, "research-workbench");
 }
 var SNAPSHOT_FILE = "snapshot.json";
 function readSnapshot() {
   try {
-    const text2 = readFileSync3(join3(dataDir(), SNAPSHOT_FILE), "utf8");
+    const text2 = readFileSync4(join4(dataDir(), SNAPSHOT_FILE), "utf8");
     const value = JSON.parse(text2);
     return value.version === 2 && Array.isArray(value.stocks) ? value : null;
   } catch {
@@ -4777,15 +5018,15 @@ function readSnapshot() {
 function writeSnapshot(snapshot) {
   try {
     const dir = dataDir();
-    mkdirSync(dir, { recursive: true });
-    const target = join3(dir, SNAPSHOT_FILE);
+    mkdirSync2(dir, { recursive: true });
+    const target = join4(dir, SNAPSHOT_FILE);
     const temp = `${target}.${process.pid}.tmp`;
-    writeFileSync2(temp, JSON.stringify(snapshot), { mode: 384 });
-    renameSync(temp, target);
+    writeFileSync3(temp, JSON.stringify(snapshot), { mode: 384 });
+    renameSync2(temp, target);
   } catch (error) {
-    console.warn(`${TAG4} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`${TAG6} \u5FEB\u7167\u5199\u76D8\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u672C\u6B21\u67E5\u770B\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
     try {
-      unlinkSync(join3(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
+      unlinkSync(join4(dataDir(), `${SNAPSHOT_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -4819,6 +5060,31 @@ function startBuild(ctx, config) {
         }
       });
       writeSnapshot(snapshot);
+      if (readAiSettings().report) {
+        try {
+          const targets = snapshot.stocks.filter((row) => row.report !== null);
+          if (targets.length > 0) {
+            const pending = targets.filter((row) => row.reportAi === null).length;
+            if (pending > 0) {
+              progress = { ...progress, state: "running", stage: `AI \u89E3\u8BFB 0/${targets.length}`, done: 0, total: targets.length };
+            }
+            const produced = await enrichReportAi(ctx, snapshot, {
+              signal: controller.signal,
+              budgetMs: 24e4,
+              onOne: (done) => {
+                writeSnapshot(snapshot);
+                progress = { ...progress, state: "running", stage: `AI \u89E3\u8BFB ${done}/${targets.length}`, done, total: targets.length };
+              }
+            });
+            if (pending > 0) {
+              console.info(`${TAG6} \u7814\u5224\u62A5\u544A AI \u89E3\u8BFB\uFF1A${produced}/${targets.length} \u53EA\u4EA7\u51FA\uFF08\u5176\u4F59\u8D70\u5360\u4F4D\u5361\uFF09`);
+            }
+          }
+        } catch (error) {
+          console.warn(`${TAG6} \u7814\u5224\u62A5\u544A AI \u89E3\u8BFB\u4E2D\u65AD\uFF08\u89C4\u5219\u7A3F\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1A${error instanceof Error ? error.message : String(error)}`);
+          writeSnapshot(snapshot);
+        }
+      }
       progress = {
         ...progress,
         state: "done",
@@ -4827,11 +5093,11 @@ function startBuild(ctx, config) {
         finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         error: null
       };
-      console.info(`${TAG4} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
+      console.info(`${TAG6} \u5DE5\u4F5C\u53F0\u5DF2\u751F\u6210\uFF1A${snapshot.stats.pool} \u53EA\u6807\u7684\u3001${snapshot.stats.hits} \u5F20\u5361\u7247\u3001\u8017\u65F6 ${Math.round(snapshot.tookMs / 1e3)}s`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       progress = { ...progress, state: "error", stage: "\u751F\u6210\u5931\u8D25", finishedAt: (/* @__PURE__ */ new Date()).toISOString(), error: message };
-      console.warn(`${TAG4} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
+      console.warn(`${TAG6} \u5DE5\u4F5C\u53F0\u751F\u6210\u5931\u8D25\uFF1A${message}`);
     } finally {
       running = null;
     }
@@ -4844,14 +5110,15 @@ var STATUS_PATH = "/api/dsh-research-workbench/status";
 var SNAPSHOT_PATH = "/api/dsh-research-workbench/snapshot";
 var BUILD_PATH = "/api/dsh-research-workbench/build";
 var RECONNECT_PATH = "/api/dsh-research-workbench/reconnect";
-var TAG5 = "[research-workbench]";
+var AI_PATH = "/api/dsh-research-workbench/ai";
+var TAG7 = "[research-workbench]";
 var NO_STORE = { "cache-control": "no-store" };
 function mountPanel(ctx, config, mount, healer, scheduler) {
   ctx.inject(["connection"], (inner) => {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG5} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
+      console.warn(`${TAG7} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u5DE5\u4F5C\u53F0\u9762\u677F\u53D6\u4E0D\u5230\u6570\uFF08\u5176\u4F59\u529F\u80FD\u4E0D\u53D7\u5F71\u54CD\uFF09`);
       return;
     }
     const routes = [
@@ -4865,7 +5132,7 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
             try {
               healer.tick();
             } catch (error) {
-              console.warn(`${TAG5} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+              console.warn(`${TAG7} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
             }
             return Response.json({ ok: true, value }, { headers: NO_STORE });
           } catch (error) {
@@ -4911,8 +5178,31 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
             const body = await readJson(request);
             const only = typeof body.name === "string" && body.name !== "" ? body.name : void 0;
             const outcome = only === void 0 ? await healer.reconnect() : await healer.reconnectOne(only);
-            console.info(`${TAG5} \u624B\u52A8\u91CD\u8FDE\uFF1A${outcome.restarted.join("\u3001") || "\u65E0\u9700\u91CD\u8FDE"}`);
+            console.info(`${TAG7} \u624B\u52A8\u91CD\u8FDE\uFF1A${outcome.restarted.join("\u3001") || "\u65E0\u9700\u91CD\u8FDE"}`);
             return Response.json({ ok: true, value: outcome }, { headers: NO_STORE });
+          } catch (error) {
+            return fail(error);
+          }
+        }
+      },
+      {
+        // AI 解读开关：GET 读，POST 改（只写传进来的那几项）。
+        // 放在宿主侧而不是 localStorage——关了就该省掉模型调用，而不只是藏起卡片。
+        path: AI_PATH,
+        methods: ["GET", "POST"],
+        requestBody: "buffered",
+        fetch: async (request) => {
+          try {
+            if (request.method === "GET") {
+              return Response.json({ ok: true, value: readAiSettings() }, { headers: NO_STORE });
+            }
+            const body = await readJson(request);
+            const value = writeAiSettings({
+              morning: typeof body.morning === "boolean" ? body.morning : void 0,
+              report: typeof body.report === "boolean" ? body.report : void 0
+            });
+            console.info(`${TAG7} AI \u89E3\u8BFB\u5F00\u5173\u5DF2\u66F4\u65B0\uFF1A\u6668\u4F1A ${value.morning ? "\u5F00" : "\u5173"}\u3001\u7814\u5224\u62A5\u544A ${value.report ? "\u5F00" : "\u5173"}`);
+            return Response.json({ ok: true, value }, { headers: NO_STORE });
           } catch (error) {
             return fail(error);
           }
@@ -4922,7 +5212,7 @@ function mountPanel(ctx, config, mount, healer, scheduler) {
     for (const route of routes) {
       inner.effect(() => register(route), `research-workbench: panel route ${route.path}`);
     }
-    console.info(`${TAG5} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}\u3001POST ${RECONNECT_PATH}`);
+    console.info(`${TAG7} \u5DE5\u4F5C\u53F0\u9762\u677F\u5DF2\u5C31\u7EEA\uFF1AGET ${STATUS_PATH}\u3001GET ${SNAPSHOT_PATH}\u3001POST ${BUILD_PATH}\u3001POST ${RECONNECT_PATH}`);
   });
 }
 async function readJson(request) {
@@ -4942,7 +5232,7 @@ function fail(error) {
 
 // src/settings.ts
 var KEY_PATH = "/api/dsh-research-workbench/key";
-var TAG6 = "[research-workbench]";
+var TAG8 = "[research-workbench]";
 var MIN_KEY_LENGTH = 8;
 var MAX_KEY_LENGTH = 512;
 var EXPECTED_PREFIX = "CXZQ_";
@@ -4951,7 +5241,7 @@ function mountKeyRoute(ctx, config) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG6} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
+      console.warn(`${TAG8} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u7ED1\u5B9A\u5BC6\u94A5\uFF08\u53EF\u624B\u5DE5\u5199 ~/.dsh/.env\uFF09`);
       return;
     }
     inner.effect(
@@ -4964,7 +5254,7 @@ function mountKeyRoute(ctx, config) {
       }),
       "research-workbench: panel key route"
     );
-    console.info(`${TAG6} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
+    console.info(`${TAG8} \u9762\u677F\u7ED1\u5B9A\u5BC6\u94A5\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${KEY_PATH}`);
   });
 }
 async function handleKey(request, ctx, config) {
@@ -5008,7 +5298,7 @@ async function handleKey(request, ctx, config) {
     warnings.push(`\u8FD9\u4E2A key \u4E0D\u4EE5 ${EXPECTED_PREFIX} \u5F00\u5934\uFF0C\u82E5\u7F51\u5173\u62A5 401 \u8BF7\u786E\u8BA4\u662F\u4E0D\u662F cxzq \u7684 key\u3002`);
   }
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG6} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG8} \u5DF2\u5728\u9762\u677F\u7ED1\u5B9A ${config.apiKeyRef}\uFF08${key.length} \u5B57\u7B26\uFF09\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: {
@@ -5031,7 +5321,7 @@ async function clearKey(ctx, config, credentials) {
   }
   const warnings = ["\u5DF2\u6E05\u9664\u51ED\u8BC1\u5E93\u91CC\u7684 key\u3002\u5982\u679C shell \u73AF\u5883\u53D8\u91CF\u6216 ~/.dsh/.env \u91CC\u8FD8\u6709\u540C\u540D key\uFF0C\u5B83\u4F1A\u7EE7\u7EED\u751F\u6548\u3002"];
   const restart = scheduleRestart(ctx, config, warnings);
-  console.info(`${TAG6} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
+  console.info(`${TAG8} \u5DF2\u5728\u9762\u677F\u6E05\u9664 ${config.apiKeyRef}\uFF0C\u7F51\u5173\u91CD\u8FDE\uFF1A${restart}`);
   return json({
     ok: true,
     value: { ref: config.apiKeyRef, saved: false, cleared: true, restart, warnings }
@@ -5049,9 +5339,9 @@ function scheduleRestart(ctx, config, warnings) {
     if (!usableManager) {
       try {
         await direct.reconnect();
-        console.info(`${TAG6} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u76F4\u8FDE\u91CD\u8FDE\u5B8C\u6BD5`);
+        console.info(`${TAG8} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u76F4\u8FDE\u91CD\u8FDE\u5B8C\u6BD5`);
       } catch (error) {
-        console.warn(`${TAG6} \u76F4\u8FDE\u91CD\u8FDE\u5931\u8D25\uFF1A${messageOf4(error)}`);
+        console.warn(`${TAG8} \u76F4\u8FDE\u91CD\u8FDE\u5931\u8D25\uFF1A${messageOf4(error)}`);
       }
       return;
     }
@@ -5060,10 +5350,10 @@ function scheduleRestart(ctx, config, warnings) {
       try {
         await reconnectServer(manager, config, server.name, known);
       } catch (error) {
-        console.warn(`${TAG6} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf4(error)}`);
+        console.warn(`${TAG8} \u91CD\u8FDE ${server.name} \u5931\u8D25\uFF1A${messageOf4(error)}`);
       }
     }
-    console.info(`${TAG6} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
+    console.info(`${TAG8} \u56DB\u4E2A\u7F51\u5173\u5DF2\u6309\u65B0\u51ED\u8BC1\u91CD\u8FDE\u5B8C\u6BD5`);
   })();
   return "scheduled";
 }
@@ -5089,7 +5379,7 @@ function isUp(status) {
 function isHopeless(status) {
   return status?.state === "waiting-credentials" || status?.state === "waiting-credential" || status?.state === "disabled";
 }
-var TAG7 = "[research-workbench]";
+var TAG9 = "[research-workbench]";
 function createHealer(ctx, config, options = {}) {
   const stuckMs = options.stuckMs ?? STUCK_MS;
   const throttleMs = options.throttleMs ?? THROTTLE_MS;
@@ -5118,7 +5408,7 @@ function createHealer(ctx, config, options = {}) {
           since.set(name2, Date.now());
         } catch (error) {
           skipped2.push(name2);
-          console.warn(`${TAG7} \u76F4\u8FDE\u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+          console.warn(`${TAG9} \u76F4\u8FDE\u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
         }
       }
       return { restarted: restarted2, skipped: skipped2, unavailable: false };
@@ -5133,7 +5423,7 @@ function createHealer(ctx, config, options = {}) {
         since.set(name2, Date.now());
       } catch (error) {
         skipped.push(name2);
-        console.warn(`${TAG7} \u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+        console.warn(`${TAG9} \u91CD\u8FDE ${name2} \u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
       }
     }
     return { restarted, skipped, unavailable: false };
@@ -5164,14 +5454,14 @@ function createHealer(ctx, config, options = {}) {
     if (config.servers.some((server) => isUp(statusOf(server.name)))) rounds = 0;
     if (rounds >= maxRounds && Date.now() - lastRound >= resetMs) {
       rounds = 0;
-      console.info(`${TAG7} \u81EA\u6108\u914D\u989D\u5DF2\u6062\u590D\uFF08\u8DDD\u4E0A\u8F6E ${Math.round((Date.now() - lastRound) / 6e4)} \u5206\u949F\uFF09`);
+      console.info(`${TAG9} \u81EA\u6108\u914D\u989D\u5DF2\u6062\u590D\uFF08\u8DDD\u4E0A\u8F6E ${Math.round((Date.now() - lastRound) / 6e4)} \u5206\u949F\uFF09`);
     }
     if (broken.length === 0 || rounds >= maxRounds) return;
     if (Date.now() - lastRound < throttleMs) return;
     rounds += 1;
     lastRound = Date.now();
     busy = true;
-    console.info(`${TAG7} \u81EA\u6108\uFF1A\u91CD\u542F ${broken.join("\u3001")}\uFF08\u7B2C ${rounds}/${maxRounds} \u8F6E\uFF09`);
+    console.info(`${TAG9} \u81EA\u6108\uFF1A\u91CD\u542F ${broken.join("\u3001")}\uFF08\u7B2C ${rounds}/${maxRounds} \u8F6E\uFF09`);
     void restartNames(broken).finally(() => {
       busy = false;
     });
@@ -5201,7 +5491,7 @@ function createHealer(ctx, config, options = {}) {
       try {
         tick();
       } catch (error) {
-        console.warn(`${TAG7} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
+        console.warn(`${TAG9} \u81EA\u6108\u5224\u5B9A\u51FA\u9519`, error);
       }
     }, watchMs);
     timer.unref?.();
@@ -5222,9 +5512,9 @@ function createHealer(ctx, config, options = {}) {
 }
 
 // src/scheduler.ts
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync4, renameSync as renameSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join4 } from "node:path";
-var TAG8 = "[research-workbench]";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync5, renameSync as renameSync3, unlinkSync as unlinkSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { join as join5 } from "node:path";
+var TAG10 = "[research-workbench]";
 var WATCH_MS2 = 6e4;
 var SCHEDULE_FILE = "schedule.json";
 function isWorkday(date) {
@@ -5267,7 +5557,7 @@ function nextRunAt(times, weekdaysOnly, now) {
 }
 function readSettingsFile() {
   try {
-    const text2 = readFileSync4(join4(dataDir(), SCHEDULE_FILE), "utf8");
+    const text2 = readFileSync5(join5(dataDir(), SCHEDULE_FILE), "utf8");
     const value = JSON.parse(text2);
     const normalized = normalizeTimes(value?.times);
     if (!normalized.ok) return null;
@@ -5282,15 +5572,15 @@ function readSettingsFile() {
 function writeSettingsFile(settings) {
   try {
     const dir = dataDir();
-    mkdirSync2(dir, { recursive: true });
-    const target = join4(dir, SCHEDULE_FILE);
+    mkdirSync3(dir, { recursive: true });
+    const target = join5(dir, SCHEDULE_FILE);
     const temp = `${target}.${process.pid}.tmp`;
-    writeFileSync3(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
-    renameSync2(temp, target);
+    writeFileSync4(temp, JSON.stringify({ version: 1, ...settings }), { mode: 384 });
+    renameSync3(temp, target);
   } catch (error) {
-    console.warn(`${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf5(error)}`);
+    console.warn(`${TAG10} \u5B9A\u65F6\u8BBE\u7F6E\u5199\u76D8\u5931\u8D25\uFF08\u672C\u6B21\u4F1A\u8BDD\u5185\u4ECD\u7136\u751F\u6548\uFF09\uFF1A${messageOf5(error)}`);
     try {
-      unlinkSync2(join4(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
+      unlinkSync2(join5(dataDir(), `${SCHEDULE_FILE}.${process.pid}.tmp`));
     } catch {
     }
   }
@@ -5353,25 +5643,25 @@ function createScheduler(ctx, config, options = {}) {
       lastRunAt = now.toISOString();
       lastRunSlot = slot;
       lastRunResult = "\u8DF3\u8FC7\uFF1A\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D";
-      console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
+      console.info(`${TAG10} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u624B\u52A8\u751F\u6210\u8FDB\u884C\u4E2D\uFF0C\u672C\u8F6E\u8DF3\u8FC7`);
       return;
     }
     if (!gatewaysReady(ctx, config)) {
       lastRunAt = now.toISOString();
       lastRunSlot = slot;
       lastRunResult = "\u8DF3\u8FC7\uFF1A\u7F51\u5173\u672A\u5C31\u7EEA";
-      console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u7F51\u5173\u672A\u5C31\u7EEA\uFF0C\u672C\u8F6E\u8DF3\u8FC7\uFF08\u8FDE\u4E0A\u540E\u53EF\u624B\u52A8\u751F\u6210\uFF0C\u6216\u7B49\u4E0B\u4E00\u65F6\u6BB5\uFF09`);
+      console.info(`${TAG10} \u5B9A\u65F6\u53D6\u6570\u5230\u70B9\uFF08${due.join("\u3001")}\uFF09\uFF0C\u7F51\u5173\u672A\u5C31\u7EEA\uFF0C\u672C\u8F6E\u8DF3\u8FC7\uFF08\u8FDE\u4E0A\u540E\u53EF\u624B\u52A8\u751F\u6210\uFF0C\u6216\u7B49\u4E0B\u4E00\u65F6\u6BB5\uFF09`);
       return;
     }
     lastRunAt = now.toISOString();
     lastRunSlot = slot;
     lastRunResult = "\u5DF2\u89E6\u53D1";
-    console.info(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\uFF08${due.join("\u3001")}\uFF09`);
+    console.info(`${TAG10} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\uFF08${due.join("\u3001")}\uFF09`);
     try {
       startBuild(ctx, config);
     } catch (error) {
       lastRunResult = `\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf5(error)}`;
-      console.warn(`${TAG8} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf5(error)}`);
+      console.warn(`${TAG10} \u5B9A\u65F6\u53D6\u6570\u89E6\u53D1\u5931\u8D25\uFF1A${messageOf5(error)}`);
     }
   }
   function setSettings(input) {
@@ -5379,7 +5669,7 @@ function createScheduler(ctx, config, options = {}) {
     writeSettingsFile({ times: input.times, weekdaysOnly: input.weekdaysOnly });
     markPassed(/* @__PURE__ */ new Date());
     console.info(
-      `${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u5DF2\u66F4\u65B0\uFF1A${settings.times.length > 0 ? settings.times.join("\u3001") : "\u5DF2\u5173\u95ED"}${settings.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\uFF0C\u7ACB\u5373\u751F\u6548`
+      `${TAG10} \u5B9A\u65F6\u8BBE\u7F6E\u5DF2\u66F4\u65B0\uFF1A${settings.times.length > 0 ? settings.times.join("\u3001") : "\u5DF2\u5173\u95ED"}${settings.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : "\uFF08\u542B\u5468\u672B\uFF09"}\uFF0C\u7ACB\u5373\u751F\u6548`
     );
     return state();
   }
@@ -5388,7 +5678,7 @@ function createScheduler(ctx, config, options = {}) {
       try {
         tick();
       } catch (error) {
-        console.warn(`${TAG8} \u5B9A\u65F6\u5224\u5B9A\u51FA\u9519`, error);
+        console.warn(`${TAG10} \u5B9A\u65F6\u5224\u5B9A\u51FA\u9519`, error);
       }
     }, watchMs);
     timer.unref?.();
@@ -5413,7 +5703,7 @@ function mountScheduleRoute(ctx, scheduler) {
     const connection = inner.get("connection");
     const register = connection?.fetch?.register?.bind(connection.fetch);
     if (typeof register !== "function") {
-      console.warn(`${TAG8} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u6539\u5B9A\u65F6\u65F6\u6BB5\uFF08\u53EF\u7528 cordis.patch.yml \u7684 refresh \u914D\u7F6E\uFF09`);
+      console.warn(`${TAG10} \u5BBF\u4E3B\u6CA1\u6709 connection.fetch.register\uFF0C\u9762\u677F\u91CC\u65E0\u6CD5\u6539\u5B9A\u65F6\u65F6\u6BB5\uFF08\u53EF\u7528 cordis.patch.yml \u7684 refresh \u914D\u7F6E\uFF09`);
       return;
     }
     inner.effect(
@@ -5425,7 +5715,7 @@ function mountScheduleRoute(ctx, scheduler) {
       }),
       "research-workbench: schedule route"
     );
-    console.info(`${TAG8} \u5B9A\u65F6\u8BBE\u7F6E\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${SCHEDULE_PATH}`);
+    console.info(`${TAG10} \u5B9A\u65F6\u8BBE\u7F6E\u901A\u9053\u5DF2\u5C31\u7EEA\uFF1APOST ${SCHEDULE_PATH}`);
   });
 }
 async function handleSchedule(request, scheduler) {
@@ -5467,16 +5757,16 @@ function messageOf5(error) {
 // src/index.ts
 var name = "research-workbench";
 var inject = ["tools"];
-var TAG9 = "[research-workbench]";
+var TAG11 = "[research-workbench]";
 function apply(ctx, config = {}) {
   const resolved = resolveConfig(config);
-  console.info(`${TAG9} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
+  console.info(`${TAG11} \u5DF2\u52A0\u8F7D\uFF1B\u7F51\u5173\u6839\u5730\u5740 ${resolved.baseUrl}`);
   const transport = inspectAndRepairTransport();
   for (const fix of transport.fixes) {
-    console.warn(`${TAG9} \u5DF2\u4FEE\u6B63 transport \u5199\u6CD5\uFF1A${fix.file} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D\uFF08\u5907\u4EFD .bak\uFF0C\u91CD\u542F DSH \u540E\u751F\u6548\uFF09`);
+    console.warn(`${TAG11} \u5DF2\u4FEE\u6B63 transport \u5199\u6CD5\uFF1A${fix.file} \u7B2C ${fix.line} \u884C\u300C${fix.from}\u300D\u2192\u300C${fix.to}\u300D\uFF08\u5907\u4EFD .bak\uFF0C\u91CD\u542F DSH \u540E\u751F\u6548\uFF09`);
   }
   for (const issue of transport.issues) {
-    console.warn(`${TAG9} transport \u5199\u6CD5\u6709\u95EE\u9898\uFF1A${issue.file} \u7B2C ${issue.line} \u884C\u300C${issue.found}\u300D\u2014\u2014${issue.hint}`);
+    console.warn(`${TAG11} transport \u5199\u6CD5\u6709\u95EE\u9898\uFF1A${issue.file} \u7B2C ${issue.line} \u884C\u300C${issue.found}\u300D\u2014\u2014${issue.hint}`);
   }
   mountGate(ctx, resolved);
   const state = attach(ctx, resolved, reportMount);
@@ -5491,26 +5781,26 @@ function apply(ctx, config = {}) {
   mountKeyRoute(ctx, resolved);
   mountScheduleRoute(ctx, scheduler);
   console.info(
-    `${TAG9} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
+    `${TAG11} \u5BC6\u94A5\u5F15\u7528 ${resolved.apiKeyRef}\uFF08\u5934\u540D ${resolved.authHeader}${resolved.authScheme === "" ? "" : `\uFF0C\u524D\u7F00 "${resolved.authScheme}"`}\uFF09`
   );
-  console.info(`${TAG9} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
+  console.info(`${TAG11} \u5DE5\u5177\uFF1Aresearch_status\uFF08\u63A5\u5165\u81EA\u68C0\uFF09\u3001research_audit\uFF08\u8D22\u52A1\u6570\u636E\u4F53\u68C0\uFF09`);
   const sched = scheduler.state();
   console.info(
-    `${TAG9} \u5B9A\u65F6\u53D6\u6570\uFF1A${sched.enabled ? `${sched.times.join("\u3001")}${sched.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : ""}` : "\u5DF2\u5173\u95ED"}\uFF0C\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539`
+    `${TAG11} \u5B9A\u65F6\u53D6\u6570\uFF1A${sched.enabled ? `${sched.times.join("\u3001")}${sched.weekdaysOnly ? "\uFF08\u4EC5\u5DE5\u4F5C\u65E5\uFF09" : ""}` : "\u5DF2\u5173\u95ED"}\uFF0C\u9762\u677F\u53F3\u4E0A\u300C\u5B9A\u65F6\u66F4\u65B0\u300D\u53EF\u6539`
   );
-  console.info(`${TAG9} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
+  console.info(`${TAG11} \u5BF9\u7740\u6A21\u578B\u8BF4\u300C\u67E5\u4E00\u4E0B\u6295\u7814\u5DE5\u4F5C\u53F0\u72B6\u6001\u300D\u5373\u53EF\u81EA\u67E5`);
 }
 function reportMount(state) {
   if (!state.managerAvailable) {
-    console.info(`${TAG9} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
+    console.info(`${TAG11} mcp-manager \u5C1A\u672A\u5C31\u7EEA\uFF0C\u56DB\u4E2A\u7F51\u5173\u7B49\u5B83\u51FA\u73B0\u540E\u81EA\u52A8\u6302\u8F7D\uFF08research_status \u4F1A\u5982\u5B9E\u62A5\u544A\uFF09`);
     return;
   }
   const registered = state.outcomes.filter((item) => item.registered);
   const failed = state.outcomes.filter((item) => !item.registered);
   console.info(
-    `${TAG9} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
+    `${TAG11} \u5DF2\u6302\u8F7D ${registered.length}/${state.outcomes.length} \u4E2A\u7F51\u5173\uFF1A` + registered.map((item) => item.server.name).join("\u3001")
   );
-  for (const item of failed) console.warn(`${TAG9} ${item.message}`);
+  for (const item of failed) console.warn(`${TAG11} ${item.message}`);
 }
 export {
   apply,

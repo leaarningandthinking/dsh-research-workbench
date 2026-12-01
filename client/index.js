@@ -31,6 +31,7 @@ const BUILD_URL = 'api/dsh-research-workbench/build'
 const RECONNECT_URL = 'api/dsh-research-workbench/reconnect'
 const KEY_URL = 'api/dsh-research-workbench/key'
 const SCHEDULE_URL = 'api/dsh-research-workbench/schedule'
+const AI_URL = 'api/dsh-research-workbench/ai'
 
 /* ── 配色（与原工作台生成页同一套 token） ─────────────────────────────────
  * 涨红 #C8322B、跌绿 #12805C（A 股惯例）；品牌深蓝 #1A4E7A。
@@ -265,7 +266,7 @@ const CSS = `
 .rw-kvr dd{margin:0;font-size:12.6px;line-height:1.7;color:var(--dsw-alias-label-primary,#111417);min-width:0}
 .rw-kvr dd.neg{color:var(--rw-down)} .rw-kvr dd.pos{color:var(--rw-up)}
 .rw-kvr dd.st-pass{color:var(--rw-down)} .rw-kvr dd.st-warn{color:var(--rw-warn)} .rw-kvr dd.st-fail{color:var(--rw-fail)}
-.rw-bgrp{margin:12px 0 5px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
+.rw-bgrp{grid-column:1/-1;padding:11px 12px 4px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px;background:var(--dsw-alias-bg-layer-1,#fff);font-weight:500}
 .rw-warnbox{margin-top:10px;border-radius:10px;background:var(--rw-wash-warn);border:1px solid var(--rw-bd-warn);padding:10px 13px}
 .rw-warnbox p{margin:0 0 6px;font-size:12.2px;line-height:1.7;color:var(--rw-warn)}
 .rw-warnbox p:last-child{margin-bottom:0}
@@ -362,7 +363,11 @@ const CSS = `
 .rw-mb-sec{padding:12px 18px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
 .rw-mb-sec h5{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
 .rw-mb-r{display:grid;grid-template-columns:96px minmax(0,1fr) 130px;gap:10px;align-items:baseline;padding:5px 0;font-size:12.5px;line-height:1.7}
-.rw-mb-tg{font-size:11px;color:var(--rw-accent);background:var(--rw-wash-accent);border-radius:5px;padding:1px 7px;white-space:nowrap;justify-self:start}
+/* 标签列固定 96px：长标签（海外市场：MINIMAX…）必须自行省略，
+   否则 nowrap 会溢出格子压到右侧正文上——截图里那两行就是这么挤的。 */
+.rw-mb-tg{font-size:11px;color:var(--rw-accent);background:var(--rw-wash-accent);border-radius:5px;padding:1px 7px;
+  white-space:nowrap;justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:block}
+.rw-mb-tx{min-width:0;overflow-wrap:anywhere}
 .rw-mb-sc{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw-mb-rt{display:inline-block;margin-left:6px;font-size:10px;color:var(--rw-warn);background:var(--rw-wash-warn);border-radius:4px;padding:0 5px}
 .rw-mb-cov{margin:0;font-size:12.5px;line-height:1.8;color:var(--dsw-alias-label-primary,#111417)}
@@ -425,6 +430,14 @@ const CSS = `
 .rw-ai-ph{background:var(--rw-wash-hover2);border-style:dashed}
 .rw-ai-ph .rw-ai-badge{background:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-ai-ph .rw-ai-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+/* AI 解读开关（右上角设置卡）：一行一项，说明写在标题下面 */
+.rw-ai-sw{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px dashed var(--dsw-alias-border-l,#EFF1F4)}
+.rw-ai-sw:last-of-type{border-bottom:none}
+.rw-ai-sw input{accent-color:${BRAND};width:15px;height:15px;cursor:pointer;margin:2px 0 0;flex:0 0 auto}
+.rw-ai-sw .tx{min-width:0}
+.rw-ai-sw .t{font-size:12.8px;font-weight:500;color:var(--dsw-alias-label-primary,#111417);line-height:1.5}
+.rw-ai-sw .d{font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-ai-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
 /* ── 导出图片（按钮 + 离屏导出容器；.exp-* 只存在于导出容器） ── */
 .rw-expbar{display:flex;justify-content:flex-end;margin:2px 0 6px}
 .rw-subtabs-row{display:flex;align-items:flex-end;gap:14px}
@@ -557,6 +570,7 @@ function useWorkbench() {
   const [status, setStatus] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [build, setBuild] = useState(null)
+  const [ai, setAi] = useState({ morning: true, report: true })
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [reconnecting, setReconnecting] = useState(false)
@@ -565,13 +579,19 @@ function useWorkbench() {
 
   const load = useCallback(async () => {
     try {
-      const [statusBody, snapshotBody] = await Promise.all([getJSON(STATUS_URL), getJSON(SNAPSHOT_URL)])
+      const [statusBody, snapshotBody, aiBody] = await Promise.all([
+        getJSON(STATUS_URL),
+        getJSON(SNAPSHOT_URL),
+        // 老版本宿主没有这条路由：读不到就按默认（全开），不影响面板其余部分。
+        getJSON(AI_URL).catch(() => ({ ok: false })),
+      ])
       if (!alive.current) return
       if (statusBody.ok === true) setStatus(statusBody.value)
       if (snapshotBody.ok === true) {
         setSnapshot(snapshotBody.value ?? null)
         setBuild(snapshotBody.build ?? null)
       }
+      if (aiBody?.ok === true && aiBody.value) setAi(aiBody.value)
       setError(null)
     } catch (failure) {
       if (alive.current) setError(failure instanceof Error ? failure.message : String(failure))
@@ -650,7 +670,7 @@ function useWorkbench() {
     }
   }, [waiting, status, snapshot, build, start])
 
-  return { status, snapshot, build, error, loading, reconnecting, reload: load, start, reconnect }
+  return { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload: load, start, reconnect }
 }
 
 /* ── 绑定密钥 ───────────────────────────────────────────────────────────── */
@@ -856,6 +876,81 @@ function ScheduleCard({ value, onSaved }) {
   )
 }
 
+/* ── AI 解读开关（右上角统一入口，晨会摘要与研判报告各一项） ─────────────── */
+
+function AiCard({ value, onSaved }) {
+  const [morning, setMorning] = useState(value?.morning !== false)
+  const [report, setReport] = useState(value?.report !== false)
+  const [phase, setPhase] = useState('idle')
+  const [message, setMessage] = useState('')
+  const saving = phase === 'saving'
+
+  const save = async () => {
+    setPhase('saving')
+    setMessage('')
+    try {
+      const response = await fetch(AI_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ morning, report }),
+      })
+      const body = await response.json()
+      if (body.ok !== true) throw new Error(body.error ?? '保存失败')
+      setPhase('saved')
+      setMessage(morning || report
+        ? '已保存。关闭的项目在下次生成时不再调用模型（已有内容会立即从页面隐藏）。'
+        : '已全部关闭：下次生成不再调用模型，页面只留规则稿。')
+      if (onSaved) onSaved(body.value ?? { morning, report })
+    } catch (failure) {
+      setPhase('error')
+      setMessage(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  return h('div', { className: 'rw-bind' },
+    h('div', { className: 'rw-bind-hd' },
+      h('span', { className: 'rw-bind-icon' }, h(SearchIcon, { size: 17, strokeWidth: 1.7 })),
+      h('div', { style: { minWidth: 0 } },
+        h('h2', null, 'AI 解读'),
+        h('p', null, '用宿主内置大模型把已算好的规则稿改述一遍：只重排已有事实，不新增数字，不给买卖建议。'
+          + '关掉后连模型调用一起省掉（不是只把卡片藏起来）。'),
+      ),
+    ),
+    h('div', null,
+      h('label', { className: 'rw-ai-sw' },
+        h('input', { type: 'checkbox', checked: morning, onChange: e => setMorning(e.target.checked) }),
+        h('div', { className: 'tx' },
+          h('div', { className: 't' }, '晨会摘要 · AI 导读'),
+          h('div', { className: 'd' }, '按「大势→主线→组合→风险」归纳当日纪要，每次生成 1 次调用。'),
+        ),
+      ),
+      h('label', { className: 'rw-ai-sw' },
+        h('input', { type: 'checkbox', checked: report, onChange: e => setReport(e.target.checked) }),
+        h('div', { className: 'tx' },
+          h('div', { className: 't' }, '研判报告 · AI 解读'),
+          h('div', { className: 'd' }, '每只有财务数据的标的各一段，按标的数量逐只调用（约 15 只 = 15 次）；'
+            + '报告内容没变时沿用上次结果，不重复调用。'),
+        ),
+      ),
+    ),
+    h('div', { className: 'rw-sched-actions' },
+      h('button', {
+        className: 'rw-submit',
+        style: { marginLeft: 'auto', height: 36 },
+        onClick: () => { void save() },
+        disabled: saving,
+      },
+        saving ? h('span', { className: 'rw-spin' }) : h(CheckIcon, { size: 15, strokeWidth: 2 }),
+        saving ? '保存中' : '保存'),
+    ),
+    h('div', { className: 'rw-sched-hint' },
+      '取不到可用模型时，规则稿照常出，AI 区显示未产出原因（点「重新生成」可再试一次）。'
+      + 'AI 解读只进页面，不进导出的图片。'),
+    phase === 'error' ? h('div', { className: 'rw-msg err' }, h(WarnIcon, { size: 13 }), h('span', null, message)) : null,
+    phase === 'saved' ? h('div', { className: 'rw-msg ok' }, h(CheckIcon, { size: 13, strokeWidth: 2 }), h('span', null, message)) : null,
+  )
+}
+
 /* ── 引导与进度 ─────────────────────────────────────────────────────────── */
 
 function GuideCard({ pool, running, ready, reconnecting, onStart, onReconnect, error }) {
@@ -997,18 +1092,26 @@ function SectionBody({ sec, fin }) {
 
   const bullets = norm(sec.bullets)
   if (bullets.length > 0) {
+    // 分组渲染：组名与「本组已累积的行」必须分开存两个变量。
+    // 早前把两者塞进同一个 cur：先 `g !== cur` 与字符串比较，再把 cur 覆写成数组，
+    // 于是第二轮起「字符串 !== 数组」恒为真——每一行都会重印一次组标签，
+    // 带 grp 的章节看起来就是「价格走势 / 价格走势 / 价格走势」堆三遍。
     const rows = []
-    let cur = null
-    const flush = () => { if (cur !== null) rows.push(cur) }
+    let curGroup = null
+    let curRows = []
+    const flush = () => {
+      if (curRows.length > 0) rows.push(curRows)
+      curRows = []
+    }
     bullets.forEach((b, i) => {
       const g = b.grp || ''
-      if (g !== cur) {
+      if (g !== curGroup) {
         flush()
+        curGroup = g
         if (g) rows.push(h('div', { key: `g${i}`, className: 'rw-bgrp' }, g))
-        cur = []
       }
       const cl = b.status ? `st-${b.status}` : (b.tone || '')
-      cur.push(h('div', { key: `b${i}`, className: 'rw-kvr' },
+      curRows.push(h('div', { key: `b${i}`, className: 'rw-kvr' },
         h('dt', null, b.k),
         h('dd', { className: cl }, b.url
           ? h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--rw-accent)' } }, b.v)
@@ -1055,7 +1158,49 @@ function SectionBody({ sec, fin }) {
   return nodes
 }
 
-function ReportView({ stock, tradeDate }) {
+/* ── 研判报告的 AI 解读卡（报告级：一只标的各一段） ───────────────────────── */
+
+function ReportAiCard({ stock, ai, build }) {
+  if (ai?.report === false) return null
+  const A = stock?.reportAi
+  if (A) {
+    return h('div', { className: 'rw-ai' },
+      h('div', { className: 'rw-ai-hd' },
+        h('span', { className: 'rw-ai-badge' }, 'AI 解读'),
+        h('span', { className: 'rw-ai-meta' }, `按本页报告结论改述 · ${A.model} · ${A.at}`),
+      ),
+      h('div', { className: 'rw-ai-bd' },
+        A.summary ? h('div', { className: 'rw-ai-sum' }, A.summary) : null,
+        ...norm(A.points).map((p, i) => h('div', { key: `p${i}`, className: 'rw-ai-row' },
+          h('span', { className: 'rw-ai-lb' }, p.dim || '结论'),
+          h('span', null, p.text),
+          h('span', { className: 'rw-ai-sc' }, ''))),
+      ),
+      h('p', { className: 'rw-ai-ft' },
+        `${A.basis || '依据本页九章报告改述'} · 只重排本页已有的事实与数字，不做新判断，不构成投资建议。`),
+    )
+  }
+  const running = build?.state === 'running'
+  const reason = stock?.reportAiReason
+    || (running
+      ? '规则稿已出，AI 解读正在逐只生成，稍等片刻会自动填上。'
+      : '本轮没有生成 AI 解读（生成时可能关着开关，或没有可用模型）。点右上「重新生成」可再试一次。')
+  return h('div', { className: 'rw-ai rw-ai-ph' },
+    h('div', { className: 'rw-ai-hd' },
+      h('span', { className: 'rw-ai-badge' }, 'AI 解读'),
+      h('span', { className: 'rw-ai-meta' }, running ? '生成中 · 规则稿不受影响' : '本轮未产出 · 规则稿不受影响'),
+    ),
+    h('div', { className: 'rw-ai-bd' },
+      h('div', { className: 'rw-ai-row' },
+        h('span', { className: 'rw-ai-lb' }, '说明'),
+        h('span', null, reason),
+        h('span', { className: 'rw-ai-sc' }, '')),
+    ),
+    h('p', { className: 'rw-ai-ft' }, '解读位：模型产出后在此展示；开关在右上角「AI 解读」，导出图片不含本卡。'),
+  )
+}
+
+function ReportView({ stock, tradeDate, ai, build }) {
   const r = stock.report
   if (!r) {
     return h('div', { className: 'rw-empty' }, stock.note || '该品种无财务数据，不出具研判报告。')
@@ -1098,6 +1243,7 @@ function ReportView({ stock, tradeDate }) {
         )),
       ),
     ),
+    h(ReportAiCard, { stock, ai, build }),
     ...norm(r.sections).map((sec, i) => h('section', { key: i, className: 'rw-rsec' },
       h('h4', null, h('span', { className: 'no' }, sec.no), sec.title),
       sec.title.startsWith('市场反应') ? trendBar() : null,
@@ -1448,7 +1594,7 @@ function HitCard({ hit, stock }) {
   )
 }
 
-function StockDetail({ stock, tradeDate }) {
+function StockDetail({ stock, tradeDate, ai, build }) {
   const [sub, setSub] = useState('r')
   useEffect(() => { setSub('r') }, [stock?.code])
   if (!stock) {
@@ -1478,7 +1624,7 @@ function StockDetail({ stock, tradeDate }) {
       ),
       sub !== 'd' ? h(DownloadBtn, { kind: sub === 'r' ? 'report' : 'client', label: '下载图片' }) : null,
     ),
-    sub === 'r' ? h(ReportView, { stock, tradeDate }) : null,
+    sub === 'r' ? h(ReportView, { stock, tradeDate, ai, build }) : null,
     sub === 'c' ? h(ClientView, { stock, tradeDate }) : null,
     sub === 'd' ? h(DraftView, { stock }) : null,
     fin.length === 0 ? null : h('p', { className: 'rw-note' },
@@ -1488,7 +1634,7 @@ function StockDetail({ stock, tradeDate }) {
 
 /* ── 概览 ───────────────────────────────────────────────────────────────── */
 
-function Overview({ snapshot }) {
+function Overview({ snapshot, ai, build }) {
   const [query, setQuery] = useState('')
   const [cur, setCur] = useState(snapshot?.stocks?.[0]?.code ?? null)
   const stocks = norm(snapshot?.stocks)
@@ -1550,7 +1696,7 @@ function Overview({ snapshot }) {
           arr.length === 0 ? h('div', { className: 'rw-empty' }, '没有匹配的标的') : null,
         ),
       ),
-      h(StockDetail, { stock, tradeDate: snapshot?.tradeDate }),
+      h(StockDetail, { stock, tradeDate: snapshot?.tradeDate, ai, build }),
     ),
   )
 }
@@ -1686,9 +1832,11 @@ function PortfolioView({ snapshot }) {
 
 /* ── 晨会摘要（汇总块 + 逐只过票表） ─────────────────────────────────────── */
 
-function MorningView({ snapshot }) {
+function MorningView({ snapshot, ai }) {
   const M = snapshot?.morningBrief
-  const [showAi, setShowAi] = useState(true)
+  // AI 导读的显隐统一由右上角「AI 解读」设置决定；本页不再单独放开关，
+  // 免得「页面里关了、设置里还开着」两套状态互相打脸。
+  const showAi = ai?.morning !== false
   const stocks = norm(snapshot?.stocks).filter(s => s.status === 'full' || (s.fin || []).length > 0)
   const P = M?.polish
 
@@ -1730,22 +1878,20 @@ function MorningView({ snapshot }) {
             h('span', { className: 'rw-ai-sc' }, '')),
         ),
         h('p', { className: 'rw-ai-ft' },
-          '本分区为 AI 导读位：模型润色成功后在此展示（徽章 + 模型名 + 时间），可一键隐藏/显示，不影响规则稿。'),
+          '本分区为 AI 导读位：模型润色成功后在此展示（徽章 + 模型名 + 时间）；开关在右上角「AI 解读」，不影响下方规则稿。'),
       )
     }
   }
 
   let brief = null
   if (M) {
-    const meta = [`${M.brokersN} 家券商`, `${M.count} 条纪要`, `${(M.chars / 10000).toFixed(2)} 万字`, P ? 'AI 润色 + 规则抽取' : '规则抽取']
+    const meta = [`今日 ${M.count} 条纪要`, `${M.brokersN} 家券商`, `${(M.chars / 10000).toFixed(2)} 万字`, P ? 'AI 导读 + 规则抽取' : '规则抽取']
     if (M.partial) {
-      meta.push(M.partialKind === 'publishing'
-        ? `截至 ${(M.stamp || '').slice(11, 16)} 收录 ${M.brokersN} 家，晨会仍在陆续发布`
-        : '条数偏少，可能受接口上限截断')
+      meta.push(`截至 ${(M.stamp || '').slice(11, 16)} 收录 ${M.brokersN} 家，比常用口径少 ${M.shortfall} 家，晨会仍在陆续发布`)
     }
     brief = h('div', { className: 'rw-mb' },
       h('div', { className: 'rw-mb-hd' },
-        h('h4', null, `${M.sameDay ? '今日' : '最近交易日'}晨会摘要`, h('small', null, M.day)),
+        h('h4', null, '今日晨会摘要', h('small', null, M.day)),
         h('div', { className: 'rw-mb-meta' }, meta.join(' · ')),
       ),
       M.market ? h('div', { className: 'rw-mb-mk' },
@@ -1761,7 +1907,7 @@ function MorningView({ snapshot }) {
       norm(M.themes).length > 0 ? h('div', { className: 'rw-mb-sec' },
         h('h5', null, '行业主线'),
         ...norm(M.themes).map((t, i) => h('div', { key: i, className: 'rw-mb-r' },
-          h('span', { className: 'rw-mb-tg' }, t.tag),
+          h('span', { className: 'rw-mb-tg', title: t.tag }, t.tag),
           h('span', { className: 'rw-mb-tx' }, t.text),
           h('span', { className: 'rw-mb-sc' }, t.broker,
             t.rating ? h('span', { className: 'rw-mb-rt' }, t.rating) : null)))) : null,
@@ -1773,16 +1919,21 @@ function MorningView({ snapshot }) {
           h('span', { className: 'rw-mb-sc' }, '')))) : null,
       M.rating ? h('div', { className: 'rw-mb-sec' }, h('h5', null, '覆盖'), h('p', { className: 'rw-mb-cov' }, M.rating)) : null,
       h('p', { className: 'rw-mb-ft' },
-        `${M.sameDay ? '当日' : '最近交易日'}晨会 · 抓取 ${M.stamp} · ${P ? '上方导读由 AI 润色，本块为规则抽取的原文句子，未做改写' : '摘要为规则抽取的原文句子，未做改写'} · 盘面为券商晨会复述的上一交易日收盘，与本页行情时点不同，不可直接对比 · 数据源 lz-news-mcp / get_market_research`),
+        `今日晨会 · 抓取 ${M.stamp} · ${P ? '上方导读由 AI 润色，本块为规则抽取的原文句子，未做改写' : '摘要为规则抽取的原文句子，未做改写'} · 盘面为券商晨会复述的上一交易日收盘，与本页行情时点不同，不可直接对比 · 数据源 lz-news-mcp / get_market_research`),
     )
   }
 
+  // 当日没有纪要：不拿旧日期顶包，直接把「为什么是空的」写在最上面
+  const emptyHint = M ? null : h('div', {
+    className: 'rw-msg warn',
+    style: { padding: '12px 14px', borderRadius: 10, background: 'var(--rw-wash-warn)', margin: '0 2px 14px' },
+  },
+    h(WarnIcon, { size: 14 }),
+    h('span', null, `今日（${snapshot?.tradeDate || '—'}）还没有拿到券商晨会纪要：数据源当日未返回，通常是尚未发布。`
+      + '摘要只取当日内容，不会用更早的纪要顶替；稍后点右上「重新生成」再试。'))
+
   return h('div', null,
     h('div', { className: 'rw-expbar' },
-      M ? h('button', {
-        className: 'rw-dlbtn', type: 'button', title: '显示或隐藏 AI 导读（不影响规则稿）',
-        onClick: () => setShowAi(v => !v),
-      }, h('span', { className: 'lb' }, showAi ? '隐藏 AI 导读' : '显示 AI 导读')) : null,
       h(DownloadBtn, { kind: 'morning', label: '下载图片' }),
     ),
     h('div', {
@@ -1790,12 +1941,13 @@ function MorningView({ snapshot }) {
       'data-exp-name': '晨会摘要',
       'data-exp-code': '',
       'data-exp-sub': M
-        ? `${M.sameDay ? '今日' : '最近交易日'} ${M.day} · ${P ? 'AI 润色 + 规则抽取' : '规则抽取'} · 个股逐只过票`
-        : '数据不足',
+        ? `今日 ${M.day} · 规则抽取 · 个股逐只过票`
+        : '今日暂无纪要',
       'data-exp-date': M?.day || snapshot?.tradeDate || '',
       'data-exp-meta': M ? `抓取 ${M.stamp}|${M.brokersN} 家券商 · ${M.count} 条纪要` : '',
     },
       aiCard,
+      emptyHint,
       brief,
       brief ? h('div', { className: 'rw-mb-div' }, '以下为个股逐只过票') : null,
       h('div', { className: 'rw-morn' },
@@ -1938,10 +2090,11 @@ const TABS = [
 ]
 
 function Workbench() {
-  const { status, snapshot, build, error, loading, reconnecting, reload, start, reconnect } = useWorkbench()
+  const { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload, start, reconnect } = useWorkbench()
   const [tab, setTab] = useState('overview')
   const [showKey, setShowKey] = useState(false)
   const [showSchedule, setShowSchedule] = useState(false)
+  const [showAi, setShowAi] = useState(false)
 
   // 主题盖章：把探测到的深/浅写进 .rw-root 的 data-rw-mode，CSS 换 token 组
   useEffect(() => { stampRwThemes() }, [])
@@ -1998,6 +2151,16 @@ function Workbench() {
             '定时更新'),
           h('button', {
             className: 'rw-btn dot',
+            onClick: () => setShowAi(current => !current),
+            title: '开关 AI 解读（晨会摘要 / 研判报告共用这一个设置）',
+          },
+            h('span', {
+              className: 'rw-dot',
+              style: { color: ai?.morning === false && ai?.report === false ? 'var(--dsw-alias-label-tertiary,#8C95A3)' : 'var(--rw-down)' },
+            }),
+            'AI 解读'),
+          h('button', {
+            className: 'rw-btn dot',
             onClick: () => setShowKey(current => !current),
             title: bound ? '密钥已绑定，点击更换' : '绑定密钥',
           },
@@ -2009,6 +2172,7 @@ function Workbench() {
       !bound ? h(BindCard, { value: status, onDone: () => { void reload() } }) : null,
       bound && showKey ? h(BindCard, { value: status, onDone: () => { void reload() } }) : null,
       showSchedule ? h(ScheduleCard, { value: status, onSaved: () => { void reload() } }) : null,
+      showAi ? h(AiCard, { value: ai, onSaved: next => { setAi(next); void reload() } }) : null,
 
       error ? h('div', { className: 'rw-msg err', style: { marginBottom: 12 } }, h(WarnIcon, { size: 13 }), h('span', null, error)) : null,
 
@@ -2091,9 +2255,9 @@ function Workbench() {
               key === 'coverage' && stats ? h('span', { className: 'n' }, `${stats.covered}/${stats.pool}`) : null,
             )),
           ),
-          tab === 'overview' ? h(Overview, { snapshot }) : null,
+          tab === 'overview' ? h(Overview, { snapshot, ai, build }) : null,
           tab === 'portfolio' ? h(PortfolioView, { snapshot }) : null,
-          tab === 'morning' ? h(MorningView, { snapshot }) : null,
+          tab === 'morning' ? h(MorningView, { snapshot, ai }) : null,
           tab === 'cards' ? h(CardsView, { snapshot }) : null,
           tab === 'coverage' ? h(Coverage, { snapshot }) : null,
           h('div', { className: 'rw-foot' },
@@ -2259,7 +2423,10 @@ function shotFrame(node, headHtml, W) {
   wrap.insertAdjacentHTML('beforeend', headHtml)
   const body = node.cloneNode(true)
   body.querySelectorAll('.rw-ai-tgl').forEach(e => e.remove())
-  // 占位卡不进导出图：图里只有规则稿与正式 AI 导读
+  // AI 解读整体不进导出图：图里是「可回溯到数据底稿」的规则稿，
+  // 混进模型改述会让看图的人分不清哪句是算出来的、哪句是模型写的。
+  body.querySelectorAll('.rw-ai').forEach(e => e.remove())
+  // 占位卡也不进：空壳留在图里只剩一句「未产出」。
   body.querySelectorAll('.rw-ai-ph').forEach(e => e.remove())
   wrap.appendChild(body)
   wrap.insertAdjacentHTML('beforeend', shotFoot())
@@ -2421,4 +2588,4 @@ export function apply(ctx) {
 export default { name, inject, apply }
 
 /* 供渲染冒烟（scripts/render-smoke.mjs）引用的视图组件；不影响插件默认导出契约。 */
-export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView }
+export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard }

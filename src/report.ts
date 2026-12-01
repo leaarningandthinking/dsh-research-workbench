@@ -562,6 +562,7 @@ function secMarket(s: ReportInput): ReportSection | null {
 
   const G1 = '价格走势'
   const G2 = '资金与筹码'
+  const G3 = '板块归属'
   const bullets: ReportBullet[] = []
   const lead: string[] = []
 
@@ -602,7 +603,11 @@ function secMarket(s: ReportInput): ReportSection | null {
         grp: G2, k: '5 日', tone: tone(main5),
         v: `主力 ${f2(main5, 0)} 万${flow.super5 !== undefined && flow.super5 !== null ? ` · 超大单 ${f2(flow.super5, 0)} 万` : ''}`,
       },
-      { grp: G2, k: '所属板块', v: s.blocks.length > 0 ? s.blocks.slice(0, 8).join('、') : '未取得', tone: 'neu' },
+      // 所属板块是归属口径，不是资金口径：挂在「资金与筹码」组下会让组标题与行名
+      // 都叫「所属板块」，读者分不清哪个是分组哪个是指标。单独成组。
+      ...(s.blocks.length > 0
+        ? [{ grp: G3, k: '所属板块', v: s.blocks.slice(0, 8).join('、'), tone: 'neu' as const }]
+        : []),
     )
   }
 

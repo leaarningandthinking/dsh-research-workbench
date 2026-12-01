@@ -22,12 +22,14 @@ import type { Healer } from './heal.ts'
 import type { Scheduler } from './scheduler.ts'
 import { collectStatus } from './tools.ts'
 import { buildProgress, readSnapshot, startBuild } from './workbench.ts'
+import { readAiSettings, writeAiSettings } from './ai-settings.ts'
 
 /** 与 client 侧同名相对路径。 */
 export const STATUS_PATH = '/api/dsh-research-workbench/status'
 export const SNAPSHOT_PATH = '/api/dsh-research-workbench/snapshot'
 export const BUILD_PATH = '/api/dsh-research-workbench/build'
 export const RECONNECT_PATH = '/api/dsh-research-workbench/reconnect'
+export const AI_PATH = '/api/dsh-research-workbench/ai'
 
 interface FetchRoute {
   path: string
@@ -122,6 +124,29 @@ export function mountPanel(
           }
         },
       },
+      {
+        // AI 解读开关：GET 读，POST 改（只写传进来的那几项）。
+        // 放在宿主侧而不是 localStorage——关了就该省掉模型调用，而不只是藏起卡片。
+        path: AI_PATH,
+        methods: ['GET', 'POST'],
+        requestBody: 'buffered',
+        fetch: async (request: Request): Promise<Response> => {
+          try {
+            if (request.method === 'GET') {
+              return Response.json({ ok: true, value: readAiSettings() }, { headers: NO_STORE })
+            }
+            const body = await readJson(request)
+            const value = writeAiSettings({
+              morning: typeof body.morning === 'boolean' ? body.morning : undefined,
+              report: typeof body.report === 'boolean' ? body.report : undefined,
+            })
+            console.info(`${TAG} AI 解读开关已更新：晨会 ${value.morning ? '开' : '关'}、研判报告 ${value.report ? '开' : '关'}`)
+            return Response.json({ ok: true, value }, { headers: NO_STORE })
+          } catch (error) {
+            return fail(error)
+          }
+        },
+      },
     ] satisfies FetchRoute[]
 
     for (const route of routes) {
@@ -132,13 +157,13 @@ export function mountPanel(
   })
 }
 
-/** 重连请求体是可选的，读不出来就当作「全部」。 */
-async function readJson(request: Request): Promise<{ name?: unknown }> {
+/** 请求体是可选的，读不出来就当作「什么都没传」。 */
+async function readJson(request: Request): Promise<Record<string, unknown>> {
   try {
     const text = await request.text()
     if (text.trim() === '') return {}
     const parsed: unknown = JSON.parse(text)
-    return typeof parsed === 'object' && parsed !== null ? parsed as { name?: unknown } : {}
+    return typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
   } catch {
     return {}
   }

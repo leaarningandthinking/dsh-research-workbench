@@ -197,20 +197,41 @@ const placeholderBrief = morningBrief
   ? { ...morningBrief, polish: null, polishReason: '宿主内置大模型不可用；未配置 MORNING_LLM_BASE/KEY/MODEL 兜底端点' }
   : null
 
+// 研判报告的 AI 解读（报告级）：产出的形态与未产出的占位卡各造一份
+const reportAi = {
+  summary: '单季营收连续下滑、毛利率回落，盈利质量待验证。',
+  points: [
+    { dim: '结论', text: '经营状态全面承压，收入端连续多季负增长。' },
+    { dim: '估值', text: 'PE(TTM) 20 倍，估值未明显偏离历史区间。' },
+  ],
+  basis: '依据本页九章报告改述',
+  model: 'deepseek-test',
+  at: '2026-01-02 10:01',
+}
+const stockAi = { ...stockA, reportAi, reportAiReason: null }
+const stockAiFail = { ...stockA, reportAi: null, reportAiReason: '校验未通过（出现报告里没有的数字：99），已跳过解读' }
+const AI_ON = { morning: true, report: true }
+const AI_OFF = { morning: false, report: false }
+
 const views = {
-  Overview: () => Overview({ snapshot }),
+  Overview: () => Overview({ snapshot, ai: AI_ON, build: null }),
   PortfolioView: () => PortfolioView({ snapshot }),
-  MorningView: () => MorningView({ snapshot }),
-  MorningViewPolished: () => MorningView({ snapshot: { ...snapshot, morningBrief: polishedBrief } }),
-  MorningViewPlaceholder: () => MorningView({ snapshot: { ...snapshot, morningBrief: placeholderBrief } }),
+  MorningView: () => MorningView({ snapshot, ai: AI_ON }),
+  MorningViewPolished: () => MorningView({ snapshot: { ...snapshot, morningBrief: polishedBrief }, ai: AI_ON }),
+  MorningViewPlaceholder: () => MorningView({ snapshot: { ...snapshot, morningBrief: placeholderBrief }, ai: AI_ON }),
+  MorningViewAiOff: () => MorningView({ snapshot: { ...snapshot, morningBrief: polishedBrief }, ai: AI_OFF }),
+  MorningViewEmpty: () => MorningView({ snapshot: { ...snapshot, morningBrief: null }, ai: AI_ON }),
   CardsView: () => CardsView({ snapshot }),
   Coverage: () => Coverage({ snapshot }),
-  StockDetail: () => StockDetail({ stock: stockA }),
-  ReportView: () => ReportView({ stock: stockA }),
+  StockDetail: () => StockDetail({ stock: stockA, ai: AI_ON }),
+  ReportView: () => ReportView({ stock: stockA, ai: AI_ON }),
+  ReportViewAi: () => ReportView({ stock: stockAi, ai: AI_ON }),
+  ReportViewAiFail: () => ReportView({ stock: stockAiFail, ai: AI_ON }),
+  ReportViewAiOff: () => ReportView({ stock: stockAi, ai: AI_OFF }),
   ClientView: () => ClientView({ stock: stockA }),
   DraftView: () => DraftView({ stock: stockA }),
-  StockDetailEmpty: () => StockDetail({ stock: stockB }),
-  ReportViewEmpty: () => ReportView({ stock: stockB }),
+  StockDetailEmpty: () => StockDetail({ stock: stockB, ai: AI_ON }),
+  ReportViewEmpty: () => ReportView({ stock: stockB, ai: AI_ON }),
   ClientViewEmpty: () => ClientView({ stock: stockC }),
 }
 
@@ -245,6 +266,13 @@ function findNode(node, pred) {
   }
   if (node.__h) {
     if (pred(node)) return node
+    // 子组件节点（如 ReportAiCard）在桩里不会自动展开：显式调用一次再往下找。
+    if (typeof node.type === 'function') {
+      try {
+        const got = findNode(node.type(node.props), pred)
+        if (got) return got
+      } catch { /* 组件自身抛错由视图级断言负责，这里只当没找到 */ }
+    }
     for (const c of node.children) { const got = findNode(c, pred); if (got) return got }
   }
   return null
@@ -254,14 +282,26 @@ const spotChecks = [
   ['导读总述行（rw-ai-sum）', findNode(views.MorningViewPolished(), n => n.props.className === 'rw-ai-sum')],
   ['导读分维要点（dim 标签）', findNode(views.MorningViewPolished(), n => Array.isArray(n.children) && n.children.some(c => c === '大势'))],
   ['AI 导读占位卡（rw-ai-ph）', findNode(views.MorningViewPlaceholder(), n => n.props.className === 'rw-ai rw-ai-ph')],
-  ['无润色稿也有隐藏/显示开关', findNode(views.MorningViewPlaceholder(), n => n.type === 'button' && /AI 导读/.test(n.props.title || '') )],
   ['占位卡写明原因', findNode(views.MorningViewPlaceholder(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('宿主内置大模型')))],
+  ['研判 AI 解读卡', findNode(views.ReportViewAi(), n => n.props.className === 'rw-ai')],
+  ['研判 AI 分维要点', findNode(views.ReportViewAi(), n => Array.isArray(n.children) && n.children.some(c => c === '估值'))],
+  ['研判 AI 未产出原因', findNode(views.ReportViewAiFail(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('校验未通过')))],
+  ['晨会空态提示', findNode(views.MorningViewEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('还没有拿到券商晨会纪要')))],
   ['晨会导出锚点', findNode(views.MorningView(), n => n.props['data-exp'] === 'morning')],
   ['研判导出锚点', findNode(views.ReportView(), n => n.props['data-exp'] === 'report')],
   ['合规导出锚点', findNode(views.ClientView(), n => n.props['data-exp'] === 'client')],
   ['下载按钮', findNode(views.MorningView(), n => typeof n.type === 'function' && n.props.kind === 'morning')],
   ['个股下载按钮', findNode(views.StockDetail(), n => typeof n.type === 'function' && n.props.kind === 'report')],
 ]
+// 关掉开关后 AI 卡必须消失（设置真的生效，而不是只藏了入口）
+const offChecks = [
+  ['关掉晨会 AI 导读后无 rw-ai', !findNode(views.MorningViewAiOff(), n => typeof n.props.className === 'string' && n.props.className.startsWith('rw-ai'))],
+  ['关掉研判 AI 解读后无 rw-ai', !findNode(views.ReportViewAiOff(), n => typeof n.props.className === 'string' && n.props.className.startsWith('rw-ai'))],
+]
+for (const [label, ok] of offChecks) {
+  if (ok) console.log('✓ ' + label)
+  else { failed += 1; console.error('✗ ' + label + '：开关关闭后仍在渲染') }
+}
 for (const [label, got] of spotChecks) {
   if (got) console.log('✓ ' + label)
   else { failed += 1; console.error('✗ ' + label + '：未渲染') }

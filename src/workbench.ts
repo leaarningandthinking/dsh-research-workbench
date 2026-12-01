@@ -42,6 +42,8 @@ import {
 import { type PortfolioResult, buildPortfolio } from './portfolio.ts'
 import { type MorningBrief, buildMorningBrief } from './morning.ts'
 import { llmPolish } from './polish.ts'
+import { readAiSettings } from './ai-settings.ts'
+import { type ReportAi, type ReportAiFacts, reportAiOf } from './report-ai.ts'
 
 const TAG = '[research-workbench]'
 
@@ -147,6 +149,15 @@ export interface StockRow {
   gmDelta: number | null
   /** 九章研判报告；无财务数据的标的为 null */
   report: Report | null
+  /**
+   * 报告级 AI 解读；null = 还没跑 / 跑失败（原因在 reportAiReason）/
+   * 用户在设置里关了。规则稿不受影响，页面照常渲染。
+   */
+  reportAi: ReportAi | null
+  /** AI 解读未产出的原因（页面占位卡展示） */
+  reportAiReason: string | null
+  /** 解读的输入指纹：code+报告期+判断+结论，同日重算时命中就不再调模型 */
+  reportAiKey: string
   /** 短期走势定档（上行/震荡/下行），与研判报告第 2 章同源 */
   trendState: TrendState | null
   /** 对比上一轮快照的变化项；首轮为「首次建档」 */
@@ -741,6 +752,7 @@ export async function buildSnapshot(
 ): Promise<Snapshot> {
   const started = Date.now()
   const total = 2 // 自选股清单 + 晨会，逐股调用在拿到清单后再加
+  const ai = readAiSettings()
   const errors: string[] = []
   let done = 0
   const report = (stage: string, expected: number): void => {
@@ -856,6 +868,18 @@ export async function buildSnapshot(
     stock.same = changeText(prevMap.get(stock.code), stock.strength.label, stock.metrics.sinRevYoy ?? null)
   }
 
+  // AI 解读复用：报告内容没变（指纹一致）就沿用上一轮的解读，同日重算不再烧模型调用。
+  if (prev) {
+    const cached = new Map(prev.stocks.filter(s => s.reportAi).map(s => [s.code, s]))
+    for (const row of stocks) {
+      const old = cached.get(row.code)
+      if (old?.reportAi && old.reportAiKey === row.reportAiKey) {
+        row.reportAi = old.reportAi
+        row.reportAiReason = null
+      }
+    }
+  }
+
   const hits = stocks.reduce((sum, stock) => sum + stock.cards.length, 0)
   const coreHits = stocks.reduce((sum, stock) => sum + stock.cards.filter(card => card.core).length, 0)
   const covered = stocks.filter(stock => stock.status === 'full').length
@@ -879,14 +903,19 @@ export async function buildSnapshot(
   // 晨会 AI 导读：只喂已抽事实给大模型润色，校验不过/没配模型都退回规则稿，
   // 未产出原因写进 polishReason（页面占位卡展示，不让用户对着空白猜）。
   if (morningBrief) {
-    try {
-      const outcome = await llmPolish(ctx, morningBrief)
-      morningBrief.polish = outcome.result
-      morningBrief.polishReason = outcome.reason
-    } catch (error) {
-      console.error(TAG, '晨会 AI 导读失败，退回规则稿', error)
+    if (!ai.morning) {
       morningBrief.polish = null
-      morningBrief.polishReason = `调用异常（${error instanceof Error ? error.message : String(error)}），已退回规则稿`
+      morningBrief.polishReason = '已在右上角「AI 解读」里关闭晨会 AI 导读；下方规则抽取内容不受影响。'
+    } else {
+      try {
+        const outcome = await llmPolish(ctx, morningBrief)
+        morningBrief.polish = outcome.result
+        morningBrief.polishReason = outcome.reason
+      } catch (error) {
+        console.error(TAG, '晨会 AI 导读失败，退回规则稿', error)
+        morningBrief.polish = null
+        morningBrief.polishReason = `调用异常（${error instanceof Error ? error.message : String(error)}），已退回规则稿`
+      }
     }
   }
 
@@ -1162,6 +1191,9 @@ function toStockRow(raw: Raw): StockRow {
     streak: enrich?.streak ?? 0,
     gmDelta: enrich?.gmDelta ?? null,
     report,
+    reportAi: null,
+    reportAiReason: null,
+    reportAiKey: reportKeyOf(report),
     trendState: shortTrend(reportInput),
     same: '首次建档',
     card,
@@ -1171,8 +1203,137 @@ function toStockRow(raw: Raw): StockRow {
   return row
 }
 
-/** 对比上一轮快照生成「上次变化」文案（口径与原工作台 change_text 一致）。 */
-function changeText(
+/* ── 报告级 AI 解读 ─────────────────────────────────────────────────────── */
+
+/**
+ * 解读输入指纹：报告期 + 总述 + 全部结论。内容没变就不值得再烧一次模型调用
+ * （同日多次「重新生成」很常见，行情刷新不会改变九章结论）。
+ */
+function reportKeyOf(report: Report | null): string {
+  if (!report) return ''
+  const body = [report.verdict, ...report.conclusions.map(c => `${c.tag}${c.text}`)].join('|')
+  let h = 5381
+  for (let i = 0; i < body.length; i += 1) h = ((h << 5) + h + body.charCodeAt(i)) | 0
+  return `${report.period}:${h.toString(36)}`
+}
+
+/** 「财务明细」是整张表、「数据说明与免责」是口径声明——喂给解读只会稀释信号。 */
+const AI_SKIP_SECTIONS = ['财务明细', '数据说明与免责']
+
+/** 把一行股票组装成解读事实包：只取已成句的内容，表格数据不喂。 */
+export function reportAiFactsOf(row: StockRow): ReportAiFacts | null {
+  const report = row.report
+  if (report === null) return null
+  const trend = row.trendState
+  const metrics: string[] = []
+  const put = (label: string, v: number | null | undefined, unit = '') => {
+    if (v !== null && v !== undefined) metrics.push(`${label} ${v}${unit}`)
+  }
+  put('现价', row.price, ' 元')
+  put('PE(TTM)', row.pe, ' 倍')
+  put('PB', row.pb, ' 倍')
+  put('近一年涨跌幅', row.ret1y, '%')
+  put('近一年最大回撤', row.mdd1y, '%')
+  put('单季营收同比', row.metrics.sinRevYoy, '%')
+  put('单季净利同比', row.metrics.sinNpYoy, '%')
+  put('毛利率', row.metrics.gm, '%')
+  put('经营现金流／净利', row.metrics.ocfNp, ' 倍')
+  if (trend) {
+    metrics.push(`短期走势定档 ${trend.state}`)
+    put('近 5 日涨跌幅', trend.r5, '%')
+    put('近 20 日涨跌幅', trend.r20, '%')
+  }
+  if (row.flow && row.flow.main5 !== null) metrics.push(`5 日主力净流入 ${row.flow.main5} 万元`)
+
+  const sections = report.sections
+    .filter(sec => !AI_SKIP_SECTIONS.some(skip => sec.title.startsWith(skip)))
+    .map(sec => {
+      const lines: string[] = []
+      for (const b of sec.bullets.slice(0, 4)) {
+        const v = String(b.v ?? '').replace(/\s+/g, ' ').trim()
+        if (v !== '' && v !== '—') lines.push(`${b.k}：${v}`.slice(0, 110))
+      }
+      for (const c of sec.cases.slice(0, 4)) {
+        lines.push(`若${c.cond}，则${c.mean}`.slice(0, 110))
+      }
+      for (const w of sec.warns.slice(0, 2)) lines.push(`口径：${w}`.slice(0, 110))
+      return { title: sec.title, lead: String(sec.lead ?? '').slice(0, 200), lines }
+    })
+
+  return {
+    name: row.name,
+    code: row.code,
+    industry: row.industry,
+    verdict: report.verdict,
+    strength: report.strength,
+    conclusions: report.conclusions.map(c => ({ tag: c.tag, text: c.text })),
+    sections,
+    metrics,
+    period: report.period,
+  }
+}
+
+export interface EnrichAiOptions {
+  signal?: AbortSignal
+  /** 每产出一条回调一次，用于写盘与进度文案 */
+  onOne?: (done: number, total: number, row: StockRow) => void
+  /** 总预算：到点还没轮到的直接标记原因，不让用户为了 15 条解读干等 */
+  budgetMs?: number
+}
+
+/** 并发数：模型侧按路由限流，4 路能吃满单账号又不会把首连拖垮。 */
+const AI_CONCURRENCY = 4
+
+/**
+ * 给有报告的标的逐只生成 AI 解读。
+ *
+ * 走「规则稿先出、解读后补」的两段式：快照已落盘（页面能看九章），这里每产出
+ * 一条就回调一次写盘，前端轮询就能看到解读逐只填上，而不是空白等两分钟。
+ */
+export async function enrichReportAi(
+  ctx: Context,
+  snapshot: Snapshot,
+  options: EnrichAiOptions = {},
+): Promise<number> {
+  const targets = snapshot.stocks.filter(row => row.report !== null)
+  if (targets.length === 0) return 0
+  const deadline = Date.now() + (options.budgetMs ?? 240_000)
+  let cursor = 0
+  let done = 1
+  let produced = 0
+
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (options.signal?.aborted) return
+      const index = cursor
+      cursor += 1
+      const row = targets[index]
+      if (row === undefined) return
+
+      if (row.reportAi !== null) {
+        // 命中上一轮缓存（指纹相同）：直接沿用，不重复调模型。
+      } else if (Date.now() > deadline) {
+        row.reportAi = null
+        row.reportAiReason = '本轮时间预算已用完，这一只没轮到；下次生成会补上。'
+      } else {
+        const facts = reportAiFactsOf(row)
+        const outcome = facts === null
+          ? { result: null, reason: '无可解读的报告内容' }
+          : await reportAiOf(ctx, facts)
+        row.reportAi = outcome.result
+        row.reportAiReason = outcome.reason
+        if (outcome.result !== null) produced += 1
+      }
+      options.onOne?.(done, targets.length, row)
+      done += 1
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(AI_CONCURRENCY, targets.length) }, worker))
+  return produced
+}
+
+/** 对比上一轮快照生成「上次变化」文案（口径与原工作台 change_text 一致）。 */function changeText(
   old: { label: string; yoy: number | null; asof: string } | undefined,
   curLabel: string,
   curYoy: number | null,
@@ -1268,6 +1429,37 @@ export function startBuild(ctx: Context, config: ResolvedConfig): BuildProgress 
         },
       })
       writeSnapshot(snapshot)
+
+      // 第二段：规则稿已经可看，AI 解读逐只补。每出一条就写盘 + 推进度，
+      // 页面轮询能看到解读一张张填上，而不是等 15 次调用全跑完才亮。
+      // 这一段整体兜住：解读是加料，不能因为它失败把「已生成的规则稿」标成生成失败。
+      if (readAiSettings().report) {
+        try {
+          const targets = snapshot.stocks.filter(row => row.report !== null)
+          if (targets.length > 0) {
+            // 全部命中缓存时不必打一段假进度
+            const pending = targets.filter(row => row.reportAi === null).length
+            if (pending > 0) {
+              progress = { ...progress, state: 'running', stage: `AI 解读 0/${targets.length}`, done: 0, total: targets.length }
+            }
+            const produced = await enrichReportAi(ctx, snapshot, {
+              signal: controller.signal,
+              budgetMs: 240_000,
+              onOne: (done) => {
+                writeSnapshot(snapshot)
+                progress = { ...progress, state: 'running', stage: `AI 解读 ${done}/${targets.length}`, done, total: targets.length }
+              },
+            })
+            if (pending > 0) {
+              console.info(`${TAG} 研判报告 AI 解读：${produced}/${targets.length} 只产出（其余走占位卡）`)
+            }
+          }
+        } catch (error) {
+          console.warn(`${TAG} 研判报告 AI 解读中断（规则稿不受影响）：${error instanceof Error ? error.message : String(error)}`)
+          writeSnapshot(snapshot)
+        }
+      }
+
       progress = {
         ...progress,
         state: 'done',

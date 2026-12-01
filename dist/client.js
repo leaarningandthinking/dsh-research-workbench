@@ -26,6 +26,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // client/index.js
 var index_exports = {};
 __export(index_exports, {
+  AiCard: () => AiCard,
   CardsView: () => CardsView,
   ClientView: () => ClientView,
   Coverage: () => Coverage,
@@ -33,6 +34,7 @@ __export(index_exports, {
   MorningView: () => MorningView,
   Overview: () => Overview,
   PortfolioView: () => PortfolioView,
+  ReportAiCard: () => ReportAiCard,
   ReportView: () => ReportView,
   StockDetail: () => StockDetail,
   WorkbenchIcon: () => WorkbenchIcon,
@@ -50,6 +52,7 @@ var BUILD_URL = "api/dsh-research-workbench/build";
 var RECONNECT_URL = "api/dsh-research-workbench/reconnect";
 var KEY_URL = "api/dsh-research-workbench/key";
 var SCHEDULE_URL = "api/dsh-research-workbench/schedule";
+var AI_URL = "api/dsh-research-workbench/ai";
 var BRAND_DEEP = "#123B5E";
 var BRAND = "#1A4E7A";
 var BRAND_LIGHT = "#2C6699";
@@ -274,7 +277,7 @@ var CSS = `
 .rw-kvr dd{margin:0;font-size:12.6px;line-height:1.7;color:var(--dsw-alias-label-primary,#111417);min-width:0}
 .rw-kvr dd.neg{color:var(--rw-down)} .rw-kvr dd.pos{color:var(--rw-up)}
 .rw-kvr dd.st-pass{color:var(--rw-down)} .rw-kvr dd.st-warn{color:var(--rw-warn)} .rw-kvr dd.st-fail{color:var(--rw-fail)}
-.rw-bgrp{margin:12px 0 5px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
+.rw-bgrp{grid-column:1/-1;padding:11px 12px 4px;font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px;background:var(--dsw-alias-bg-layer-1,#fff);font-weight:500}
 .rw-warnbox{margin-top:10px;border-radius:10px;background:var(--rw-wash-warn);border:1px solid var(--rw-bd-warn);padding:10px 13px}
 .rw-warnbox p{margin:0 0 6px;font-size:12.2px;line-height:1.7;color:var(--rw-warn)}
 .rw-warnbox p:last-child{margin-bottom:0}
@@ -371,7 +374,11 @@ var CSS = `
 .rw-mb-sec{padding:12px 18px;border-bottom:1px solid var(--dsw-alias-border-l,#EFF1F4)}
 .rw-mb-sec h5{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-tertiary,#8C95A3);letter-spacing:.4px}
 .rw-mb-r{display:grid;grid-template-columns:96px minmax(0,1fr) 130px;gap:10px;align-items:baseline;padding:5px 0;font-size:12.5px;line-height:1.7}
-.rw-mb-tg{font-size:11px;color:var(--rw-accent);background:var(--rw-wash-accent);border-radius:5px;padding:1px 7px;white-space:nowrap;justify-self:start}
+/* \u6807\u7B7E\u5217\u56FA\u5B9A 96px\uFF1A\u957F\u6807\u7B7E\uFF08\u6D77\u5916\u5E02\u573A\uFF1AMINIMAX\u2026\uFF09\u5FC5\u987B\u81EA\u884C\u7701\u7565\uFF0C
+   \u5426\u5219 nowrap \u4F1A\u6EA2\u51FA\u683C\u5B50\u538B\u5230\u53F3\u4FA7\u6B63\u6587\u4E0A\u2014\u2014\u622A\u56FE\u91CC\u90A3\u4E24\u884C\u5C31\u662F\u8FD9\u4E48\u6324\u7684\u3002 */
+.rw-mb-tg{font-size:11px;color:var(--rw-accent);background:var(--rw-wash-accent);border-radius:5px;padding:1px 7px;
+  white-space:nowrap;justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:block}
+.rw-mb-tx{min-width:0;overflow-wrap:anywhere}
 .rw-mb-sc{font-size:11px;color:var(--dsw-alias-label-tertiary,#8C95A3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw-mb-rt{display:inline-block;margin-left:6px;font-size:10px;color:var(--rw-warn);background:var(--rw-wash-warn);border-radius:4px;padding:0 5px}
 .rw-mb-cov{margin:0;font-size:12.5px;line-height:1.8;color:var(--dsw-alias-label-primary,#111417)}
@@ -434,6 +441,14 @@ var CSS = `
 .rw-ai-ph{background:var(--rw-wash-hover2);border-style:dashed}
 .rw-ai-ph .rw-ai-badge{background:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-ai-ph .rw-ai-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+/* AI \u89E3\u8BFB\u5F00\u5173\uFF08\u53F3\u4E0A\u89D2\u8BBE\u7F6E\u5361\uFF09\uFF1A\u4E00\u884C\u4E00\u9879\uFF0C\u8BF4\u660E\u5199\u5728\u6807\u9898\u4E0B\u9762 */
+.rw-ai-sw{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px dashed var(--dsw-alias-border-l,#EFF1F4)}
+.rw-ai-sw:last-of-type{border-bottom:none}
+.rw-ai-sw input{accent-color:${BRAND};width:15px;height:15px;cursor:pointer;margin:2px 0 0;flex:0 0 auto}
+.rw-ai-sw .tx{min-width:0}
+.rw-ai-sw .t{font-size:12.8px;font-weight:500;color:var(--dsw-alias-label-primary,#111417);line-height:1.5}
+.rw-ai-sw .d{font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-tertiary,#8C95A3)}
+.rw-ai-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
 /* \u2500\u2500 \u5BFC\u51FA\u56FE\u7247\uFF08\u6309\u94AE + \u79BB\u5C4F\u5BFC\u51FA\u5BB9\u5668\uFF1B.exp-* \u53EA\u5B58\u5728\u4E8E\u5BFC\u51FA\u5BB9\u5668\uFF09 \u2500\u2500 */
 .rw-expbar{display:flex;justify-content:flex-end;margin:2px 0 6px}
 .rw-subtabs-row{display:flex;align-items:flex-end;gap:14px}
@@ -528,6 +543,12 @@ var RefreshIcon = (props) => (0, import_react.createElement)(
   (0, import_react.createElement)("path", { d: "M13.6 2.6v3h-3" })
 );
 var PlayIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M5.4 3.4l6.6 4.6-6.6 4.6z", fill: "currentColor", stroke: "none" }));
+var SearchIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("circle", { cx: 7.2, cy: 7.2, r: 4 }),
+  (0, import_react.createElement)("path", { d: "M10.2 10.2L13.4 13.4" })
+);
 var ClipIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
@@ -576,6 +597,7 @@ function useWorkbench() {
   const [status, setStatus] = (0, import_react.useState)(null);
   const [snapshot, setSnapshot] = (0, import_react.useState)(null);
   const [build, setBuild] = (0, import_react.useState)(null);
+  const [ai, setAi] = (0, import_react.useState)({ morning: true, report: true });
   const [error, setError] = (0, import_react.useState)(null);
   const [loading, setLoading] = (0, import_react.useState)(true);
   const [reconnecting, setReconnecting] = (0, import_react.useState)(false);
@@ -583,13 +605,19 @@ function useWorkbench() {
   const alive = (0, import_react.useRef)(true);
   const load = (0, import_react.useCallback)(async () => {
     try {
-      const [statusBody, snapshotBody] = await Promise.all([getJSON(STATUS_URL), getJSON(SNAPSHOT_URL)]);
+      const [statusBody, snapshotBody, aiBody] = await Promise.all([
+        getJSON(STATUS_URL),
+        getJSON(SNAPSHOT_URL),
+        // 老版本宿主没有这条路由：读不到就按默认（全开），不影响面板其余部分。
+        getJSON(AI_URL).catch(() => ({ ok: false }))
+      ]);
       if (!alive.current) return;
       if (statusBody.ok === true) setStatus(statusBody.value);
       if (snapshotBody.ok === true) {
         setSnapshot(snapshotBody.value ?? null);
         setBuild(snapshotBody.build ?? null);
       }
+      if (aiBody?.ok === true && aiBody.value) setAi(aiBody.value);
       setError(null);
     } catch (failure) {
       if (alive.current) setError(failure instanceof Error ? failure.message : String(failure));
@@ -665,7 +693,7 @@ function useWorkbench() {
       void start();
     }
   }, [waiting, status, snapshot, build, start]);
-  return { status, snapshot, build, error, loading, reconnecting, reload: load, start, reconnect };
+  return { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload: load, start, reconnect };
 }
 function BindCard({ value, onDone }) {
   const [draft, setDraft] = (0, import_react.useState)("");
@@ -900,6 +928,97 @@ function ScheduleCard({ value, onSaved }) {
     phase === "saved" ? (0, import_react.createElement)("div", { className: "rw-msg ok" }, (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }), (0, import_react.createElement)("span", null, message)) : null
   );
 }
+function AiCard({ value, onSaved }) {
+  const [morning, setMorning] = (0, import_react.useState)(value?.morning !== false);
+  const [report, setReport] = (0, import_react.useState)(value?.report !== false);
+  const [phase, setPhase] = (0, import_react.useState)("idle");
+  const [message, setMessage] = (0, import_react.useState)("");
+  const saving = phase === "saving";
+  const save = async () => {
+    setPhase("saving");
+    setMessage("");
+    try {
+      const response = await fetch(AI_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ morning, report })
+      });
+      const body = await response.json();
+      if (body.ok !== true) throw new Error(body.error ?? "\u4FDD\u5B58\u5931\u8D25");
+      setPhase("saved");
+      setMessage(morning || report ? "\u5DF2\u4FDD\u5B58\u3002\u5173\u95ED\u7684\u9879\u76EE\u5728\u4E0B\u6B21\u751F\u6210\u65F6\u4E0D\u518D\u8C03\u7528\u6A21\u578B\uFF08\u5DF2\u6709\u5185\u5BB9\u4F1A\u7ACB\u5373\u4ECE\u9875\u9762\u9690\u85CF\uFF09\u3002" : "\u5DF2\u5168\u90E8\u5173\u95ED\uFF1A\u4E0B\u6B21\u751F\u6210\u4E0D\u518D\u8C03\u7528\u6A21\u578B\uFF0C\u9875\u9762\u53EA\u7559\u89C4\u5219\u7A3F\u3002");
+      if (onSaved) onSaved(body.value ?? { morning, report });
+    } catch (failure) {
+      setPhase("error");
+      setMessage(failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-bind" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-bind-hd" },
+      (0, import_react.createElement)("span", { className: "rw-bind-icon" }, (0, import_react.createElement)(SearchIcon, { size: 17, strokeWidth: 1.7 })),
+      (0, import_react.createElement)(
+        "div",
+        { style: { minWidth: 0 } },
+        (0, import_react.createElement)("h2", null, "AI \u89E3\u8BFB"),
+        (0, import_react.createElement)("p", null, "\u7528\u5BBF\u4E3B\u5185\u7F6E\u5927\u6A21\u578B\u628A\u5DF2\u7B97\u597D\u7684\u89C4\u5219\u7A3F\u6539\u8FF0\u4E00\u904D\uFF1A\u53EA\u91CD\u6392\u5DF2\u6709\u4E8B\u5B9E\uFF0C\u4E0D\u65B0\u589E\u6570\u5B57\uFF0C\u4E0D\u7ED9\u4E70\u5356\u5EFA\u8BAE\u3002\u5173\u6389\u540E\u8FDE\u6A21\u578B\u8C03\u7528\u4E00\u8D77\u7701\u6389\uFF08\u4E0D\u662F\u53EA\u628A\u5361\u7247\u85CF\u8D77\u6765\uFF09\u3002")
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      null,
+      (0, import_react.createElement)(
+        "label",
+        { className: "rw-ai-sw" },
+        (0, import_react.createElement)("input", { type: "checkbox", checked: morning, onChange: (e) => setMorning(e.target.checked) }),
+        (0, import_react.createElement)(
+          "div",
+          { className: "tx" },
+          (0, import_react.createElement)("div", { className: "t" }, "\u6668\u4F1A\u6458\u8981 \xB7 AI \u5BFC\u8BFB"),
+          (0, import_react.createElement)("div", { className: "d" }, "\u6309\u300C\u5927\u52BF\u2192\u4E3B\u7EBF\u2192\u7EC4\u5408\u2192\u98CE\u9669\u300D\u5F52\u7EB3\u5F53\u65E5\u7EAA\u8981\uFF0C\u6BCF\u6B21\u751F\u6210 1 \u6B21\u8C03\u7528\u3002")
+        )
+      ),
+      (0, import_react.createElement)(
+        "label",
+        { className: "rw-ai-sw" },
+        (0, import_react.createElement)("input", { type: "checkbox", checked: report, onChange: (e) => setReport(e.target.checked) }),
+        (0, import_react.createElement)(
+          "div",
+          { className: "tx" },
+          (0, import_react.createElement)("div", { className: "t" }, "\u7814\u5224\u62A5\u544A \xB7 AI \u89E3\u8BFB"),
+          (0, import_react.createElement)("div", { className: "d" }, "\u6BCF\u53EA\u6709\u8D22\u52A1\u6570\u636E\u7684\u6807\u7684\u5404\u4E00\u6BB5\uFF0C\u6309\u6807\u7684\u6570\u91CF\u9010\u53EA\u8C03\u7528\uFF08\u7EA6 15 \u53EA = 15 \u6B21\uFF09\uFF1B\u62A5\u544A\u5185\u5BB9\u6CA1\u53D8\u65F6\u6CBF\u7528\u4E0A\u6B21\u7ED3\u679C\uFF0C\u4E0D\u91CD\u590D\u8C03\u7528\u3002")
+        )
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-actions" },
+      (0, import_react.createElement)(
+        "button",
+        {
+          className: "rw-submit",
+          style: { marginLeft: "auto", height: 36 },
+          onClick: () => {
+            void save();
+          },
+          disabled: saving
+        },
+        saving ? (0, import_react.createElement)("span", { className: "rw-spin" }) : (0, import_react.createElement)(CheckIcon, { size: 15, strokeWidth: 2 }),
+        saving ? "\u4FDD\u5B58\u4E2D" : "\u4FDD\u5B58"
+      )
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-sched-hint" },
+      "\u53D6\u4E0D\u5230\u53EF\u7528\u6A21\u578B\u65F6\uFF0C\u89C4\u5219\u7A3F\u7167\u5E38\u51FA\uFF0CAI \u533A\u663E\u793A\u672A\u4EA7\u51FA\u539F\u56E0\uFF08\u70B9\u300C\u91CD\u65B0\u751F\u6210\u300D\u53EF\u518D\u8BD5\u4E00\u6B21\uFF09\u3002AI \u89E3\u8BFB\u53EA\u8FDB\u9875\u9762\uFF0C\u4E0D\u8FDB\u5BFC\u51FA\u7684\u56FE\u7247\u3002"
+    ),
+    phase === "error" ? (0, import_react.createElement)("div", { className: "rw-msg err" }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, message)) : null,
+    phase === "saved" ? (0, import_react.createElement)("div", { className: "rw-msg ok" }, (0, import_react.createElement)(CheckIcon, { size: 13, strokeWidth: 2 }), (0, import_react.createElement)("span", null, message)) : null
+  );
+}
 function GuideCard({ pool, running, ready, reconnecting, onStart, onReconnect, error }) {
   const estimate = pool > 0 ? `\u7EA6 ${Math.max(10, Math.round(pool * 9 / 6 * 0.6))} \u79D2` : "\u4E8C\u5341\u79D2\u5DE6\u53F3";
   const blocked = !running && !ready;
@@ -1066,19 +1185,21 @@ function SectionBody({ sec, fin }) {
   const bullets = norm(sec.bullets);
   if (bullets.length > 0) {
     const rows = [];
-    let cur = null;
+    let curGroup = null;
+    let curRows = [];
     const flush = () => {
-      if (cur !== null) rows.push(cur);
+      if (curRows.length > 0) rows.push(curRows);
+      curRows = [];
     };
     bullets.forEach((b, i) => {
       const g = b.grp || "";
-      if (g !== cur) {
+      if (g !== curGroup) {
         flush();
+        curGroup = g;
         if (g) rows.push((0, import_react.createElement)("div", { key: `g${i}`, className: "rw-bgrp" }, g));
-        cur = [];
       }
       const cl = b.status ? `st-${b.status}` : b.tone || "";
-      cur.push((0, import_react.createElement)(
+      curRows.push((0, import_react.createElement)(
         "div",
         { key: `b${i}`, className: "rw-kvr" },
         (0, import_react.createElement)("dt", null, b.k),
@@ -1128,7 +1249,64 @@ function SectionBody({ sec, fin }) {
   lines.forEach((l, i) => nodes.push((0, import_react.createElement)("p", { key: `l${i}`, className: "rw-srcline" }, l)));
   return nodes;
 }
-function ReportView({ stock, tradeDate }) {
+function ReportAiCard({ stock, ai, build }) {
+  if (ai?.report === false) return null;
+  const A = stock?.reportAi;
+  if (A) {
+    return (0, import_react.createElement)(
+      "div",
+      { className: "rw-ai" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-ai-hd" },
+        (0, import_react.createElement)("span", { className: "rw-ai-badge" }, "AI \u89E3\u8BFB"),
+        (0, import_react.createElement)("span", { className: "rw-ai-meta" }, `\u6309\u672C\u9875\u62A5\u544A\u7ED3\u8BBA\u6539\u8FF0 \xB7 ${A.model} \xB7 ${A.at}`)
+      ),
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-ai-bd" },
+        A.summary ? (0, import_react.createElement)("div", { className: "rw-ai-sum" }, A.summary) : null,
+        ...norm(A.points).map((p, i) => (0, import_react.createElement)(
+          "div",
+          { key: `p${i}`, className: "rw-ai-row" },
+          (0, import_react.createElement)("span", { className: "rw-ai-lb" }, p.dim || "\u7ED3\u8BBA"),
+          (0, import_react.createElement)("span", null, p.text),
+          (0, import_react.createElement)("span", { className: "rw-ai-sc" }, "")
+        ))
+      ),
+      (0, import_react.createElement)(
+        "p",
+        { className: "rw-ai-ft" },
+        `${A.basis || "\u4F9D\u636E\u672C\u9875\u4E5D\u7AE0\u62A5\u544A\u6539\u8FF0"} \xB7 \u53EA\u91CD\u6392\u672C\u9875\u5DF2\u6709\u7684\u4E8B\u5B9E\u4E0E\u6570\u5B57\uFF0C\u4E0D\u505A\u65B0\u5224\u65AD\uFF0C\u4E0D\u6784\u6210\u6295\u8D44\u5EFA\u8BAE\u3002`
+      )
+    );
+  }
+  const running = build?.state === "running";
+  const reason = stock?.reportAiReason || (running ? "\u89C4\u5219\u7A3F\u5DF2\u51FA\uFF0CAI \u89E3\u8BFB\u6B63\u5728\u9010\u53EA\u751F\u6210\uFF0C\u7A0D\u7B49\u7247\u523B\u4F1A\u81EA\u52A8\u586B\u4E0A\u3002" : "\u672C\u8F6E\u6CA1\u6709\u751F\u6210 AI \u89E3\u8BFB\uFF08\u751F\u6210\u65F6\u53EF\u80FD\u5173\u7740\u5F00\u5173\uFF0C\u6216\u6CA1\u6709\u53EF\u7528\u6A21\u578B\uFF09\u3002\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u53EF\u518D\u8BD5\u4E00\u6B21\u3002");
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-ai rw-ai-ph" },
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-ai-hd" },
+      (0, import_react.createElement)("span", { className: "rw-ai-badge" }, "AI \u89E3\u8BFB"),
+      (0, import_react.createElement)("span", { className: "rw-ai-meta" }, running ? "\u751F\u6210\u4E2D \xB7 \u89C4\u5219\u7A3F\u4E0D\u53D7\u5F71\u54CD" : "\u672C\u8F6E\u672A\u4EA7\u51FA \xB7 \u89C4\u5219\u7A3F\u4E0D\u53D7\u5F71\u54CD")
+    ),
+    (0, import_react.createElement)(
+      "div",
+      { className: "rw-ai-bd" },
+      (0, import_react.createElement)(
+        "div",
+        { className: "rw-ai-row" },
+        (0, import_react.createElement)("span", { className: "rw-ai-lb" }, "\u8BF4\u660E"),
+        (0, import_react.createElement)("span", null, reason),
+        (0, import_react.createElement)("span", { className: "rw-ai-sc" }, "")
+      )
+    ),
+    (0, import_react.createElement)("p", { className: "rw-ai-ft" }, "\u89E3\u8BFB\u4F4D\uFF1A\u6A21\u578B\u4EA7\u51FA\u540E\u5728\u6B64\u5C55\u793A\uFF1B\u5F00\u5173\u5728\u53F3\u4E0A\u89D2\u300CAI \u89E3\u8BFB\u300D\uFF0C\u5BFC\u51FA\u56FE\u7247\u4E0D\u542B\u672C\u5361\u3002")
+  );
+}
+function ReportView({ stock, tradeDate, ai, build }) {
   const r = stock.report;
   if (!r) {
     return (0, import_react.createElement)("div", { className: "rw-empty" }, stock.note || "\u8BE5\u54C1\u79CD\u65E0\u8D22\u52A1\u6570\u636E\uFF0C\u4E0D\u51FA\u5177\u7814\u5224\u62A5\u544A\u3002");
@@ -1185,6 +1363,7 @@ function ReportView({ stock, tradeDate }) {
         ))
       )
     ),
+    (0, import_react.createElement)(ReportAiCard, { stock, ai, build }),
     ...norm(r.sections).map((sec, i) => (0, import_react.createElement)(
       "section",
       { key: i, className: "rw-rsec" },
@@ -1715,7 +1894,7 @@ function HitCard({ hit, stock }) {
     hit.kind === "\u6076\u5316" && hit.act ? (0, import_react.createElement)("div", { className: "rw-hit-act" }, "\u5BF9\u7B56 ", hit.act) : null
   );
 }
-function StockDetail({ stock, tradeDate }) {
+function StockDetail({ stock, tradeDate, ai, build }) {
   const [sub, setSub] = (0, import_react.useState)("r");
   (0, import_react.useEffect)(() => {
     setSub("r");
@@ -1769,7 +1948,7 @@ function StockDetail({ stock, tradeDate }) {
       ),
       sub !== "d" ? (0, import_react.createElement)(DownloadBtn, { kind: sub === "r" ? "report" : "client", label: "\u4E0B\u8F7D\u56FE\u7247" }) : null
     ),
-    sub === "r" ? (0, import_react.createElement)(ReportView, { stock, tradeDate }) : null,
+    sub === "r" ? (0, import_react.createElement)(ReportView, { stock, tradeDate, ai, build }) : null,
     sub === "c" ? (0, import_react.createElement)(ClientView, { stock, tradeDate }) : null,
     sub === "d" ? (0, import_react.createElement)(DraftView, { stock }) : null,
     fin.length === 0 ? null : (0, import_react.createElement)(
@@ -1779,7 +1958,7 @@ function StockDetail({ stock, tradeDate }) {
     )
   );
 }
-function Overview({ snapshot }) {
+function Overview({ snapshot, ai, build }) {
   const [query, setQuery] = (0, import_react.useState)("");
   const [cur, setCur] = (0, import_react.useState)(snapshot?.stocks?.[0]?.code ?? null);
   const stocks = norm(snapshot?.stocks);
@@ -1869,7 +2048,7 @@ function Overview({ snapshot }) {
           arr.length === 0 ? (0, import_react.createElement)("div", { className: "rw-empty" }, "\u6CA1\u6709\u5339\u914D\u7684\u6807\u7684") : null
         )
       ),
-      (0, import_react.createElement)(StockDetail, { stock, tradeDate: snapshot?.tradeDate })
+      (0, import_react.createElement)(StockDetail, { stock, tradeDate: snapshot?.tradeDate, ai, build })
     )
   );
 }
@@ -2041,9 +2220,9 @@ function PortfolioView({ snapshot }) {
     ))
   );
 }
-function MorningView({ snapshot }) {
+function MorningView({ snapshot, ai }) {
   const M = snapshot?.morningBrief;
-  const [showAi, setShowAi] = (0, import_react.useState)(true);
+  const showAi = ai?.morning !== false;
   const stocks = norm(snapshot?.stocks).filter((s) => s.status === "full" || (s.fin || []).length > 0);
   const P = M?.polish;
   let aiCard = null;
@@ -2108,16 +2287,16 @@ function MorningView({ snapshot }) {
         (0, import_react.createElement)(
           "p",
           { className: "rw-ai-ft" },
-          "\u672C\u5206\u533A\u4E3A AI \u5BFC\u8BFB\u4F4D\uFF1A\u6A21\u578B\u6DA6\u8272\u6210\u529F\u540E\u5728\u6B64\u5C55\u793A\uFF08\u5FBD\u7AE0 + \u6A21\u578B\u540D + \u65F6\u95F4\uFF09\uFF0C\u53EF\u4E00\u952E\u9690\u85CF/\u663E\u793A\uFF0C\u4E0D\u5F71\u54CD\u89C4\u5219\u7A3F\u3002"
+          "\u672C\u5206\u533A\u4E3A AI \u5BFC\u8BFB\u4F4D\uFF1A\u6A21\u578B\u6DA6\u8272\u6210\u529F\u540E\u5728\u6B64\u5C55\u793A\uFF08\u5FBD\u7AE0 + \u6A21\u578B\u540D + \u65F6\u95F4\uFF09\uFF1B\u5F00\u5173\u5728\u53F3\u4E0A\u89D2\u300CAI \u89E3\u8BFB\u300D\uFF0C\u4E0D\u5F71\u54CD\u4E0B\u65B9\u89C4\u5219\u7A3F\u3002"
         )
       );
     }
   }
   let brief = null;
   if (M) {
-    const meta = [`${M.brokersN} \u5BB6\u5238\u5546`, `${M.count} \u6761\u7EAA\u8981`, `${(M.chars / 1e4).toFixed(2)} \u4E07\u5B57`, P ? "AI \u6DA6\u8272 + \u89C4\u5219\u62BD\u53D6" : "\u89C4\u5219\u62BD\u53D6"];
+    const meta = [`\u4ECA\u65E5 ${M.count} \u6761\u7EAA\u8981`, `${M.brokersN} \u5BB6\u5238\u5546`, `${(M.chars / 1e4).toFixed(2)} \u4E07\u5B57`, P ? "AI \u5BFC\u8BFB + \u89C4\u5219\u62BD\u53D6" : "\u89C4\u5219\u62BD\u53D6"];
     if (M.partial) {
-      meta.push(M.partialKind === "publishing" ? `\u622A\u81F3 ${(M.stamp || "").slice(11, 16)} \u6536\u5F55 ${M.brokersN} \u5BB6\uFF0C\u6668\u4F1A\u4ECD\u5728\u9646\u7EED\u53D1\u5E03` : "\u6761\u6570\u504F\u5C11\uFF0C\u53EF\u80FD\u53D7\u63A5\u53E3\u4E0A\u9650\u622A\u65AD");
+      meta.push(`\u622A\u81F3 ${(M.stamp || "").slice(11, 16)} \u6536\u5F55 ${M.brokersN} \u5BB6\uFF0C\u6BD4\u5E38\u7528\u53E3\u5F84\u5C11 ${M.shortfall} \u5BB6\uFF0C\u6668\u4F1A\u4ECD\u5728\u9646\u7EED\u53D1\u5E03`);
     }
     brief = (0, import_react.createElement)(
       "div",
@@ -2125,7 +2304,7 @@ function MorningView({ snapshot }) {
       (0, import_react.createElement)(
         "div",
         { className: "rw-mb-hd" },
-        (0, import_react.createElement)("h4", null, `${M.sameDay ? "\u4ECA\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"}\u6668\u4F1A\u6458\u8981`, (0, import_react.createElement)("small", null, M.day)),
+        (0, import_react.createElement)("h4", null, "\u4ECA\u65E5\u6668\u4F1A\u6458\u8981", (0, import_react.createElement)("small", null, M.day)),
         (0, import_react.createElement)("div", { className: "rw-mb-meta" }, meta.join(" \xB7 "))
       ),
       M.market ? (0, import_react.createElement)(
@@ -2154,7 +2333,7 @@ function MorningView({ snapshot }) {
         ...norm(M.themes).map((t, i) => (0, import_react.createElement)(
           "div",
           { key: i, className: "rw-mb-r" },
-          (0, import_react.createElement)("span", { className: "rw-mb-tg" }, t.tag),
+          (0, import_react.createElement)("span", { className: "rw-mb-tg", title: t.tag }, t.tag),
           (0, import_react.createElement)("span", { className: "rw-mb-tx" }, t.text),
           (0, import_react.createElement)(
             "span",
@@ -2180,22 +2359,25 @@ function MorningView({ snapshot }) {
       (0, import_react.createElement)(
         "p",
         { className: "rw-mb-ft" },
-        `${M.sameDay ? "\u5F53\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"}\u6668\u4F1A \xB7 \u6293\u53D6 ${M.stamp} \xB7 ${P ? "\u4E0A\u65B9\u5BFC\u8BFB\u7531 AI \u6DA6\u8272\uFF0C\u672C\u5757\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199" : "\u6458\u8981\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199"} \xB7 \u76D8\u9762\u4E3A\u5238\u5546\u6668\u4F1A\u590D\u8FF0\u7684\u4E0A\u4E00\u4EA4\u6613\u65E5\u6536\u76D8\uFF0C\u4E0E\u672C\u9875\u884C\u60C5\u65F6\u70B9\u4E0D\u540C\uFF0C\u4E0D\u53EF\u76F4\u63A5\u5BF9\u6BD4 \xB7 \u6570\u636E\u6E90 lz-news-mcp / get_market_research`
+        `\u4ECA\u65E5\u6668\u4F1A \xB7 \u6293\u53D6 ${M.stamp} \xB7 ${P ? "\u4E0A\u65B9\u5BFC\u8BFB\u7531 AI \u6DA6\u8272\uFF0C\u672C\u5757\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199" : "\u6458\u8981\u4E3A\u89C4\u5219\u62BD\u53D6\u7684\u539F\u6587\u53E5\u5B50\uFF0C\u672A\u505A\u6539\u5199"} \xB7 \u76D8\u9762\u4E3A\u5238\u5546\u6668\u4F1A\u590D\u8FF0\u7684\u4E0A\u4E00\u4EA4\u6613\u65E5\u6536\u76D8\uFF0C\u4E0E\u672C\u9875\u884C\u60C5\u65F6\u70B9\u4E0D\u540C\uFF0C\u4E0D\u53EF\u76F4\u63A5\u5BF9\u6BD4 \xB7 \u6570\u636E\u6E90 lz-news-mcp / get_market_research`
       )
     );
   }
+  const emptyHint = M ? null : (0, import_react.createElement)(
+    "div",
+    {
+      className: "rw-msg warn",
+      style: { padding: "12px 14px", borderRadius: 10, background: "var(--rw-wash-warn)", margin: "0 2px 14px" }
+    },
+    (0, import_react.createElement)(WarnIcon, { size: 14 }),
+    (0, import_react.createElement)("span", null, `\u4ECA\u65E5\uFF08${snapshot?.tradeDate || "\u2014"}\uFF09\u8FD8\u6CA1\u6709\u62FF\u5230\u5238\u5546\u6668\u4F1A\u7EAA\u8981\uFF1A\u6570\u636E\u6E90\u5F53\u65E5\u672A\u8FD4\u56DE\uFF0C\u901A\u5E38\u662F\u5C1A\u672A\u53D1\u5E03\u3002\u6458\u8981\u53EA\u53D6\u5F53\u65E5\u5185\u5BB9\uFF0C\u4E0D\u4F1A\u7528\u66F4\u65E9\u7684\u7EAA\u8981\u9876\u66FF\uFF1B\u7A0D\u540E\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u518D\u8BD5\u3002`)
+  );
   return (0, import_react.createElement)(
     "div",
     null,
     (0, import_react.createElement)(
       "div",
       { className: "rw-expbar" },
-      M ? (0, import_react.createElement)("button", {
-        className: "rw-dlbtn",
-        type: "button",
-        title: "\u663E\u793A\u6216\u9690\u85CF AI \u5BFC\u8BFB\uFF08\u4E0D\u5F71\u54CD\u89C4\u5219\u7A3F\uFF09",
-        onClick: () => setShowAi((v) => !v)
-      }, (0, import_react.createElement)("span", { className: "lb" }, showAi ? "\u9690\u85CF AI \u5BFC\u8BFB" : "\u663E\u793A AI \u5BFC\u8BFB")) : null,
       (0, import_react.createElement)(DownloadBtn, { kind: "morning", label: "\u4E0B\u8F7D\u56FE\u7247" })
     ),
     (0, import_react.createElement)(
@@ -2204,11 +2386,12 @@ function MorningView({ snapshot }) {
         "data-exp": "morning",
         "data-exp-name": "\u6668\u4F1A\u6458\u8981",
         "data-exp-code": "",
-        "data-exp-sub": M ? `${M.sameDay ? "\u4ECA\u65E5" : "\u6700\u8FD1\u4EA4\u6613\u65E5"} ${M.day} \xB7 ${P ? "AI \u6DA6\u8272 + \u89C4\u5219\u62BD\u53D6" : "\u89C4\u5219\u62BD\u53D6"} \xB7 \u4E2A\u80A1\u9010\u53EA\u8FC7\u7968` : "\u6570\u636E\u4E0D\u8DB3",
+        "data-exp-sub": M ? `\u4ECA\u65E5 ${M.day} \xB7 \u89C4\u5219\u62BD\u53D6 \xB7 \u4E2A\u80A1\u9010\u53EA\u8FC7\u7968` : "\u4ECA\u65E5\u6682\u65E0\u7EAA\u8981",
         "data-exp-date": M?.day || snapshot?.tradeDate || "",
         "data-exp-meta": M ? `\u6293\u53D6 ${M.stamp}|${M.brokersN} \u5BB6\u5238\u5546 \xB7 ${M.count} \u6761\u7EAA\u8981` : ""
       },
       aiCard,
+      emptyHint,
       brief,
       brief ? (0, import_react.createElement)("div", { className: "rw-mb-div" }, "\u4EE5\u4E0B\u4E3A\u4E2A\u80A1\u9010\u53EA\u8FC7\u7968") : null,
       (0, import_react.createElement)(
@@ -2416,10 +2599,11 @@ var TABS = [
   ["coverage", "\u6570\u636E\u8986\u76D6"]
 ];
 function Workbench() {
-  const { status, snapshot, build, error, loading, reconnecting, reload, start, reconnect } = useWorkbench();
+  const { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload, start, reconnect } = useWorkbench();
   const [tab, setTab] = (0, import_react.useState)("overview");
   const [showKey, setShowKey] = (0, import_react.useState)(false);
   const [showSchedule, setShowSchedule] = (0, import_react.useState)(false);
+  const [showAi, setShowAi] = (0, import_react.useState)(false);
   (0, import_react.useEffect)(() => {
     stampRwThemes();
   }, []);
@@ -2484,6 +2668,19 @@ function Workbench() {
             "button",
             {
               className: "rw-btn dot",
+              onClick: () => setShowAi((current) => !current),
+              title: "\u5F00\u5173 AI \u89E3\u8BFB\uFF08\u6668\u4F1A\u6458\u8981 / \u7814\u5224\u62A5\u544A\u5171\u7528\u8FD9\u4E00\u4E2A\u8BBE\u7F6E\uFF09"
+            },
+            (0, import_react.createElement)("span", {
+              className: "rw-dot",
+              style: { color: ai?.morning === false && ai?.report === false ? "var(--dsw-alias-label-tertiary,#8C95A3)" : "var(--rw-down)" }
+            }),
+            "AI \u89E3\u8BFB"
+          ),
+          (0, import_react.createElement)(
+            "button",
+            {
+              className: "rw-btn dot",
               onClick: () => setShowKey((current) => !current),
               title: bound ? "\u5BC6\u94A5\u5DF2\u7ED1\u5B9A\uFF0C\u70B9\u51FB\u66F4\u6362" : "\u7ED1\u5B9A\u5BC6\u94A5"
             },
@@ -2499,6 +2696,10 @@ function Workbench() {
         void reload();
       } }) : null,
       showSchedule ? (0, import_react.createElement)(ScheduleCard, { value: status, onSaved: () => {
+        void reload();
+      } }) : null,
+      showAi ? (0, import_react.createElement)(AiCard, { value: ai, onSaved: (next) => {
+        setAi(next);
         void reload();
       } }) : null,
       error ? (0, import_react.createElement)("div", { className: "rw-msg err", style: { marginBottom: 12 } }, (0, import_react.createElement)(WarnIcon, { size: 13 }), (0, import_react.createElement)("span", null, error)) : null,
@@ -2617,9 +2818,9 @@ function Workbench() {
             key === "coverage" && stats ? (0, import_react.createElement)("span", { className: "n" }, `${stats.covered}/${stats.pool}`) : null
           ))
         ),
-        tab === "overview" ? (0, import_react.createElement)(Overview, { snapshot }) : null,
+        tab === "overview" ? (0, import_react.createElement)(Overview, { snapshot, ai, build }) : null,
         tab === "portfolio" ? (0, import_react.createElement)(PortfolioView, { snapshot }) : null,
-        tab === "morning" ? (0, import_react.createElement)(MorningView, { snapshot }) : null,
+        tab === "morning" ? (0, import_react.createElement)(MorningView, { snapshot, ai }) : null,
         tab === "cards" ? (0, import_react.createElement)(CardsView, { snapshot }) : null,
         tab === "coverage" ? (0, import_react.createElement)(Coverage, { snapshot }) : null,
         (0, import_react.createElement)(
@@ -2772,6 +2973,7 @@ function shotFrame(node, headHtml, W) {
   wrap.insertAdjacentHTML("beforeend", headHtml);
   const body = node.cloneNode(true);
   body.querySelectorAll(".rw-ai-tgl").forEach((e) => e.remove());
+  body.querySelectorAll(".rw-ai").forEach((e) => e.remove());
   body.querySelectorAll(".rw-ai-ph").forEach((e) => e.remove());
   wrap.appendChild(body);
   wrap.insertAdjacentHTML("beforeend", shotFoot());

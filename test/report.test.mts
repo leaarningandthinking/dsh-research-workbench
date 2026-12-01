@@ -222,18 +222,37 @@ function baseInput(fin: FinLike[], extra: Partial<ReportInput> = {}): ReportInpu
 }
 
 {
-  // 当日无数据 → 回溯最近交易日
+  // 当日无数据 → 不出汇总（只认当日；页面据此显示「今日暂无」提示，不拿旧纪要顶替）
   const brief = buildMorningBrief(
     [{ date: '2026-03-18', media: '券商甲', title: '晨会', content: '沪指收跌 1.2%，市场情绪偏弱。', chars: 20, url: '' }],
     [],
     '2026-03-20',
     '2026-03-20 09:30',
   )
-  assert.ok(brief)
-  assert.equal(brief!.day, '2026-03-18')
-  assert.equal(brief!.sameDay, false)
-  assert.equal(brief!.partialKind, 'truncated', '回溯日且家数不足 → 截断提示')
-  console.log('✓ 晨会回溯：无当日数据时取最近交易日并标注')
+  assert.equal(brief, null, '只有非当日数据 → 返回 null，由页面提示今日暂无')
+  console.log('✓ 晨会只取当日：非当日数据不出汇总（不再回溯顶包）')
+}
+
+{
+  // 当日数据但家数不足 → 出汇总 + 标注 partial 并给出缺口家数
+  const one = { date: '2026-03-20', media: '券商甲', title: '晨会', content: '沪指收涨 0.65%。【白酒】动销回暖。', chars: 30, url: '' }
+  const brief = buildMorningBrief([one], [], '2026-03-20', '2026-03-20 09:30')
+  assert.ok(brief, '当日有 1 条 → 仍然出汇总')
+  assert.equal(brief!.partial, true, '家数不足 → 标 partial')
+  assert.equal(brief!.partialKind, 'publishing', '当日口径下唯一成因是仍在发布')
+  assert.ok(brief!.shortfall > 0, '给出还差几家，供页面提示')
+
+  // 长标签按冒号切分：标签不溢出，余下内容并入正文
+  const longTag = {
+    date: '2026-03-20', media: '券商乙', title: '晨会',
+    content: '【海外市场：MINIMAX 通用智能】推理降本打开成长空间。', chars: 40, url: '',
+  }
+  const b2 = buildMorningBrief([longTag], [], '2026-03-20', '2026-03-20 09:30')
+  const theme = b2?.themes?.[0]
+  assert.ok(theme, '长标签分块仍能抽出主线')
+  assert.equal(theme!.tag, '海外市场', '标签按冒号截短')
+  assert.ok(theme!.text.includes('MINIMAX'), '余下内容不丢，并入正文')
+  console.log('✓ 晨会口径：当日不足给缺口 · 长标签切分不溢出')
 }
 
 /* ── AI 导读校验（verifyPol：宁可退回规则稿，不放过编造） ───────────────── */
