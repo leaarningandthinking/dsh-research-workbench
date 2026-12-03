@@ -21,6 +21,12 @@ export interface ServerStatus {
   state: string
   detail: string
   toolCount: number
+  /**
+   * 最近一次失败的原文（含上游的鉴权报错，如「apiKey 已失效，请重新申请!」）。
+   * 连接是通的、只是每调一次都被拒——这种「连上了但用不了」必须把上游原话
+   * 露出来，否则页面只能看到一句「已连接」，用户完全无从判断是 key 的问题。
+   */
+  lastError?: string
 }
 
 export interface StatusValue {
@@ -102,6 +108,7 @@ export function registerStatusTool(ctx: Context, config: ResolvedConfig, mount: 
                   state: { type: 'string', description: '运行时状态' },
                   detail: { type: 'string', description: '状态的人话说明' },
                   toolCount: { type: 'number', description: '该命名空间下已注册的工具数' },
+                  lastError: { type: 'string', description: '该网关最近一次失败的原文（可能是上游鉴权报错）' },
                 },
               },
             },
@@ -182,6 +189,9 @@ export async function collectStatus(
           ? outcome.message
           : mount.managerAvailable ? '未注册' : '缺少 mcp-manager',
       toolCount: own.length,
+      lastError: status !== undefined && typeof (status as { lastError?: unknown }).lastError === 'string'
+        ? String((status as { lastError?: unknown }).lastError)
+        : '',
     }
   })
 

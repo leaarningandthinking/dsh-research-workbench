@@ -32,7 +32,7 @@ import { buildMorningBrief } from '${ROOT}/src/morning.ts'
 import { audit } from '${ROOT}/src/audit.ts'
 import {
   Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, BindCard,
-  GetKeyCall, GetKeyLink, GatewayKeyHint,
+  GetKeyCall, GetKeyLink, GatewayKeyHint, keyProblemOf,
 } from '${ROOT}/client/index.js'
 
 function finRow(period, quarter, revYoy, npYoy, gm, ocfNp, cashToRev) {
@@ -248,6 +248,8 @@ const views = {
   GwHintEmpty: () => GatewayKeyHint({ bound: false, connected: 0, servers: 4 }),
   GwHintBroken: () => GatewayKeyHint({ bound: true, connected: 2, servers: 4 }),
   GwHintOk: () => GatewayKeyHint({ bound: true, connected: 4, servers: 4 }),
+  GwHintKeyDead: () => GatewayKeyHint({ bound: true, connected: 4, servers: 4, invalid: true }),
+  BindCardDead: () => BindCard({ value: statusBound, onDone: null, invalid: true }),
 }
 
 function walk(node, depth = 0) {
@@ -265,7 +267,7 @@ for (const [name, fn] of Object.entries(views)) {
     // 空态页（*Empty）与小块组件（CTA/单行提示）本来就只渲染几个节点，
     // 有的甚至是 0 个（如「全连上时不渲染提示」）——它们的正确性由定点断言负责，
     // 这里只对整页视图要求节点数下限，避免把正常的空渲染判成「没画出来」。
-    const SMALL = new Set(['GetKeyPill', 'GetKeyCallBlock', 'GwHintEmpty', 'GwHintBroken', 'GwHintOk'])
+    const SMALL = new Set(['GetKeyPill', 'GetKeyCallBlock', 'GwHintEmpty', 'GwHintBroken', 'GwHintOk', 'GwHintKeyDead'])
     const min = SMALL.has(name) ? 0 : name.includes('Empty') ? 1 : 8
     if (nodes < min) throw new Error('渲染树过小（' + nodes + ' 个节点），疑似没画出内容')
     console.log('✓ ' + name + '：' + nodes + ' 个节点')
@@ -323,7 +325,28 @@ const spotChecks = [
   ['网关未绑定提示文案', findNode(views.GwHintEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('无 API Key？点击这里获取')))],
   ['网关未全连上给换 key 出口', findNode(views.GwHintBroken(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('重新领取')))],
   ['网关全连上时不劝领 key', !findNode(views.GwHintOk(), n => typeof n.props.href === 'string' && n.props.href.includes('lz.cfzq.com'))],
+  // key 失效：连上了也不能藏提示，必须给「重新领取」
+  ['全连上但 key 失效仍提示', findNode(views.GwHintKeyDead(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('服务端认为这把 key 已失效')))],
+  ['全连上但 key 失效给重新领取', findNode(views.GwHintKeyDead(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('重新领取')))],
+  ['失效态密钥卡标出已失效', findNode(views.BindCardDead(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('当前密钥已失效')))],
+  ['失效态密钥卡给重新申请', findNode(views.BindCardDead(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('重新申请')))],
+  ['失效态密钥卡仍显示旧尾号', findNode(views.BindCardDead(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('尾号 E5F8')))],
 ]
+
+/* key 问题归类：上游文案五花八门，归错会把人指到错的方向 */
+const KEY_CASES = [
+  ['get_optional_stock_list: apiKey 已失效，请重新申请!', 'invalid', '中文「已失效」（线上原话）'],
+  ['connect ECONNREFUSED 127.0.0.1:3000', '', '网络错误不算 key 问题'],
+  ['没有 apiKey（未绑定）', 'missing', '未绑定优先判为 missing'],
+  ['HTTP 401 Unauthorized', 'invalid', '401 判为失效'],
+  ['token expired', 'invalid', '英文过期'],
+  ['', '', '空文案不误报'],
+]
+for (const [text, want, label] of KEY_CASES) {
+  const got = keyProblemOf([text])
+  if (got === want) console.log('✓ key 归类：' + label + ' → ' + (got || '无关'))
+  else { failed += 1; console.error('✗ key 归类：' + label + ' 期望「' + want + '」实得「' + got + '」') }
+}
 // 关掉开关后 AI 卡必须消失（设置真的生效，而不是只藏了入口）
 const offChecks = [
   ['关掉晨会 AI 导读后无 rw-ai', !findNode(views.MorningViewAiOff(), n => typeof n.props.className === 'string' && n.props.className.startsWith('rw-ai'))],

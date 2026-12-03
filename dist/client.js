@@ -45,6 +45,7 @@ __export(index_exports, {
   apply: () => apply,
   default: () => index_default,
   inject: () => inject,
+  keyProblemOf: () => keyProblemOf,
   name: () => name
 });
 module.exports = __toCommonJS(index_exports);
@@ -97,6 +98,7 @@ var CSS = `
 .rw-badge.ok{color:var(--rw-down);background:color-mix(in srgb,var(--rw-down) 12%,transparent)}
 .rw-badge.warn{color:var(--rw-warn);background:color-mix(in srgb,var(--rw-warn) 13%,transparent)}
 .rw-badge.idle{color:var(--dsw-alias-label-secondary,#5B6472);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#5B6472) 10%,transparent)}
+.rw-badge.err{color:var(--rw-fail);background:color-mix(in srgb,var(--rw-fail) 12%,transparent)}
 .rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
 .rw-link{background:none;border:0;padding:0;color:var(--rw-accent);font-size:12.5px;font-family:inherit;cursor:pointer}
 .rw-link:hover{text-decoration:underline}
@@ -131,8 +133,13 @@ var CSS = `
 .rw-bar-in.err{background:var(--rw-fail)}
 .rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:var(--rw-fail)}
 /* \u5BC6\u94A5\u5361\u91CC\u7684\u300C\u5F53\u524D\u5DF2\u8FDE\u63A5 \xB7 \u5C3E\u53F7 / \u6307\u7EB9\u300D\uFF1A\u6362 key \u540E\u9760\u8FD9\u4E00\u884C\u5BF9\u8D26 */
-.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+/* \u95F4\u8DDD\u7528 margin \u800C\u4E0D\u662F\u53EA\u9760 gap\uFF1A\u90E8\u5206 Windows \u5BA2\u6237\u7AEF\u7684 Chromium \u8F83\u8001\uFF0C
+   flex gap \u4E0D\u751F\u6548\u4F1A\u628A\u300C\u5C3E\u53F7/\u6307\u7EB9/\u6765\u6E90\u300D\u6324\u6210\u4E00\u53E5\u8FDE\u5728\u4E00\u8D77\u7684\u5B57\u3002 */
+.rw-keynow > *{margin-right:10px}
+.rw-keynow > *:last-child{margin-right:0}
 .rw-keynow-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-lb.bad{color:var(--rw-fail);font-weight:500}
 .rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
@@ -738,6 +745,13 @@ function useWorkbench() {
   }, [waiting, status, snapshot, build, start]);
   return { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload: load, start, reconnect };
 }
+function keyProblemOf(texts) {
+  const all = (Array.isArray(texts) ? texts : [texts]).filter((t) => typeof t === "string" && t !== "").join(" ");
+  if (all === "") return "";
+  if (/没有\s*apiKey|未绑定|no\s*key|缺少\s*apiKey|未配置/i.test(all)) return "missing";
+  if (/已失效|失效|过期|expired|invalid|无效|未授权|鉴权失败|401|403/i.test(all)) return "invalid";
+  return "";
+}
 function GetKeyLink({ label }) {
   return (0, import_react.createElement)(
     "a",
@@ -765,17 +779,18 @@ function GetKeyCall({ title, text, action }) {
     (0, import_react.createElement)(GetKeyLink, { label: action || "\u524D\u5F80\u6CE8\u518C\u9886\u53D6" })
   );
 }
-function GatewayKeyHint({ bound, connected, servers }) {
-  if (bound === true && connected >= servers) return null;
+function GatewayKeyHint({ bound, connected, servers, invalid }) {
+  if (bound === true && connected >= servers && invalid !== true) return null;
+  const text = invalid === true ? "\u7F51\u5173\u80FD\u8FDE\u4E0A\uFF0C\u4F46\u6BCF\u6B21\u53D6\u6570\u90FD\u88AB\u62D2\u7EDD\u2014\u2014\u670D\u52A1\u7AEF\u8BA4\u4E3A\u8FD9\u628A key \u5DF2\u5931\u6548\uFF0C\u6362\u4E00\u628A\uFF08\u6216\u91CD\u65B0\u7533\u8BF7\uFF09\u5373\u53EF\u3002" : bound === true ? "\u7F51\u5173\u6CA1\u5168\u8FDE\u4E0A\u3002\u82E5\u4E0A\u65B9\u72B6\u6001\u63D0\u793A\u5BC6\u94A5\u65E0\u6548\u6216\u5DF2\u8FC7\u671F\uFF0C\u53EF\u4EE5\u91CD\u65B0\u9886\u53D6\u4E00\u628A\u518D\u7C98\u8D34\u8FDB\u6765\u3002" : "\u8FD8\u6CA1\u7ED1\u5B9A API Key\uFF0C\u56DB\u4E2A\u7F51\u5173\u56E0\u6B64\u90FD\u6CA1\u6CD5\u5EFA\u8FDE\u3002";
   return (0, import_react.createElement)(
     "div",
     { className: "rw-getline" },
     (0, import_react.createElement)(WarnIcon, { size: 12, style: { flexShrink: 0 } }),
-    (0, import_react.createElement)("span", { style: { flex: "1 1 200px", minWidth: 0 } }, bound === true ? "\u7F51\u5173\u6CA1\u5168\u8FDE\u4E0A\u3002\u82E5\u4E0A\u65B9\u72B6\u6001\u63D0\u793A\u5BC6\u94A5\u65E0\u6548\u6216\u5DF2\u8FC7\u671F\uFF0C\u53EF\u4EE5\u91CD\u65B0\u9886\u53D6\u4E00\u628A\u518D\u7C98\u8D34\u8FDB\u6765\u3002" : "\u8FD8\u6CA1\u7ED1\u5B9A API Key\uFF0C\u56DB\u4E2A\u7F51\u5173\u56E0\u6B64\u90FD\u6CA1\u6CD5\u5EFA\u8FDE\u3002"),
+    (0, import_react.createElement)("span", { style: { flex: "1 1 200px", minWidth: 0 } }, text),
     (0, import_react.createElement)(GetKeyLink, { label: bound === true ? "\u91CD\u65B0\u9886\u53D6" : "\u65E0 API Key\uFF1F\u70B9\u51FB\u8FD9\u91CC\u83B7\u53D6" })
   );
 }
-function BindCard({ value, onDone }) {
+function BindCard({ value, onDone, invalid }) {
   const [draft, setDraft] = (0, import_react.useState)("");
   const [phase, setPhase] = (0, import_react.useState)("idle");
   const [message, setMessage] = (0, import_react.useState)("");
@@ -831,11 +846,15 @@ function BindCard({ value, onDone }) {
   const keyNow = (0, import_react.createElement)(
     "div",
     { className: "rw-keynow" },
-    (0, import_react.createElement)("span", { className: "rw-keynow-lb" }, connected ? "\u5F53\u524D\u5DF2\u8FDE\u63A5" : "\u5F53\u524D\u672A\u7ED1\u5B9A\u5BC6\u94A5"),
+    (0, import_react.createElement)(
+      "span",
+      { className: `rw-keynow-lb${connected && invalid ? " bad" : ""}` },
+      connected ? invalid ? "\u5F53\u524D\u5BC6\u94A5\u5DF2\u5931\u6548" : "\u5F53\u524D\u5DF2\u8FDE\u63A5" : "\u5F53\u524D\u672A\u7ED1\u5B9A\u5BC6\u94A5"
+    ),
     connected ? (0, import_react.createElement)("span", { className: "rw-keynow-v" }, tail === "" ? "\u5C3E\u53F7 \u2014" : `\u5C3E\u53F7 ${tail}`) : null,
     connected && print !== "" ? (0, import_react.createElement)("span", { className: "rw-keynow-v" }, `\u6307\u7EB9 ${print}`) : null,
     connected && value?.keySource ? (0, import_react.createElement)("span", { className: "rw-keynow-src" }, `\u6765\u6E90 ${value.keySource}`) : null,
-    (0, import_react.createElement)("span", { className: "rw-keynow-tip" }, connected ? "\u4FDD\u5B58\u540E\u8FD9\u4E00\u884C\u4F1A\u6362\u6210\u65B0 key \u7684\u5C3E\u53F7\u4E0E\u6307\u7EB9\uFF1B\u5982\u679C\u8FD8\u663E\u793A\u65E7\u5C3E\u53F7\uFF0C\u8BF4\u660E\u6CA1\u5199\u8FDB\u53BB\uFF08\u770B\u4E0B\u9762\u7684\u62A5\u9519\uFF09\u3002" : "\u628A key \u7C98\u8FDB\u4E0B\u9762\u8F93\u5165\u6846\uFF0C\u4FDD\u5B58\u540E\u8FD9\u91CC\u4F1A\u663E\u793A\u5B83\u7684\u5C3E\u53F7\uFF0C\u4FBF\u4E8E\u4E0B\u6B21\u6838\u5BF9\u3002")
+    (0, import_react.createElement)("span", { className: "rw-keynow-tip" }, connected ? invalid ? "\u670D\u52A1\u7AEF\u5DF2\u5224\u5B9A\u8FD9\u628A key \u5931\u6548\uFF08\u5230\u671F\u6216\u88AB\u91CD\u65B0\u751F\u6210\u8FC7\uFF09\uFF0C\u53D6\u6570\u4F1A\u5168\u90E8\u5931\u8D25\u3002\u53BB\u4E0B\u9762\u94FE\u63A5\u91CD\u65B0\u7533\u8BF7\u4E00\u628A\uFF0C\u7C98\u8FDB\u6765\u4FDD\u5B58\u5373\u53EF\u3002" : "\u4FDD\u5B58\u540E\u8FD9\u4E00\u884C\u4F1A\u6362\u6210\u65B0 key \u7684\u5C3E\u53F7\u4E0E\u6307\u7EB9\uFF1B\u5982\u679C\u8FD8\u663E\u793A\u65E7\u5C3E\u53F7\uFF0C\u8BF4\u660E\u6CA1\u5199\u8FDB\u53BB\uFF08\u770B\u4E0B\u9762\u7684\u62A5\u9519\uFF09\u3002" : "\u628A key \u7C98\u8FDB\u4E0B\u9762\u8F93\u5165\u6846\uFF0C\u4FDD\u5B58\u540E\u8FD9\u91CC\u4F1A\u663E\u793A\u5B83\u7684\u5C3E\u53F7\uFF0C\u4FBF\u4E8E\u4E0B\u6B21\u6838\u5BF9\u3002")
   );
   return (0, import_react.createElement)(
     "div",
@@ -852,10 +871,10 @@ function BindCard({ value, onDone }) {
       )
     ),
     keyNow,
-    connected ? null : (0, import_react.createElement)(GetKeyCall, {
-      title: "\u8FD8\u6CA1\u6709 API Key\uFF1F",
-      text: "\u5230\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\u6CE8\u518C\u540E\u5373\u53EF\u9886\u53D6 MCP \u4E0E API Key\uFF1B\u5DF2\u7ECF\u9886\u8FC7\u7684\uFF0C\u76F4\u63A5\u7C98\u5230\u4E0B\u9762\u8F93\u5165\u6846\u3002",
-      action: "\u524D\u5F80\u6CE8\u518C\u9886\u53D6"
+    connected && !invalid ? null : (0, import_react.createElement)(GetKeyCall, {
+      title: connected ? "\u8FD9\u628A key \u5DF2\u5931\u6548\uFF0C\u91CD\u65B0\u7533\u8BF7\u4E00\u628A" : "\u8FD8\u6CA1\u6709 API Key\uFF1F",
+      text: connected ? "\u5728\u667A\u6295\u5DE5\u4F5C\u53F0\u91CD\u65B0\u7533\u8BF7\u540E\u7528\u65B0 key \u8986\u76D6\u8FD9\u91CC\u5373\u53EF\uFF0C\u4E0D\u7528\u6539\u5176\u4ED6\u914D\u7F6E\u3002" : "\u5230\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\u6CE8\u518C\u540E\u5373\u53EF\u9886\u53D6 MCP \u4E0E API Key\uFF1B\u5DF2\u7ECF\u9886\u8FC7\u7684\uFF0C\u76F4\u63A5\u7C98\u5230\u4E0B\u9762\u8F93\u5165\u6846\u3002",
+      action: connected ? "\u91CD\u65B0\u7533\u8BF7" : "\u524D\u5F80\u6CE8\u518C\u9886\u53D6"
     }),
     (0, import_react.createElement)(
       "div",
@@ -2711,12 +2730,19 @@ function Workbench() {
   const servers = status?.servers?.length ?? 4;
   const running = build?.state === "running";
   const ready = bound && connected === servers && servers > 0;
+  const keyProblem = keyProblemOf([
+    build?.error,
+    ...norm(snapshot?.errors),
+    ...norm(status?.todo),
+    ...norm(status?.servers).map((server) => server.lastError)
+  ]);
+  const keyInvalid = bound && keyProblem === "invalid";
   const sched = status?.refresh ?? null;
   const schedEnabled = sched?.enabled === true;
   const gatewayStates = norm(status?.servers).map((server) => String(server.state ?? ""));
   const failed = gatewayStates.filter((state) => state.startsWith("fail")).length;
   const retrying = gatewayStates.some((state) => state === "reconnecting");
-  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u68C0\u67E5\u4E2D") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)(
+  const badge = loading ? (0, import_react.createElement)("span", { className: "rw-badge idle" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u68C0\u67E5\u4E2D") : ready && keyInvalid ? (0, import_react.createElement)("span", { className: "rw-badge err" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5BC6\u94A5\u5931\u6548") : ready ? (0, import_react.createElement)("span", { className: "rw-badge ok" }, (0, import_react.createElement)("span", { className: "rw-dot" }), "\u5C31\u7EEA") : (0, import_react.createElement)(
     "span",
     { className: "rw-badge warn" },
     (0, import_react.createElement)("span", { className: "rw-dot" }),
@@ -2724,7 +2750,25 @@ function Workbench() {
   );
   const stats = snapshot?.stats;
   const failedBuild = build?.state === "error";
-  const failStrip = failedBuild ? (0, import_react.createElement)(
+  const failStrip = failedBuild && keyInvalid ? (0, import_react.createElement)(
+    "div",
+    { className: "rw-failbar" },
+    (0, import_react.createElement)(WarnIcon, { size: 14 }),
+    (0, import_react.createElement)(
+      "span",
+      { style: { flex: "1 1 260px", minWidth: 0 } },
+      (0, import_react.createElement)("b", null, "API Key \u5DF2\u5931\u6548\uFF0C\u53D6\u6570\u5168\u90E8\u88AB\u62D2\uFF1A"),
+      "\u4E0A\u6E38\u539F\u8BDD\u300C",
+      build?.error || "\u672A\u77E5\u539F\u56E0",
+      "\u300D\u3002\u914D\u7F6E\u548C\u7F51\u7EDC\u90FD\u6CA1\u95EE\u9898\uFF0C\u6362\u4E00\u628A key \u5C31\u884C\u2014\u2014\u4E0A\u9762\u5DF2\u81EA\u52A8\u5C55\u5F00\u5BC6\u94A5\u5361\uFF0C\u7C98\u8D34\u65B0 key \u4FDD\u5B58\u540E\u70B9\u300C\u91CD\u65B0\u751F\u6210\u300D\u3002",
+      (0, import_react.createElement)(
+        "span",
+        { className: "rw-mut", style: { display: "block", marginTop: 2 } },
+        "key \u6709\u6709\u6548\u671F\uFF0C\u5230\u671F\u6216\u91CD\u65B0\u7533\u8BF7\u8FC7\u4E4B\u540E\uFF0C\u65E7\u7684\u90A3\u628A\u5C31\u4F5C\u5E9F\u4E86\uFF1B\u540C\u4E00\u53F0\u673A\u5668\u6362 key \u4E0D\u9700\u8981\u6539\u4EFB\u4F55\u5176\u5B83\u914D\u7F6E\u3002"
+      )
+    ),
+    (0, import_react.createElement)(GetKeyLink, { label: "\u91CD\u65B0\u7533\u8BF7" })
+  ) : failedBuild ? (0, import_react.createElement)(
     "div",
     { className: "rw-failbar" },
     (0, import_react.createElement)(WarnIcon, { size: 14 }),
@@ -2814,10 +2858,11 @@ function Workbench() {
       ),
       !bound ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
         void reload();
-      } }) : null,
-      bound && showKey ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
+      }, invalid: false }) : null,
+      // 失效时直接展开：用户下一步只能是「换 key」，把这步藏在按钮后面等于多绕一圈。
+      bound && (showKey || keyInvalid) ? (0, import_react.createElement)(BindCard, { value: status, onDone: () => {
         void reload();
-      } }) : null,
+      }, invalid: keyInvalid }) : null,
       showSchedule ? (0, import_react.createElement)(ScheduleCard, { value: status, onSaved: () => {
         void reload();
       } }) : null,
@@ -2848,7 +2893,7 @@ function Workbench() {
           onReconnect: () => {
             void reconnect();
           },
-          error: build?.state === "error" ? build.error : null
+          error: build?.state === "error" && !keyInvalid ? build.error : null
         }),
         running ? (0, import_react.createElement)(ProgressBar, { build }) : null,
         (0, import_react.createElement)(
@@ -2877,7 +2922,7 @@ function Workbench() {
             "div",
             { className: "rw-card-bd", style: { display: "grid", gap: 8 } },
             // 网关是「连不上」最直观的地方，领取/更换入口就摆在这里。
-            (0, import_react.createElement)(GatewayKeyHint, { bound, connected, servers }),
+            (0, import_react.createElement)(GatewayKeyHint, { bound, connected, servers, invalid: keyInvalid }),
             ...norm(status?.servers).map((server) => (0, import_react.createElement)(
               "div",
               {

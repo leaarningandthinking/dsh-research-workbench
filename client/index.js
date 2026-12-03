@@ -91,6 +91,7 @@ const CSS = `
 .rw-badge.ok{color:var(--rw-down);background:color-mix(in srgb,var(--rw-down) 12%,transparent)}
 .rw-badge.warn{color:var(--rw-warn);background:color-mix(in srgb,var(--rw-warn) 13%,transparent)}
 .rw-badge.idle{color:var(--dsw-alias-label-secondary,#5B6472);background:color-mix(in srgb,var(--dsw-alias-label-secondary,#5B6472) 10%,transparent)}
+.rw-badge.err{color:var(--rw-fail);background:color-mix(in srgb,var(--rw-fail) 12%,transparent)}
 .rw-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 auto}
 .rw-link{background:none;border:0;padding:0;color:var(--rw-accent);font-size:12.5px;font-family:inherit;cursor:pointer}
 .rw-link:hover{text-decoration:underline}
@@ -125,8 +126,13 @@ const CSS = `
 .rw-bar-in.err{background:var(--rw-fail)}
 .rw-err{display:flex;gap:7px;margin-top:10px;font-size:12.3px;line-height:1.6;color:var(--rw-fail)}
 /* 密钥卡里的「当前已连接 · 尾号 / 指纹」：换 key 后靠这一行对账 */
-.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow{display:flex;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:var(--rw-wash-hover2);font-size:12px;color:var(--dsw-alias-label-secondary,#5B6472)}
+/* 间距用 margin 而不是只靠 gap：部分 Windows 客户端的 Chromium 较老，
+   flex gap 不生效会把「尾号/指纹/来源」挤成一句连在一起的字。 */
+.rw-keynow > *{margin-right:10px}
+.rw-keynow > *:last-child{margin-right:0}
 .rw-keynow-lb{color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-keynow-lb.bad{color:var(--rw-fail);font-weight:500}
 .rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
@@ -726,6 +732,26 @@ function useWorkbench() {
  * 而不是靠文档或口头告知。所有入口共用同一条 URL（GET_KEY_URL）。
  */
 
+/**
+ * 从后端任意文案里判断 key 处于什么状态：
+ *   'missing' 没有配 key（网关会说没有 apiKey / 未绑定）
+ *   'invalid' 配了但不被接受（上游原话常见：apiKey 已失效，请重新申请! / 401 / 过期）
+ *   ''        与 key 无关
+ *
+ * 为什么要归成一类：这两种情况页面上的表现几乎一样（都取不到数），
+ * 但要做的事完全不同——一个是去领，一个是去换。混在一起用户就只能猜。
+ */
+function keyProblemOf(texts) {
+  const all = (Array.isArray(texts) ? texts : [texts])
+    .filter(t => typeof t === 'string' && t !== '')
+    .join(' ')
+  if (all === '') return ''
+  // 「没配」优先判：这类文案里通常也带 apiKey 字样，先命中能避免误判成失效
+  if (/没有\s*apiKey|未绑定|no\s*key|缺少\s*apiKey|未配置/i.test(all)) return 'missing'
+  if (/已失效|失效|过期|expired|invalid|无效|未授权|鉴权失败|401|403/i.test(all)) return 'invalid'
+  return ''
+}
+
 /** 「无 API Key？点击这里获取」胶囊：新窗口打开领取页，不顶掉当前工作台。 */
 function GetKeyLink({ label }) {
   return h('a', {
@@ -754,17 +780,22 @@ function GetKeyCall({ title, text, action }) {
  *   已绑定但没全连上  → 指向「密钥无效/过期」时换一把的出口
  *   全连上            → 不渲染（连上了就别再劝人领 key）
  */
-function GatewayKeyHint({ bound, connected, servers }) {
-  if (bound === true && connected >= servers) return null
+function GatewayKeyHint({ bound, connected, servers, invalid }) {
+  // 全部连上也不代表能用：key 被服务端拒绝时连接照样是通的（每调一次才报错）。
+  // 所以 invalid 优先级最高，不能因为「4/4 已连接」就把提示藏了。
+  if (bound === true && connected >= servers && invalid !== true) return null
+  const text = invalid === true
+    ? '网关能连上，但每次取数都被拒绝——服务端认为这把 key 已失效，换一把（或重新申请）即可。'
+    : bound === true
+      ? '网关没全连上。若上方状态提示密钥无效或已过期，可以重新领取一把再粘贴进来。'
+      : '还没绑定 API Key，四个网关因此都没法建连。'
   return h('div', { className: 'rw-getline' },
     h(WarnIcon, { size: 12, style: { flexShrink: 0 } }),
-    h('span', { style: { flex: '1 1 200px', minWidth: 0 } }, bound === true
-      ? '网关没全连上。若上方状态提示密钥无效或已过期，可以重新领取一把再粘贴进来。'
-      : '还没绑定 API Key，四个网关因此都没法建连。'),
+    h('span', { style: { flex: '1 1 200px', minWidth: 0 } }, text),
     h(GetKeyLink, { label: bound === true ? '重新领取' : '无 API Key？点击这里获取' }))
 }
 
-function BindCard({ value, onDone }) {
+function BindCard({ value, onDone, invalid }) {
   const [draft, setDraft] = useState('')
   const [phase, setPhase] = useState('idle')
   const [message, setMessage] = useState('')
@@ -829,15 +860,19 @@ function BindCard({ value, onDone }) {
 
   // 已连接时把「当前生效的那把 key」的尾号与指纹摆出来：
   // 换 key 之后尾号没变 = 根本没写进去（这次就是这个问题），一眼可判。
+  // 本地有 key、但服务端拒绝它：说清是「这把不能用」，否则「已连接」会误导人。
   const keyNow = h('div', { className: 'rw-keynow' },
-    h('span', { className: 'rw-keynow-lb' }, connected ? '当前已连接' : '当前未绑定密钥'),
+    h('span', { className: `rw-keynow-lb${connected && invalid ? ' bad' : ''}` },
+      connected ? (invalid ? '当前密钥已失效' : '当前已连接') : '当前未绑定密钥'),
     connected
       ? h('span', { className: 'rw-keynow-v' }, tail === '' ? '尾号 —' : `尾号 ${tail}`)
       : null,
     connected && print !== '' ? h('span', { className: 'rw-keynow-v' }, `指纹 ${print}`) : null,
     connected && value?.keySource ? h('span', { className: 'rw-keynow-src' }, `来源 ${value.keySource}`) : null,
     h('span', { className: 'rw-keynow-tip' }, connected
-      ? '保存后这一行会换成新 key 的尾号与指纹；如果还显示旧尾号，说明没写进去（看下面的报错）。'
+      ? (invalid
+        ? '服务端已判定这把 key 失效（到期或被重新生成过），取数会全部失败。去下面链接重新申请一把，粘进来保存即可。'
+        : '保存后这一行会换成新 key 的尾号与指纹；如果还显示旧尾号，说明没写进去（看下面的报错）。')
       : '把 key 粘进下面输入框，保存后这里会显示它的尾号，便于下次核对。'),
   )
 
@@ -850,12 +885,14 @@ function BindCard({ value, onDone }) {
       ),
     ),
     keyNow,
-    connected
+    connected && !invalid
       ? null
       : h(GetKeyCall, {
-        title: '还没有 API Key？',
-        text: '到「智投工作台」注册后即可领取 MCP 与 API Key；已经领过的，直接粘到下面输入框。',
-        action: '前往注册领取',
+        title: connected ? '这把 key 已失效，重新申请一把' : '还没有 API Key？',
+        text: connected
+          ? '在智投工作台重新申请后用新 key 覆盖这里即可，不用改其他配置。'
+          : '到「智投工作台」注册后即可领取 MCP 与 API Key；已经领过的，直接粘到下面输入框。',
+        action: connected ? '重新申请' : '前往注册领取',
       }),
     h('div', { className: 'rw-form' },
       h('div', { className: 'rw-field' },
@@ -2221,6 +2258,17 @@ function Workbench() {
   const servers = status?.servers?.length ?? 4
   const running = build?.state === 'running'
   const ready = bound && connected === servers && servers > 0
+
+  // key 到底怎么了：把「构建报错 + 快照错误 + 待办 + 各网关最近失败原文」一起看，
+  // 因为上游鉴权失败可能只出现在其中一个地方（例如没点过生成时只有网关状态）。
+  // 注意这里不改 ready：连接仍然是通的，「重新生成」要留着能点，否则换完 key 反而没入口。
+  const keyProblem = keyProblemOf([
+    build?.error,
+    ...norm(snapshot?.errors),
+    ...norm(status?.todo),
+    ...norm(status?.servers).map(server => server.lastError),
+  ])
+  const keyInvalid = bound && keyProblem === 'invalid'
   const sched = status?.refresh ?? null
   const schedEnabled = sched?.enabled === true
 
@@ -2229,8 +2277,10 @@ function Workbench() {
   const retrying = gatewayStates.some(state => state === 'reconnecting')
   const badge = loading
     ? h('span', { className: 'rw-badge idle' }, h('span', { className: 'rw-dot' }), '检查中')
-    : ready
-      ? h('span', { className: 'rw-badge ok' }, h('span', { className: 'rw-dot' }), '就绪')
+    : ready && keyInvalid
+      ? h('span', { className: 'rw-badge err' }, h('span', { className: 'rw-dot' }), '密钥失效')
+      : ready
+        ? h('span', { className: 'rw-badge ok' }, h('span', { className: 'rw-dot' }), '就绪')
       : h('span', { className: 'rw-badge warn' }, h('span', { className: 'rw-dot' }),
         !bound ? '待绑定密钥' : reconnecting || retrying ? '重连中' : failed > 0 ? `${failed} 个网关连接失败` : '连接中')
 
@@ -2239,16 +2289,28 @@ function Workbench() {
   // 重建失败时，旧结果会继续显示——不主动说一句，用户只会觉得「点了没反应」。
   // 旧版这里只有 running 才渲染进度条（错误写在里面），所以失败等于静默。
   const failedBuild = build?.state === 'error'
-  const failStrip = failedBuild
+  // key 失效时「重试」是假按钮：网关每调必拒，点几次都一样。改成给能解决它的两件事。
+  const failStrip = failedBuild && keyInvalid
     ? h('div', { className: 'rw-failbar' },
       h(WarnIcon, { size: 14 }),
-      h('span', null,
-        h('b', null, '上次重新生成失败：'),
-        build?.error || '未知原因',
-        snapshot ? `（下面仍然是 ${new Date(snapshot.generatedAt).toLocaleString('zh-CN', { hour12: false })} 生成的旧结果）` : ''),
-      h('button', { className: 'rw-btn rw-failbar-go', onClick: () => { void start() }, disabled: running || !ready }, '重试'),
+      h('span', { style: { flex: '1 1 260px', minWidth: 0 } },
+        h('b', null, 'API Key 已失效，取数全部被拒：'),
+        '上游原话「', build?.error || '未知原因', '」。配置和网络都没问题，换一把 key 就行——'
+          + '上面已自动展开密钥卡，粘贴新 key 保存后点「重新生成」。',
+        h('span', { className: 'rw-mut', style: { display: 'block', marginTop: 2 } },
+          'key 有有效期，到期或重新申请过之后，旧的那把就作废了；同一台机器换 key 不需要改任何其它配置。')),
+      h(GetKeyLink, { label: '重新申请' }),
     )
-    : null
+    : failedBuild
+      ? h('div', { className: 'rw-failbar' },
+        h(WarnIcon, { size: 14 }),
+        h('span', null,
+          h('b', null, '上次重新生成失败：'),
+          build?.error || '未知原因',
+          snapshot ? `（下面仍然是 ${new Date(snapshot.generatedAt).toLocaleString('zh-CN', { hour12: false })} 生成的旧结果）` : ''),
+        h('button', { className: 'rw-btn rw-failbar-go', onClick: () => { void start() }, disabled: running || !ready }, '重试'),
+      )
+      : null
 
   // 结果是谁生成的：快照里的版本与本页版本不一致，说明宿主进程还拿着旧代码。
   // 覆盖 dist 不会热更，只有重启 DSH 才会重新 import——这是「升级了没生效」的头号原因。
@@ -2312,8 +2374,11 @@ function Workbench() {
         ),
       ),
 
-      !bound ? h(BindCard, { value: status, onDone: () => { void reload() } }) : null,
-      bound && showKey ? h(BindCard, { value: status, onDone: () => { void reload() } }) : null,
+      !bound ? h(BindCard, { value: status, onDone: () => { void reload() }, invalid: false }) : null,
+      // 失效时直接展开：用户下一步只能是「换 key」，把这步藏在按钮后面等于多绕一圈。
+      bound && (showKey || keyInvalid)
+        ? h(BindCard, { value: status, onDone: () => { void reload() }, invalid: keyInvalid })
+        : null,
       showSchedule ? h(ScheduleCard, { value: status, onSaved: () => { void reload() } }) : null,
       showAi ? h(AiCard, { value: ai, onSaved: next => { setAi(next); void reload() } }) : null,
 
@@ -2336,7 +2401,7 @@ function Workbench() {
             reconnecting,
             onStart: () => { void start() },
             onReconnect: () => { void reconnect() },
-            error: build?.state === 'error' ? build.error : null,
+            error: build?.state === 'error' && !keyInvalid ? build.error : null,
           }),
           running ? h(ProgressBar, { build }) : null,
           h('div', { className: 'rw-sched-hint', style: { marginBottom: 14 } },
@@ -2356,7 +2421,7 @@ function Workbench() {
                 : null),
             h('div', { className: 'rw-card-bd', style: { display: 'grid', gap: 8 } },
               // 网关是「连不上」最直观的地方，领取/更换入口就摆在这里。
-              h(GatewayKeyHint, { bound, connected, servers }),
+              h(GatewayKeyHint, { bound, connected, servers, invalid: keyInvalid }),
               ...norm(status?.servers).map(server => h('div', {
                 key: server.name,
                 style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.3, lineHeight: 1.5 },
@@ -2743,4 +2808,4 @@ export function apply(ctx) {
 export default { name, inject, apply }
 
 /* 供渲染冒烟（scripts/render-smoke.mjs）引用的视图组件；不影响插件默认导出契约。 */
-export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard, BindCard, GetKeyCall, GetKeyLink, GatewayKeyHint }
+export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard, BindCard, GetKeyCall, GetKeyLink, GatewayKeyHint, keyProblemOf }

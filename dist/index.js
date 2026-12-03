@@ -755,7 +755,8 @@ function registerStatusTool(ctx, config, mount, scheduler) {
                   url: { type: "string" },
                   state: { type: "string", description: "\u8FD0\u884C\u65F6\u72B6\u6001" },
                   detail: { type: "string", description: "\u72B6\u6001\u7684\u4EBA\u8BDD\u8BF4\u660E" },
-                  toolCount: { type: "number", description: "\u8BE5\u547D\u540D\u7A7A\u95F4\u4E0B\u5DF2\u6CE8\u518C\u7684\u5DE5\u5177\u6570" }
+                  toolCount: { type: "number", description: "\u8BE5\u547D\u540D\u7A7A\u95F4\u4E0B\u5DF2\u6CE8\u518C\u7684\u5DE5\u5177\u6570" },
+                  lastError: { type: "string", description: "\u8BE5\u7F51\u5173\u6700\u8FD1\u4E00\u6B21\u5931\u8D25\u7684\u539F\u6587\uFF08\u53EF\u80FD\u662F\u4E0A\u6E38\u9274\u6743\u62A5\u9519\uFF09" }
                 }
               }
             },
@@ -816,7 +817,8 @@ async function collectStatus(ctx, config, mount, scheduler) {
       // 未注册时别说一句没信息量的「未注册」：注册失败的把原因带上，
       // 缺管理器的直接点名，用户才知道下一步改什么。
       detail: status ? describeStatus(status) : regFailed && outcome ? outcome.message : mount.managerAvailable ? "\u672A\u6CE8\u518C" : "\u7F3A\u5C11 mcp-manager",
-      toolCount: own.length
+      toolCount: own.length,
+      lastError: status !== void 0 && typeof status.lastError === "string" ? String(status.lastError) : ""
     };
   });
   const connected = servers.filter((item) => item.detail === "\u5DF2\u8FDE\u63A5");
