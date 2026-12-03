@@ -32,6 +32,7 @@ import { buildMorningBrief } from '${ROOT}/src/morning.ts'
 import { audit } from '${ROOT}/src/audit.ts'
 import {
   Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, BindCard,
+  GetKeyCall, GetKeyLink, GatewayKeyHint,
 } from '${ROOT}/client/index.js'
 
 function finRow(period, quarter, revYoy, npYoy, gm, ocfNp, cashToRev) {
@@ -242,6 +243,11 @@ const views = {
   ClientViewEmpty: () => ClientView({ stock: stockC }),
   BindCardBound: () => BindCard({ value: statusBound, onDone: null }),
   BindCardEmpty: () => BindCard({ value: statusEmpty, onDone: null }),
+  GetKeyPill: () => GetKeyLink({}),
+  GetKeyCallBlock: () => GetKeyCall({}),
+  GwHintEmpty: () => GatewayKeyHint({ bound: false, connected: 0, servers: 4 }),
+  GwHintBroken: () => GatewayKeyHint({ bound: true, connected: 2, servers: 4 }),
+  GwHintOk: () => GatewayKeyHint({ bound: true, connected: 4, servers: 4 }),
 }
 
 function walk(node, depth = 0) {
@@ -256,8 +262,11 @@ for (const [name, fn] of Object.entries(views)) {
   try {
     const tree = fn()
     const nodes = walk(tree)
-    // 空态页（*Empty）只有 1~2 个节点（一行提示文案）；正常视图应是完整页面
-    const min = name.includes('Empty') ? 1 : 8
+    // 空态页（*Empty）与小块组件（CTA/单行提示）本来就只渲染几个节点，
+    // 有的甚至是 0 个（如「全连上时不渲染提示」）——它们的正确性由定点断言负责，
+    // 这里只对整页视图要求节点数下限，避免把正常的空渲染判成「没画出来」。
+    const SMALL = new Set(['GetKeyPill', 'GetKeyCallBlock', 'GwHintEmpty', 'GwHintBroken', 'GwHintOk'])
+    const min = SMALL.has(name) ? 0 : name.includes('Empty') ? 1 : 8
     if (nodes < min) throw new Error('渲染树过小（' + nodes + ' 个节点），疑似没画出内容')
     console.log('✓ ' + name + '：' + nodes + ' 个节点')
   } catch (error) {
@@ -306,6 +315,14 @@ const spotChecks = [
   ['密钥卡显示来源', findNode(views.BindCardBound(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('来源 file')))],
   ['未绑定时标出当前未绑定', findNode(views.BindCardEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('当前未绑定密钥')))],
   ['未绑定时不出现尾号标签', !findNode(views.BindCardEmpty(), n => n.props.className === 'rw-keynow-v')],
+  // 「无 API Key？点击这里获取」：链接必须可点、开新窗口、指向领取页
+  ['未绑定卡里有领取入口', findNode(views.BindCardEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('前往注册领取')))],
+  ['已绑定卡里没有领取入口', !findNode(views.BindCardBound(), n => typeof n.props.href === 'string' && n.props.href.includes('lz.cfzq.com'))],
+  ['领取链接指向智投工作台', findNode(views.GetKeyPill(), n => typeof n.props.href === 'string' && n.props.href.startsWith('https://lz.cfzq.com/ai-skill-client/home'))],
+  ['领取链接新窗口打开', findNode(views.GetKeyPill(), n => n.props.target === '_blank' && String(n.props.rel || '').includes('noopener'))],
+  ['网关未绑定提示文案', findNode(views.GwHintEmpty(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('无 API Key？点击这里获取')))],
+  ['网关未全连上给换 key 出口', findNode(views.GwHintBroken(), n => Array.isArray(n.children) && n.children.some(c => typeof c === 'string' && c.includes('重新领取')))],
+  ['网关全连上时不劝领 key', !findNode(views.GwHintOk(), n => typeof n.props.href === 'string' && n.props.href.includes('lz.cfzq.com'))],
 ]
 // 关掉开关后 AI 卡必须消失（设置真的生效，而不是只藏了入口）
 const offChecks = [

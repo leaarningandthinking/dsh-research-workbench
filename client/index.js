@@ -36,6 +36,14 @@ const AI_URL = 'api/dsh-research-workbench/ai'
 /** 构建时注入的本插件版本（见 scripts/build.mjs 的 define）。 */
 const VERSION = typeof __RW_VERSION__ === 'string' ? __RW_VERSION__ : 'dev'
 
+/**
+ * 领取 MCP / API Key 的官方入口。
+ *
+ * 界面上所有「没有 key」的地方都指到这里：不带 key 的用户不该在页面里
+ * 找不到下一步，只能去翻文档或者来问人。新窗口打开，不打断当前工作台。
+ */
+const GET_KEY_URL = 'https://lz.cfzq.com/ai-skill-client/home?opentype=newpage&fullscreen=1&navcolor=2B313D&darkbar=1'
+
 /* ── 配色（与原工作台生成页同一套 token） ─────────────────────────────────
  * 涨红 #C8322B、跌绿 #12805C（A 股惯例）；品牌深蓝 #1A4E7A。
  * 表面与文字走宿主别名变量（深浅主题自动跟随），括号里是参考稿兜底值。
@@ -122,6 +130,26 @@ const CSS = `
 .rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+/* 「无 API Key？点击这里获取」：没有 key 的人最需要的那一个入口，做成能点的胶囊，
+   而不是一句躺着的说明文字。颜色全走主题变量，深浅色都不糊。 */
+.rw-getkey{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:27px;padding:0 11px;
+  border-radius:999px;border:1px solid var(--rw-bd-accent2);background:var(--rw-wash-accent);
+  color:var(--rw-accent);font-size:12px;font-weight:500;line-height:1;text-decoration:none;
+  white-space:nowrap;transition:background .15s,border-color .15s}
+.rw-getkey:hover{background:var(--rw-wash-hover2);border-color:var(--rw-accent);text-decoration:none}
+.rw-getkey svg{flex:0 0 auto;opacity:.85}
+/* 大号入口块：绑定卡里「还没有 key」时占一整行，说明 + 按钮一次说清 */
+.rw-getcall{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:0 0 14px;padding:11px 13px;
+  border-radius:11px;border:1px dashed var(--rw-bd-accent2);background:var(--rw-wash-accent)}
+.rw-getcall-tx{flex:1 1 200px;min-width:0;font-size:12.2px;line-height:1.6;
+  color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-getcall-tx b{display:block;margin-bottom:2px;font-size:12.6px;font-weight:600;
+  color:var(--dsw-alias-label-primary,#111417)}
+/* 网关卡里的一行提示：比 rw-getcall 轻，不与上方的服务器列表抢视线 */
+.rw-getline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 11px;margin:0 0 2px;
+  border-radius:9px;background:var(--rw-wash-warn);font-size:12px;line-height:1.55;
+  color:var(--dsw-alias-label-primary,#111417)}
+.rw-getline .rw-getkey{margin-left:auto}
 /* 重新生成失败：有旧结果时也必须看得见，否则就是「点了没反应」 */
 .rw-failbar{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border-radius:10px;margin-bottom:12px;background:var(--rw-wash-warn);color:var(--dsw-alias-label-primary,#111417);font-size:12.5px;line-height:1.55;border:1px solid var(--rw-bd-warn)}
 .rw-failbar b{font-weight:600}
@@ -535,6 +563,11 @@ const LockIcon = props => h(Glyph, props,
   h('rect', { x: 3.2, y: 7, width: 9.6, height: 6.4, rx: 1.4 }),
   h('path', { d: 'M5.6 7V5.2a2.4 2.4 0 014.8 0V7' }))
 const CheckIcon = props => h(Glyph, props, h('path', { d: 'M3.2 8.4l3.1 3.1 6.5-6.9' }))
+/** 外链箭头：表示「点了会开新页面」，别让人以为是在本页内跳转。 */
+const OutIcon = props => h(Glyph, props,
+  h('path', { d: 'M10.4 3.4h2.2v2.2' }),
+  h('path', { d: 'M12.6 3.4L7.2 8.8' }),
+  h('path', { d: 'M11.4 9.4v2.4a1 1 0 01-1 1H4.6a1 1 0 01-1-1V5.6a1 1 0 011-1h2.4' }))
 const WarnIcon = props => h(Glyph, props,
   h('path', { d: 'M8 2.8L14 12.6H2z' }), h('path', { d: 'M8 6.6v2.8' }), h('path', { d: 'M8 11.2h.01' }))
 const RefreshIcon = props => h(Glyph, props,
@@ -688,6 +721,49 @@ function useWorkbench() {
 
 /* ── 绑定密钥 ───────────────────────────────────────────────────────────── */
 
+/* ── 领取 MCP / API Key 的入口 ────────────────────────────────────────────
+ * key 是唯一的前置条件，所以「没有 key 该去哪拿」必须在界面上能直接点，
+ * 而不是靠文档或口头告知。所有入口共用同一条 URL（GET_KEY_URL）。
+ */
+
+/** 「无 API Key？点击这里获取」胶囊：新窗口打开领取页，不顶掉当前工作台。 */
+function GetKeyLink({ label }) {
+  return h('a', {
+    className: 'rw-getkey',
+    href: GET_KEY_URL,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    title: '在浏览器打开「智投工作台」，注册后即可领取 MCP 与 API Key',
+  },
+    label || '无 API Key？点击这里获取',
+    h(OutIcon, { size: 12, strokeWidth: 1.9 }))
+}
+
+/** 大号入口：一句「为什么需要」+ 一个按钮，用在绑定卡里。 */
+function GetKeyCall({ title, text, action }) {
+  return h('div', { className: 'rw-getcall' },
+    h('span', { className: 'rw-getcall-tx' },
+      h('b', null, title || '还没有 API Key？'),
+      text || '到「智投工作台」注册后即可领取 MCP 与 API Key，四个数据网关都靠这把 key 建连。'),
+    h(GetKeyLink, { label: action || '前往注册领取' }))
+}
+
+/**
+ * 数据网关卡顶部那一行提示。三种状态：
+ *   未绑定            → 明说「没有 key，所以连不上」+ 领取入口
+ *   已绑定但没全连上  → 指向「密钥无效/过期」时换一把的出口
+ *   全连上            → 不渲染（连上了就别再劝人领 key）
+ */
+function GatewayKeyHint({ bound, connected, servers }) {
+  if (bound === true && connected >= servers) return null
+  return h('div', { className: 'rw-getline' },
+    h(WarnIcon, { size: 12, style: { flexShrink: 0 } }),
+    h('span', { style: { flex: '1 1 200px', minWidth: 0 } }, bound === true
+      ? '网关没全连上。若上方状态提示密钥无效或已过期，可以重新领取一把再粘贴进来。'
+      : '还没绑定 API Key，四个网关因此都没法建连。'),
+    h(GetKeyLink, { label: bound === true ? '重新领取' : '无 API Key？点击这里获取' }))
+}
+
 function BindCard({ value, onDone }) {
   const [draft, setDraft] = useState('')
   const [phase, setPhase] = useState('idle')
@@ -774,6 +850,13 @@ function BindCard({ value, onDone }) {
       ),
     ),
     keyNow,
+    connected
+      ? null
+      : h(GetKeyCall, {
+        title: '还没有 API Key？',
+        text: '到「智投工作台」注册后即可领取 MCP 与 API Key；已经领过的，直接粘到下面输入框。',
+        action: '前往注册领取',
+      }),
     h('div', { className: 'rw-form' },
       h('div', { className: 'rw-field' },
         h('input', {
@@ -2272,6 +2355,8 @@ function Workbench() {
                 }, reconnecting ? '正在重连…' : '立即重连')
                 : null),
             h('div', { className: 'rw-card-bd', style: { display: 'grid', gap: 8 } },
+              // 网关是「连不上」最直观的地方，领取/更换入口就摆在这里。
+              h(GatewayKeyHint, { bound, connected, servers }),
               ...norm(status?.servers).map(server => h('div', {
                 key: server.name,
                 style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.3, lineHeight: 1.5 },
@@ -2305,9 +2390,11 @@ function Workbench() {
             ),
             h(ProgressBar, { build }),
           ) : null,
-          !bound ? h('div', { className: 'rw-msg warn', style: { marginBottom: 12 } },
+          !bound ? h('div', { className: 'rw-msg warn', style: { marginBottom: 12, flexWrap: 'wrap' } },
             h(WarnIcon, { size: 13 }),
-            h('span', null, '当前没有绑定密钥，下面是上次生成的结果，可以继续看；重新绑定后点右上「重新生成」更新。')) : null,
+            h('span', { style: { flex: '1 1 240px', minWidth: 0 } },
+              '当前没有绑定密钥，下面是上次生成的结果，可以继续看；绑定后点右上「重新生成」更新。'),
+            h(GetKeyLink, { label: '还没有 key？点这里获取' })) : null,
           !schedEnabled && !showSchedule
             ? h('div', { className: 'rw-sched-hint', style: { marginBottom: 12 } },
               '定时自动取数当前是关闭的。点右上「定时更新」设置时段（默认工作日 09:30 / 12:00 / 16:00），到点自动更新下面的数据。')
@@ -2656,4 +2743,4 @@ export function apply(ctx) {
 export default { name, inject, apply }
 
 /* 供渲染冒烟（scripts/render-smoke.mjs）引用的视图组件；不影响插件默认导出契约。 */
-export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard, BindCard }
+export { Overview, PortfolioView, MorningView, CardsView, Coverage, StockDetail, ReportView, ClientView, DraftView, AiCard, ReportAiCard, BindCard, GetKeyCall, GetKeyLink, GatewayKeyHint }

@@ -32,6 +32,9 @@ __export(index_exports, {
   ClientView: () => ClientView,
   Coverage: () => Coverage,
   DraftView: () => DraftView,
+  GatewayKeyHint: () => GatewayKeyHint,
+  GetKeyCall: () => GetKeyCall,
+  GetKeyLink: () => GetKeyLink,
   MorningView: () => MorningView,
   Overview: () => Overview,
   PortfolioView: () => PortfolioView,
@@ -54,7 +57,8 @@ var RECONNECT_URL = "api/dsh-research-workbench/reconnect";
 var KEY_URL = "api/dsh-research-workbench/key";
 var SCHEDULE_URL = "api/dsh-research-workbench/schedule";
 var AI_URL = "api/dsh-research-workbench/ai";
-var VERSION = true ? "0.9.5" : "dev";
+var VERSION = true ? "0.9.6" : "dev";
+var GET_KEY_URL = "https://lz.cfzq.com/ai-skill-client/home?opentype=newpage&fullscreen=1&navcolor=2B313D&darkbar=1";
 var BRAND_DEEP = "#123B5E";
 var BRAND = "#1A4E7A";
 var BRAND_LIGHT = "#2C6699";
@@ -132,6 +136,26 @@ var CSS = `
 .rw-keynow-v{font-family:var(--rw-mono,ui-monospace,Menlo,monospace);font-size:12px;color:var(--dsw-alias-label-primary,#111417);background:var(--rw-wash-mut);border:1px solid var(--dsw-alias-border-l,#E6E8EC);border-radius:6px;padding:1px 7px;white-space:nowrap}
 .rw-keynow-src{color:var(--dsw-alias-label-tertiary,#8C95A3)}
 .rw-keynow-tip{flex:1 1 100%;color:var(--dsw-alias-label-tertiary,#8C95A3);line-height:1.5}
+/* \u300C\u65E0 API Key\uFF1F\u70B9\u51FB\u8FD9\u91CC\u83B7\u53D6\u300D\uFF1A\u6CA1\u6709 key \u7684\u4EBA\u6700\u9700\u8981\u7684\u90A3\u4E00\u4E2A\u5165\u53E3\uFF0C\u505A\u6210\u80FD\u70B9\u7684\u80F6\u56CA\uFF0C
+   \u800C\u4E0D\u662F\u4E00\u53E5\u8EBA\u7740\u7684\u8BF4\u660E\u6587\u5B57\u3002\u989C\u8272\u5168\u8D70\u4E3B\u9898\u53D8\u91CF\uFF0C\u6DF1\u6D45\u8272\u90FD\u4E0D\u7CCA\u3002 */
+.rw-getkey{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;height:27px;padding:0 11px;
+  border-radius:999px;border:1px solid var(--rw-bd-accent2);background:var(--rw-wash-accent);
+  color:var(--rw-accent);font-size:12px;font-weight:500;line-height:1;text-decoration:none;
+  white-space:nowrap;transition:background .15s,border-color .15s}
+.rw-getkey:hover{background:var(--rw-wash-hover2);border-color:var(--rw-accent);text-decoration:none}
+.rw-getkey svg{flex:0 0 auto;opacity:.85}
+/* \u5927\u53F7\u5165\u53E3\u5757\uFF1A\u7ED1\u5B9A\u5361\u91CC\u300C\u8FD8\u6CA1\u6709 key\u300D\u65F6\u5360\u4E00\u6574\u884C\uFF0C\u8BF4\u660E + \u6309\u94AE\u4E00\u6B21\u8BF4\u6E05 */
+.rw-getcall{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin:0 0 14px;padding:11px 13px;
+  border-radius:11px;border:1px dashed var(--rw-bd-accent2);background:var(--rw-wash-accent)}
+.rw-getcall-tx{flex:1 1 200px;min-width:0;font-size:12.2px;line-height:1.6;
+  color:var(--dsw-alias-label-secondary,#5B6472)}
+.rw-getcall-tx b{display:block;margin-bottom:2px;font-size:12.6px;font-weight:600;
+  color:var(--dsw-alias-label-primary,#111417)}
+/* \u7F51\u5173\u5361\u91CC\u7684\u4E00\u884C\u63D0\u793A\uFF1A\u6BD4 rw-getcall \u8F7B\uFF0C\u4E0D\u4E0E\u4E0A\u65B9\u7684\u670D\u52A1\u5668\u5217\u8868\u62A2\u89C6\u7EBF */
+.rw-getline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 11px;margin:0 0 2px;
+  border-radius:9px;background:var(--rw-wash-warn);font-size:12px;line-height:1.55;
+  color:var(--dsw-alias-label-primary,#111417)}
+.rw-getline .rw-getkey{margin-left:auto}
 /* \u91CD\u65B0\u751F\u6210\u5931\u8D25\uFF1A\u6709\u65E7\u7ED3\u679C\u65F6\u4E5F\u5FC5\u987B\u770B\u5F97\u89C1\uFF0C\u5426\u5219\u5C31\u662F\u300C\u70B9\u4E86\u6CA1\u53CD\u5E94\u300D */
 .rw-failbar{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border-radius:10px;margin-bottom:12px;background:var(--rw-wash-warn);color:var(--dsw-alias-label-primary,#111417);font-size:12.5px;line-height:1.55;border:1px solid var(--rw-bd-warn)}
 .rw-failbar b{font-weight:600}
@@ -541,6 +565,13 @@ var LockIcon = (props) => (0, import_react.createElement)(
   (0, import_react.createElement)("path", { d: "M5.6 7V5.2a2.4 2.4 0 014.8 0V7" })
 );
 var CheckIcon = (props) => (0, import_react.createElement)(Glyph, props, (0, import_react.createElement)("path", { d: "M3.2 8.4l3.1 3.1 6.5-6.9" }));
+var OutIcon = (props) => (0, import_react.createElement)(
+  Glyph,
+  props,
+  (0, import_react.createElement)("path", { d: "M10.4 3.4h2.2v2.2" }),
+  (0, import_react.createElement)("path", { d: "M12.6 3.4L7.2 8.8" }),
+  (0, import_react.createElement)("path", { d: "M11.4 9.4v2.4a1 1 0 01-1 1H4.6a1 1 0 01-1-1V5.6a1 1 0 011-1h2.4" })
+);
 var WarnIcon = (props) => (0, import_react.createElement)(
   Glyph,
   props,
@@ -707,6 +738,43 @@ function useWorkbench() {
   }, [waiting, status, snapshot, build, start]);
   return { status, snapshot, build, ai, setAi, error, loading, reconnecting, reload: load, start, reconnect };
 }
+function GetKeyLink({ label }) {
+  return (0, import_react.createElement)(
+    "a",
+    {
+      className: "rw-getkey",
+      href: GET_KEY_URL,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      title: "\u5728\u6D4F\u89C8\u5668\u6253\u5F00\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\uFF0C\u6CE8\u518C\u540E\u5373\u53EF\u9886\u53D6 MCP \u4E0E API Key"
+    },
+    label || "\u65E0 API Key\uFF1F\u70B9\u51FB\u8FD9\u91CC\u83B7\u53D6",
+    (0, import_react.createElement)(OutIcon, { size: 12, strokeWidth: 1.9 })
+  );
+}
+function GetKeyCall({ title, text, action }) {
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-getcall" },
+    (0, import_react.createElement)(
+      "span",
+      { className: "rw-getcall-tx" },
+      (0, import_react.createElement)("b", null, title || "\u8FD8\u6CA1\u6709 API Key\uFF1F"),
+      text || "\u5230\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\u6CE8\u518C\u540E\u5373\u53EF\u9886\u53D6 MCP \u4E0E API Key\uFF0C\u56DB\u4E2A\u6570\u636E\u7F51\u5173\u90FD\u9760\u8FD9\u628A key \u5EFA\u8FDE\u3002"
+    ),
+    (0, import_react.createElement)(GetKeyLink, { label: action || "\u524D\u5F80\u6CE8\u518C\u9886\u53D6" })
+  );
+}
+function GatewayKeyHint({ bound, connected, servers }) {
+  if (bound === true && connected >= servers) return null;
+  return (0, import_react.createElement)(
+    "div",
+    { className: "rw-getline" },
+    (0, import_react.createElement)(WarnIcon, { size: 12, style: { flexShrink: 0 } }),
+    (0, import_react.createElement)("span", { style: { flex: "1 1 200px", minWidth: 0 } }, bound === true ? "\u7F51\u5173\u6CA1\u5168\u8FDE\u4E0A\u3002\u82E5\u4E0A\u65B9\u72B6\u6001\u63D0\u793A\u5BC6\u94A5\u65E0\u6548\u6216\u5DF2\u8FC7\u671F\uFF0C\u53EF\u4EE5\u91CD\u65B0\u9886\u53D6\u4E00\u628A\u518D\u7C98\u8D34\u8FDB\u6765\u3002" : "\u8FD8\u6CA1\u7ED1\u5B9A API Key\uFF0C\u56DB\u4E2A\u7F51\u5173\u56E0\u6B64\u90FD\u6CA1\u6CD5\u5EFA\u8FDE\u3002"),
+    (0, import_react.createElement)(GetKeyLink, { label: bound === true ? "\u91CD\u65B0\u9886\u53D6" : "\u65E0 API Key\uFF1F\u70B9\u51FB\u8FD9\u91CC\u83B7\u53D6" })
+  );
+}
 function BindCard({ value, onDone }) {
   const [draft, setDraft] = (0, import_react.useState)("");
   const [phase, setPhase] = (0, import_react.useState)("idle");
@@ -784,6 +852,11 @@ function BindCard({ value, onDone }) {
       )
     ),
     keyNow,
+    connected ? null : (0, import_react.createElement)(GetKeyCall, {
+      title: "\u8FD8\u6CA1\u6709 API Key\uFF1F",
+      text: "\u5230\u300C\u667A\u6295\u5DE5\u4F5C\u53F0\u300D\u6CE8\u518C\u540E\u5373\u53EF\u9886\u53D6 MCP \u4E0E API Key\uFF1B\u5DF2\u7ECF\u9886\u8FC7\u7684\uFF0C\u76F4\u63A5\u7C98\u5230\u4E0B\u9762\u8F93\u5165\u6846\u3002",
+      action: "\u524D\u5F80\u6CE8\u518C\u9886\u53D6"
+    }),
     (0, import_react.createElement)(
       "div",
       { className: "rw-form" },
@@ -2803,6 +2876,8 @@ function Workbench() {
           (0, import_react.createElement)(
             "div",
             { className: "rw-card-bd", style: { display: "grid", gap: 8 } },
+            // 网关是「连不上」最直观的地方，领取/更换入口就摆在这里。
+            (0, import_react.createElement)(GatewayKeyHint, { bound, connected, servers }),
             ...norm(status?.servers).map((server) => (0, import_react.createElement)(
               "div",
               {
@@ -2852,9 +2927,14 @@ function Workbench() {
         ) : null,
         !bound ? (0, import_react.createElement)(
           "div",
-          { className: "rw-msg warn", style: { marginBottom: 12 } },
+          { className: "rw-msg warn", style: { marginBottom: 12, flexWrap: "wrap" } },
           (0, import_react.createElement)(WarnIcon, { size: 13 }),
-          (0, import_react.createElement)("span", null, "\u5F53\u524D\u6CA1\u6709\u7ED1\u5B9A\u5BC6\u94A5\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u751F\u6210\u7684\u7ED3\u679C\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u770B\uFF1B\u91CD\u65B0\u7ED1\u5B9A\u540E\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u66F4\u65B0\u3002")
+          (0, import_react.createElement)(
+            "span",
+            { style: { flex: "1 1 240px", minWidth: 0 } },
+            "\u5F53\u524D\u6CA1\u6709\u7ED1\u5B9A\u5BC6\u94A5\uFF0C\u4E0B\u9762\u662F\u4E0A\u6B21\u751F\u6210\u7684\u7ED3\u679C\uFF0C\u53EF\u4EE5\u7EE7\u7EED\u770B\uFF1B\u7ED1\u5B9A\u540E\u70B9\u53F3\u4E0A\u300C\u91CD\u65B0\u751F\u6210\u300D\u66F4\u65B0\u3002"
+          ),
+          (0, import_react.createElement)(GetKeyLink, { label: "\u8FD8\u6CA1\u6709 key\uFF1F\u70B9\u8FD9\u91CC\u83B7\u53D6" })
         ) : null,
         !schedEnabled && !showSchedule ? (0, import_react.createElement)(
           "div",

@@ -4150,7 +4150,7 @@ async function reportAiOf(ctx, facts) {
 }
 
 // src/version.ts
-var PLUGIN_VERSION = true ? "0.9.5" : "dev";
+var PLUGIN_VERSION = true ? "0.9.6" : "dev";
 
 // src/workbench.ts
 var TAG6 = "[research-workbench]";
