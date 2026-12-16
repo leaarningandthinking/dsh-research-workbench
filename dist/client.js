@@ -58,7 +58,7 @@ var RECONNECT_URL = "api/dsh-research-workbench/reconnect";
 var KEY_URL = "api/dsh-research-workbench/key";
 var SCHEDULE_URL = "api/dsh-research-workbench/schedule";
 var AI_URL = "api/dsh-research-workbench/ai";
-var VERSION = true ? "0.9.6" : "dev";
+var VERSION = true ? "0.9.7" : "dev";
 var GET_KEY_URL = "https://lz.cfzq.com/ai-skill-client/home?opentype=newpage&fullscreen=1&navcolor=2B313D&darkbar=1";
 var BRAND_DEEP = "#123B5E";
 var BRAND = "#1A4E7A";
